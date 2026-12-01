@@ -7,7 +7,8 @@ if (!['vcv', 'pcv', 'legacy', 'refinement'].includes(mode)) throw Error('Choose 
 const baseline = JSON.parse(await readFile(new URL('../docs/sprint-8-baseline.json', import.meta.url)));
 const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
 try {
-  const { severeAsthmaScenario, sprint8SevereAsthmaScenario, sprint7SevereAsthmaScenario } = await server.ssrLoadModule('/src/scenarios/severeAsthma.ts');
+  const { severeAsthmaScenario, sprint7SevereAsthmaScenario } = await server.ssrLoadModule('/src/scenarios/severeAsthma.ts');
+  const { sprint8SevereAsthmaScenario } = await server.ssrLoadModule('/src/scenarios/archive/sprint8SevereAsthma.ts');
   const { SimulationEngine } = await server.ssrLoadModule('/src/engine/simulationEngine.ts');
   const { RegionalLungModel } = await server.ssrLoadModule('/src/engine/regionalLungModel.ts');
   const { predictRegionalMechanics } = await server.ssrLoadModule('/src/engine/parallelMechanics.ts');

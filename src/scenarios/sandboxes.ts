@@ -2,11 +2,10 @@ import type { SimulationScenario } from '../domain';
 import { ardsScenario } from './ards';
 import { circulationFixtures } from './circulationFixtures';
 import { oxygenationFixtures } from './oxygenationFixtures';
-import { severeAsthmaScenario, sprint8SevereAsthmaScenario } from './severeAsthma';
+import { severeAsthmaScenario } from './severeAsthma';
 import { thoracicFixtures } from './thoracicFixtures';
 
 const models = { asthma: severeAsthmaScenario,
-  legacy: { ...sprint8SevereAsthmaScenario, title: 'Severe Asthma · legacy model' },
   ...thoracicFixtures, ...circulationFixtures, ...oxygenationFixtures, ards: ardsScenario };
 type PatientModel = keyof typeof models;
 
@@ -25,10 +24,6 @@ const modelNotes = {
   asthma: {
     description: 'Two lung regions empty at different rates. The slower region retains more gas when the next breath starts before expiration is complete.',
     exploration: 'Change the respiratory rate and watch how much expiratory flow remains at the next breath. Use an expiratory hold to compare total PEEP with set PEEP.',
-  },
-  legacy: {
-    description: 'The earlier Severe Asthma model has the same fast and slow airway compartments and an elastic recoil model that treats lung and chest wall as one system.',
-    exploration: 'Compare the legacy and current asthma models with the same ventilator settings. Look at delivered tidal volume and the end-expiratory volume of each region.',
   },
   linear: {
     description: 'One lung compartment and a compliant chest wall respond linearly to changes in volume. Each adds its own share of the pressure needed to inflate the respiratory system.',

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LungCompartment } from '../domain';
-import { severeAsthmaScenario, sprint8SevereAsthmaScenario } from '../scenarios/severeAsthma';
+import { sprint8SevereAsthmaScenario } from '../scenarios/archive/sprint8SevereAsthma';
+import { severeAsthmaScenario } from '../scenarios/severeAsthma';
 import { thoracicFixtures } from '../scenarios/thoracicFixtures';
 import { ParallelGas } from './parallelGas';
 import { forecastRelaxedHold, ParallelMechanics, predictRegionalMechanics, runRegionalBreath, sum } from './parallelMechanics';

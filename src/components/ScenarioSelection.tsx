@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { SimulationScenario } from '../domain';
 import type { SandboxModel } from '../scenarios/sandboxes';
 import brandIcon from '../assets/learnvents.svg';
+import { ScenarioCardIcon } from './ScenarioCardIcon';
 
 interface Props {
   scenarios: readonly SimulationScenario[];
@@ -43,12 +44,7 @@ function ScenarioLadder({ title, cards, sandbox }: { title: string; cards: reado
           {cards.map(({ id, scenario, description, open }) => (
             <li key={id}>
               <button type="button" className="scenario-card" onClick={open}>
-                <svg className="scenario-card-trace" viewBox="0 0 92 52" fill="none" aria-hidden="true">
-                  <path d="M4 28h84" className="scenario-trace-axis scenario-trace-baseline" />
-                  <path className="scenario-trace-line" d={scenario.id.includes('asthma')
-                    ? 'M4 32h12C20 31 21 9 28 9s15 8 25 19c2 3 1 14 4 14 9-4 19-8 31-9'
-                    : 'M4 28h12c4 0 5-17 12-17h17c4 0 5 17 9 17l3 12c6-6 17-11 31-12'} />
-                </svg>
+                <ScenarioCardIcon scenarioId={scenario.id} />
                 <span className="scenario-card-copy">
                   <span className="scenario-card-meta">{sandbox ? scenario.subtitle.split(' · ')[0] : scenario.level + ' · ' + scenario.durationLabel}</span>
                   <strong>{scenario.title}</strong>

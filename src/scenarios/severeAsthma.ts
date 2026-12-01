@@ -118,26 +118,19 @@ export const sprint7SevereAsthmaScenario: SimulationScenario = {
   ],
 };
 
-export const sprint8SevereAsthmaScenario: SimulationScenario = {
+export const severeAsthmaScenario: SimulationScenario = {
   ...sprint7SevereAsthmaScenario,
+  ventilatorEquipment: defaultVentilatorEquipment,
+  initialSettings: { ...initialSettings, highPressureAlarmCmH2O: 35, inspiratoryPressureCutoffCmH2O: 45 },
   autoPeepSafetyRules: {
     ...sprint7SevereAsthmaScenario.autoPeepSafetyRules,
     initialAssessmentSeconds: 60,
     maximumUnsafeExposureSeconds: 30,
-  },
-  ventilatorEquipment: defaultVentilatorEquipment,
-  initialSettings: { ...initialSettings, highPressureAlarmCmH2O: 35, inspiratoryPressureCutoffCmH2O: 45 },
-};
-
-export const severeAsthmaScenario: SimulationScenario = {
-  ...sprint8SevereAsthmaScenario,
-  autoPeepSafetyRules: {
-    ...sprint8SevereAsthmaScenario.autoPeepSafetyRules,
     enforceRegionalDistension: false,
     useCurrentPeepForFailure: true,
   },
-  gasExchange: { ...sprint8SevereAsthmaScenario.gasExchange!, safety: {
-    ...sprint8SevereAsthmaScenario.gasExchange!.safety, minimumEffectiveVentilationLpm: 0.10, minimumSensorAlveolarSampleL: 0.001,
+  gasExchange: { ...sprint7SevereAsthmaScenario.gasExchange!, safety: {
+    ...sprint7SevereAsthmaScenario.gasExchange!.safety, minimumEffectiveVentilationLpm: 0.10, minimumSensorAlveolarSampleL: 0.001,
   } },
   thoracicMechanics: { enabled: true, chestWallComplianceLPerCmH2O: 0.20,
     referencePleuralPressureCmH2O: -5, referenceTotalDistendingVolumeL: 0 },

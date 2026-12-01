@@ -5,7 +5,8 @@ const stage = process.argv[2] ?? 'current';
 if (!['baseline', 'current', 'strategies', 'fixtures'].includes(stage)) throw Error('Choose baseline, current, strategies, or fixtures.');
 const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
 try {
-  const { severeAsthmaScenario, sprint8SevereAsthmaScenario } = await server.ssrLoadModule('/src/scenarios/severeAsthma.ts');
+  const { severeAsthmaScenario } = await server.ssrLoadModule('/src/scenarios/severeAsthma.ts');
+  const { sprint8SevereAsthmaScenario } = await server.ssrLoadModule('/src/scenarios/archive/sprint8SevereAsthma.ts');
   const scenario = stage === 'baseline' ? sprint8SevereAsthmaScenario : severeAsthmaScenario;
   const { SimulationEngine } = await server.ssrLoadModule('/src/engine/simulationEngine.ts');
   if (stage === 'fixtures') {

@@ -1,0 +1,65 @@
+import type { ReactNode } from 'react';
+
+const icons: Record<string, ReactNode> = {
+  'severe-asthma': <>
+    <path d="M4 28h84" className="scenario-trace-axis scenario-trace-baseline" />
+    <path className="scenario-trace-line" d="M4 32h12C20 31 21 9 28 9s15 8 25 19c2 3 1 14 4 14 9-4 19-8 31-9" />
+  </>,
+  ards: <>
+    <path className="scenario-glyph-axis" d="M9 6v39h75M9 32h4m-4-13h4m19 26v-4m23 4v-4m22 4v-4" />
+    <path className="scenario-glyph-gold scenario-glyph-shaded"
+      d="M13 42C22 42 34 36 45 29C57 21 67 18 82 17C74 14 66 12 58 13C45 14 32 23 23 31C17 36 14 39 13 42Z" />
+  </>,
+  'linear-thorax': <>
+    <path className="scenario-glyph-axis" d="M11 7v36h69M11 31h5M11 19h5m17 24v-5m22 5v-5m22 5v-5" />
+    <path className="scenario-glyph-mint" d="M17 39 75 10" />
+    <g className="scenario-glyph-mint scenario-glyph-solid">
+      <circle cx="29" cy="33" r="2" /><circle cx="46" cy="24.5" r="2" /><circle cx="63" cy="16" r="2" />
+    </g>
+  </>,
+  'stiff-chest-wall': <>
+    <g className="scenario-glyph-gold">
+      <path d="M46 8v36M45 14c-7-6-16-5-20 1m22-1c7-6 16-5 20 1M45 23c-9-7-20-6-25 0m27 0c9-7 20-6 25 0M45 32c-9-6-19-5-24 1m26-1c9-6 19-5 24 1M44 40c-6-4-13-4-18 0m22 0c6-4 13-4 18 0" />
+    </g>
+    <path className="scenario-glyph-muted" d="M4 26h11l-4-4m4 4-4 4m77-4H77l4-4m-4 4 4 4" />
+  </>,
+  'recruitable-lung': <>
+    <path className="scenario-glyph-mint scenario-glyph-shaded"
+      d="M40 14C36 10 31 12 25 18C18 25 14 33 14 40C14 46 21 46 28 43L38 39C41 38 42 36 42 32V20Q42 16 40 14Z" />
+    <path className="scenario-glyph-muted scenario-glyph-shaded"
+      d="M53 21C56 18 60 19 65 24C71 29 75 35 75 39C75 43 71 44 67 43L55 39C52 38 51 36 51 32V25Q51 22 53 21Z" />
+    <path className="scenario-glyph-mint" d="M46 5v12l-8 8-10 6m10-6-3 10" />
+    <path className="scenario-glyph-muted" d="m46 17 10 11 10 7" />
+  </>,
+  'airway-closure-asthma': <>
+    <path className="scenario-glyph-mint" strokeWidth="3" d="M45 6v12L28 30m0 0-15 2m15-2-6 13m6-13 7 9M45 18l12 8" />
+    <path className="scenario-glyph-muted" strokeDasharray="3.5 4" d="m65 32 14 5m-14-5 3 12" />
+    <path className="scenario-glyph-gold" strokeWidth="3" d="m58 33 7-8" />
+  </>,
+  'circulation-recruitable': <>
+    <path className="scenario-glyph-muted" d="M7 42h34V10h43" />
+    <path className="scenario-glyph-mint" d="M7 30h8l4-3 3 8 5-15 5 10h17l4-3 3 8 5-15 5 10h18" />
+  </>,
+  'circulation-limited': <>
+    <path className="scenario-glyph-muted" d="M7 42h34V10h43" />
+    <path className="scenario-glyph-rose" d="M7 29h8l4-3 3 8 5-15 5 10h10l7 7h5l4-2 3 4 5-7 4 5h14" />
+  </>,
+  'low-vq': <>
+    <path className="scenario-glyph-muted" strokeDasharray="2.5 4" d="M47 16h32" />
+    <path className="scenario-glyph-mint" d="M12 16h29l-5-5m5 5-5 5" />
+    <path className="scenario-glyph-rose" strokeWidth="3" d="M12 35h67l-6-6m6 6-6 6" />
+  </>,
+  'recruitable-shunt': <>
+    <path className="scenario-glyph-muted" d="M10 26h13c9 0 9-10 18-10h10c9 0 9 10 18 10h12" />
+    <path className="scenario-glyph-mint" d="M40 6v6m6-8v8m6-6v6" />
+    <path className="scenario-glyph-rose" strokeWidth="3" d="M10 26h13c9 0 9 14 18 14h10c9 0 9-14 18-14h12m0 0-6-5m6 5-6 5" />
+  </>,
+};
+
+export function ScenarioCardIcon({ scenarioId }: { scenarioId: string }) {
+  return (
+    <svg className="scenario-card-trace" viewBox="0 0 92 52" fill="none" aria-hidden="true" focusable="false">
+      {icons[scenarioId] ?? <path className="scenario-glyph-mint" d="M10 36h15l11-20 12 12 10-9 24 9" />}
+    </svg>
+  );
+}
