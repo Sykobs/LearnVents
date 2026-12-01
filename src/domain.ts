@@ -223,6 +223,10 @@ export interface AutoPeepSafetyRules {
   maximumUnsafeExposureSeconds: number;
   /** Initial simulated time before sustained AutoPEEP exposure starts accumulating. */
   initialAssessmentSeconds?: number;
+  /** Include regional changes from baseline in scenario failure, recovery and completion. */
+  enforceRegionalDistension?: boolean;
+  /** Use intrinsic PEEP relative to the current set PEEP for failure and recovery. */
+  useCurrentPeepForFailure?: boolean;
   maximumRecoveryEvaluationSeconds: number;
   successAutoPeepThresholdCmH2O: number;
   successDurationSeconds: number;
@@ -247,6 +251,7 @@ export interface AutoPeepSafetyState {
   regionalWorseningCmH2O?: number;
   regionalOverdistensionActive?: boolean;
   regionalOverdistensionCmH2O?: number;
+  communicatingPressureAvailable?: boolean;
   lastEndExpiratoryAutoPeepCmH2O: number;
   lastEndExpiratorySafetyAutoPeepCmH2O: number;
 }
@@ -268,6 +273,8 @@ export interface GasExchangeConfiguration {
     criticalDurationSeconds: number;
     noVentilationWarningSeconds: number;
     noVentilationFailureSeconds: number;
+    minimumEffectiveVentilationLpm?: number;
+    minimumSensorAlveolarSampleL?: number;
     maximumRecoveryEvaluationSeconds: number;
     minimumRecoveryDropMmHg: number;
   };
@@ -284,6 +291,13 @@ export interface GasExchangeState {
   alveolarCo2MmHg: number;
   systemicCo2MmHg?: number;
   lastBreathAlveolarVentilationLpm: number | null;
+  lastBreathTransport?: {
+    distalAlveolarGasL: number;
+    sensorAlveolarGasL: number;
+    emittedCo2MmHgL: number;
+    reinspiredCo2MmHgL: number;
+    netPulmonaryAdvectiveClearanceMmHgL: number;
+  };
   trend: WaveformPoint[];
   warningActive: boolean;
   noVentilationAlarm: boolean;
@@ -308,6 +322,14 @@ export type SimulationError =
       timeSeconds: number;
       plateauPressureCmH2O: number;
       thresholdCmH2O: number;
+    }
+  | {
+      type: 'inflation';
+      timeSeconds: number;
+      region?: string;
+      metric: 'anatomical-gas-volume' | 'transpulmonary-pressure';
+      value: number;
+      limit: number;
     }
   | {
       type: 'co2';
@@ -346,7 +368,7 @@ export interface PressureBreakdownSample {
   readonly timeSeconds: number;
   readonly proximalPressureCmH2O: number;
   readonly setPeepCmH2O: number;
-  readonly trachealPressureCmH2O: number;
+  readonly trachealPressureCmH2O: number | null;
   readonly ettState: 'patent' | 'occluded' | 'disconnected';
   readonly regions: readonly {
     readonly alveolarPressureCmH2O: number;
@@ -452,6 +474,11 @@ export interface SimulationScenario {
   thoracicMechanics?: ThoracicMechanics;
   initialRegionalDistendingVolumesL?: readonly number[];
   regionalForecastHorizonSeconds?: number;
+  /** Optional absolute limits for a scenario with regional compartments. */
+  inflationLimits?: {
+    maximumTotalAnatomicalGasVolumeL?: number;
+    regions?: Readonly<Record<string, { maximumAnatomicalGasVolumeL?: number; maximumTranspulmonaryPressureCmH2O?: number }>>;
+  };
   /** Common patient-side to pressure-regulator resistance during open expiration. */
   expiratoryCircuitResistanceCmH2OPerLps?: number;
   circuitComplianceLPerCmH2O?: number;
@@ -522,6 +549,11 @@ export interface SimulationState {
   gasExchange: GasExchangeState | null;
   regions?: RegionalMechanicsState[];
   totalTrappedVolumeL?: number;
+  inflationPeaks?: {
+    totalAnatomicalGasVolumeL: number;
+    regions: { id: string; anatomicalGasVolumeL: number; transpulmonaryPressureCmH2O: number }[];
+  };
+  lastBreathInflationPeaks?: SimulationState['inflationPeaks'];
   regionalGasInventory?: { systemic: number; regional: number[]; deadSpace: number; circuit: number; eliminated: number; produced: number;
     emittedByPath?: { valve: number; circuitLeak: number; cuff: number; ventilatorOutlet: number; patientOutlet: number } };
   circuit?: {
@@ -530,15 +562,18 @@ export interface SimulationState {
     sourceFlowLps: number;
     patientFlowLps: number;
     valveFlowLps: number;
-    patientOnlyEquilibriumCmH2O: number;
-    closedSystemEquilibriumCmH2O: number;
+    patientOnlyEquilibriumCmH2O: number | null;
+    closedSystemEquilibriumCmH2O: number | null;
+    communicatingQuasiStaticComplianceLPerCmH2O?: number;
+    patientEquilibriumStatus?: 'valid' | 'domain-constrained' | 'unavailable';
+    circuitEquilibriumStatus?: 'valid' | 'domain-constrained' | 'unavailable' | 'circuit-only';
     commandedTidalVolumeL: number | null;
     sourceTidalVolumeL: number | null;
     patientTidalVolumeL: number | null;
     grossPatientInspiredVolumeL?: number | null;
     storageChangeL?: number | null;
     postInspiratorySourceL?: number;
-    trachealPressureCmH2O?: number;
+    trachealPressureCmH2O?: number | null;
     targetPressureCmH2O?: number | null;
     makeupFlowLps?: number;
     valveOpening?: number;
@@ -554,7 +589,7 @@ export interface SimulationState {
   };
   circuitTraces?: {
     sourceFlowLps: WaveformPoint[]; valveFlowLps: WaveformPoint[]; storedVolumeL: WaveformPoint[];
-    makeupFlowLps?: WaveformPoint[]; valveOpening?: WaveformPoint[]; trachealPressureCmH2O?: WaveformPoint[];
+    makeupFlowLps?: WaveformPoint[]; valveOpening?: WaveformPoint[]; trachealPressureCmH2O?: { timeSeconds: number; value: number | null }[];
     targetPressureCmH2O?: { timeSeconds: number; value: number | null }[];
   };
   pressureBreakdown?: readonly PressureBreakdownSample[];

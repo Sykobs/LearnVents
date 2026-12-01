@@ -41,7 +41,7 @@ export function ScenarioBriefingModal({ scenario, onBegin }: BriefingProps) {
             <h3>Failure Condition</h3>
             {assessmentSeconds ? <p>{assessmentSeconds === 60 ? 'You have a 60 second grace period to assess the ventilator.' : `The first ${assessmentSeconds} seconds are for assessment.`} The AutoPEEP exposure timer may start after this window. Other safety limits apply from the start.</p> : null}
             <p className={safety.initialAssessmentSeconds ? 'briefing-start' : undefined}>AutoPEEP above {safety.excessiveAutoPeepCmH2O} cmH₂O starts the unsafe exposure timer. The simulation fails after {safety.maximumUnsafeExposureSeconds} seconds of unsafe exposure. A setting change that may help will pause the timer while the simulator checks for recovery.</p>
-            {scenario.compartments && scenario.compartments.length > 1 ? <p className="briefing-start">The simulator also checks for sustained worsening of regional gas trapping compared with the start of the case.</p> : null}
+            {safety.enforceRegionalDistension !== false && scenario.compartments && scenario.compartments.length > 1 ? <p className="briefing-start">The simulator also checks for sustained worsening of regional gas trapping compared with the start of the case.</p> : null}
             {scenario.gasExchange ? <p className="briefing-start">Sustained or critical CO₂ elevation and prolonged absence of effective alveolar ventilation will also fail the scenario.</p> : null}
           </div>
           <div className="briefing-section">
@@ -104,10 +104,16 @@ export function SimulationErrorModal({ error, onRetry }: FailureProps) {
                 <div><dt>AutoPEEP at failure</dt><dd>{error.autoPeepCmH2O.toFixed(1)} cmH₂O</dd></div>
               </dl>
             </div>
-          ) : error.type === 'co2' ? <Co2FailureDetails error={error} /> : (
+          ) : error.type === 'co2' ? <Co2FailureDetails error={error} /> : error.type === 'inflation' ? (
+            <div className="failure-details">
+              <h3>Inflation reached the configured limit</h3>
+              <p>{error.region ?? 'Lungs'} {error.metric === 'anatomical-gas-volume' ? 'anatomical gas volume' : 'transpulmonary pressure'} reached
+                {' '}{error.value.toFixed(2)} {error.metric === 'anatomical-gas-volume' ? 'L' : 'cmH₂O'}.</p>
+            </div>
+          ) : (
             <div className="failure-details">
               <h3>Plateau pressure reached the safety limit</h3>
-              <p>The simulator checks this pressure at the end of each inspiration and stops immediately if it reaches the limit.</p>
+              <p>The simulator stops when modeled relaxed communicating pressure reaches the limit.</p>
               <dl className="failure-stats">
                 <div><dt>Plateau pressure at failure</dt><dd>{error.plateauPressureCmH2O.toFixed(1)} cmH₂O</dd></div>
               </dl>
@@ -225,7 +231,7 @@ export function SimulationSuccessModal({
           ) : null}
           {success.incompletePressureAssessmentCmH2O !== undefined ? <div className="success-pressure-feedback">
             <strong>Plateau pressure assessment attempted</strong>
-            <p>You performed an inspiratory hold during elevated peak pressure. The reading was flagged for incomplete equilibration, so it could not confirm an equilibrated plateau.</p>
+            <p>You attempted an inspiratory hold during elevated peak pressure. An unavailable or incompletely equilibrated reading could not confirm plateau pressure.</p>
           </div> : null}
           {success.gasExchange ? (
             <p className="success-summary co2-success-summary">

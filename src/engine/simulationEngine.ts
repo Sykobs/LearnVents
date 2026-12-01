@@ -72,6 +72,8 @@ interface CurrentBreath {
   peakRecord: MeasurementRecord | null;
   plateauRecord: MeasurementRecord | null;
   totalPeepRecord: MeasurementRecord | null;
+  plateauHoldVolumeL?: number;
+  totalPeepHoldVolumeL?: number;
   plateauCandidateCmH2O: number | null;
   totalPeepCandidateCmH2O: number | null;
   exhaledVolumeRecord: MeasurementRecord | null;
@@ -97,7 +99,7 @@ export class SimulationEngine {
   private waveformStepEndTime = 0;
   private currentBreath: CurrentBreath | null = null;
   private holdStartedAtSeconds: number | null = null;
-  private pressureAssessment = { currentMaximum: 0, previousMaximum: 0, assessed: false, incomplete: 0, previousIncomplete: 0 };
+  private pressureAssessment = { currentMaximum: 0, previousMaximum: 0, assessed: false, attempted: false, incomplete: 0, previousIncomplete: 0 };
   private equipmentAlarm: EquipmentAlarmMonitor;
   private lastOutput: OutputSample;
 
@@ -186,7 +188,7 @@ export class SimulationEngine {
   }
 
   getSnapshot(includeRegionalTraces = true, includeVentilatorLoops = includeRegionalTraces,
-    includePressureBreakdown = false): SimulationState {
+    includePressureBreakdown = false, includeRecruitmentTrends = false): SimulationState {
     return {
       ...this.state,
       ...(this.scenario.ventilatorEquipment ? {
@@ -205,8 +207,10 @@ export class SimulationEngine {
       autoPeepSafety: { ...this.state.autoPeepSafety },
       completionBlockers: this.state.completionBlockers ? [...this.state.completionBlockers] : null,
       gasExchange: this.gasExchange?.getSnapshot() ?? null,
-      regions: this.regional?.snapshot(includeRegionalTraces),
+      regions: this.regional?.snapshot(includeRegionalTraces, includeRecruitmentTrends),
       totalTrappedVolumeL: this.regional?.totalTrappedVolumeL,
+      inflationPeaks: this.regional?.inflationPeaks(),
+      lastBreathInflationPeaks: this.regional?.inflationPeaks(true),
       regionalGasInventory: this.regional?.gas?.inventory(),
       circuit: this.regional?.circuitSnapshot(this.state.activeSettings),
       circuitTraces: includeRegionalTraces ? this.regional?.circuitTraces() : undefined,
@@ -832,15 +836,23 @@ export class SimulationEngine {
     const sampledPressure = holdOutput?.pressureCmH2O;
     const incomplete = this.regional?.incompleteEquilibration(this.scenario.autoPeepSafetyRules.measurementToleranceCmH2O);
     const validSensor = this.regional?.sensorConnected !== false && this.regional?.holdSensorConnected !== false;
+    const holdVolumeL = this.regional?.totalDistendingVolumeL ?? this.state.lungVolumeL;
+    const peakAbovePeep = (breath.peakRecord?.value ?? 0) - this.state.activeSettings.peepCmH2O;
+    if (mode === 'inspiratory' && peakAbovePeep > HIGH_PEAK_PRESSURE_ABOVE_PEEP_CMH2O) {
+      const assessment = this.pressureAssessment;
+      assessment.attempted = true;
+      if (validSensor && !incomplete) {
+        assessment.assessed = true;
+        assessment.incomplete = 0;
+      } else if (!assessment.assessed) {
+        assessment.incomplete = Math.max(assessment.incomplete, peakAbovePeep);
+      }
+    }
     if (!validSensor) {
       const keys = mode === 'inspiratory' ? ['plateauPressureCmH2O'] as const : ['totalPeepCmH2O', 'autoPeepCmH2O'] as const;
       for (const key of [...keys, 'drivingPressureCmH2O', 'staticComplianceLPerCmH2O'] as const) this.state.measurements[key] = null;
-      if (mode === 'inspiratory' && breath.peakRecord &&
-          breath.peakRecord.value - this.state.activeSettings.peepCmH2O > HIGH_PEAK_PRESSURE_ABOVE_PEEP_CMH2O) {
-        this.pressureAssessment.assessed = true;
-        this.pressureAssessment.currentMaximum = 0;
-        this.pressureAssessment.incomplete = breath.peakRecord.value - this.state.activeSettings.peepCmH2O;
-      }
+      if (mode === 'inspiratory') breath.plateauRecord = null;
+      else breath.totalPeepRecord = null;
     } else if (mode === 'inspiratory' && breath.plateauCandidateCmH2O !== null) {
       breath.plateauRecord = createMeasurementRecord(
         sampledPressure ?? breath.plateauCandidateCmH2O,
@@ -848,23 +860,20 @@ export class SimulationEngine {
         timeSeconds,
       );
       if (incomplete) breath.plateauRecord.incompleteEquilibration = true;
+      breath.plateauHoldVolumeL = holdVolumeL;
       this.recordMeasurement('plateauPressureCmH2O', breath.plateauRecord);
-      if ((!incomplete || this.scenario.ventilatorEquipment) && breath.peakRecord &&
-          breath.peakRecord.value - this.state.activeSettings.peepCmH2O > HIGH_PEAK_PRESSURE_ABOVE_PEEP_CMH2O) {
-        this.pressureAssessment.assessed = true;
-        this.pressureAssessment.currentMaximum = 0;
-        this.pressureAssessment.incomplete = incomplete ? breath.peakRecord.value - this.state.activeSettings.peepCmH2O : 0;
-      }
       this.updateDerivedPressureMeasurements(breath);
     } else if (mode === 'expiratory' && breath.totalPeepCandidateCmH2O !== null) {
       const totalPeepCmH2O = sampledPressure ?? breath.totalPeepCandidateCmH2O;
-      const autoPeepCmH2O = Math.max(0, totalPeepCmH2O - this.state.activeSettings.peepCmH2O);
+      const intrinsicPeep = totalPeepCmH2O - this.state.activeSettings.peepCmH2O;
+      const autoPeepCmH2O = this.scenario.autoPeepSafetyRules.useCurrentPeepForFailure ? intrinsicPeep : Math.max(0, intrinsicPeep);
       breath.totalPeepRecord = createMeasurementRecord(
         totalPeepCmH2O,
         breath.number,
         timeSeconds,
       );
       if (incomplete) breath.totalPeepRecord.incompleteEquilibration = true;
+      breath.totalPeepHoldVolumeL = holdVolumeL;
       this.recordMeasurement('totalPeepCmH2O', breath.totalPeepRecord);
       const autoPeepRecord = createMeasurementRecord(autoPeepCmH2O, breath.number, timeSeconds);
       if (incomplete) autoPeepRecord.incompleteEquilibration = true;
@@ -1028,7 +1037,7 @@ export class SimulationEngine {
       startTimeSeconds: timeSeconds,
       actualExpirationSeconds: timing.expiratoryTimeSeconds,
     };
-    this.gasExchange?.startBreath(timeSeconds);
+    this.gasExchange?.startBreath(timeSeconds, timing.cycleTimeSeconds);
     this.regional?.beginBreath();
     if (this.regional) {
       const settings = this.state.activeSettings;
@@ -1062,7 +1071,16 @@ export class SimulationEngine {
       if (this.equipmentAlarm.active.has('high-etco2')) this.observeEtCo2Alarm(timeSeconds);
     }
     this.updateAutoPeepState();
-    const co2Failure = this.gasExchange?.advance(durationSeconds, timeSeconds, expiredVolumeL, this.state.sandboxMode, regionalGas);
+    const measurementHold = this.state.holdActive !== null && (this.regional?.intactMeasurementHold ?? true);
+    if (!this.state.sandboxMode && this.regional?.inflationViolation) {
+      this.stopForError({ ...this.regional.inflationViolation, timeSeconds });
+      return;
+    }
+    if (this.regional?.hasAerationPhysics) {
+      this.checkTerminalPressure(timeSeconds);
+      if (this.state.status === 'failed') return;
+    }
+    const co2Failure = this.gasExchange?.advance(durationSeconds, timeSeconds, expiredVolumeL, this.state.sandboxMode, regionalGas, measurementHold);
     if (co2Failure) {
       this.stopForError(co2Failure);
       return;
@@ -1072,7 +1090,7 @@ export class SimulationEngine {
 
     const rules = this.scenario.autoPeepSafetyRules;
     const assessmentEndsAt = rules.initialAssessmentSeconds ?? 0;
-    const globalPressure = this.globalHyperinflation(safety.lastEndExpiratoryAutoPeepCmH2O, safety.lastEndExpiratorySafetyAutoPeepCmH2O);
+    const globalPressure = this.failureAutoPeep(safety.lastEndExpiratoryAutoPeepCmH2O, safety.lastEndExpiratorySafetyAutoPeepCmH2O);
     const regionalRisk = safety.regionalTrappingActive || safety.regionalOverdistensionActive;
     let recoveryDuration = 0;
     let recoveryEvaluationActive = safety.recoveryEvaluationActive;
@@ -1141,20 +1159,22 @@ export class SimulationEngine {
   private observeEndExpiratoryAutoPeep(timeSeconds: number): void {
     this.updateAutoPeepState();
     const safety = this.state.autoPeepSafety;
-    const totalPeep = this.regional?.mechanics.equilibratedPressure();
     const activePeep = this.state.activeSettings.peepCmH2O;
+    const peer = this.regional?.mechanics.pressureEquilibrium();
+    const totalPeep = peer ? peer.pressureCmH2O ?? activePeep : undefined;
     const initialPeep = this.scenario.initialSettings.peepCmH2O;
     const compliance = this.scenario.patientMechanics.complianceLPerCmH2O;
     const currentAutoPeepCmH2O = totalPeep === undefined
       ? calculateAutoPeepCmH2O(this.state.lungVolumeL, compliance) : totalPeep - activePeep;
     const currentSafetyAutoPeepCmH2O = totalPeep === undefined
       ? calculateSafetyEquivalentAutoPeepCmH2O(this.state.lungVolumeL, activePeep, initialPeep, compliance) : totalPeep - initialPeep;
-    const globalPressure = this.globalHyperinflation(currentAutoPeepCmH2O, currentSafetyAutoPeepCmH2O);
+    const globalPressure = this.failureAutoPeep(currentAutoPeepCmH2O, currentSafetyAutoPeepCmH2O);
     const rules = this.scenario.autoPeepSafetyRules;
     const regionalWorseningCmH2O = this.regional?.regionalWorsening();
     const regionalOverdistensionCmH2O = this.regional?.regionalOverdistension();
-    const regionalTrappingActive = (regionalWorseningCmH2O ?? 0) > rules.measurementToleranceCmH2O;
-    const regionalOverdistensionActive = (regionalOverdistensionCmH2O ?? 0) > rules.measurementToleranceCmH2O;
+    const enforceRegionalDistension = rules.enforceRegionalDistension !== false;
+    const regionalTrappingActive = enforceRegionalDistension && (regionalWorseningCmH2O ?? 0) > rules.measurementToleranceCmH2O;
+    const regionalOverdistensionActive = enforceRegionalDistension && (regionalOverdistensionCmH2O ?? 0) > rules.measurementToleranceCmH2O;
     const regionalRisk = regionalTrappingActive || regionalOverdistensionActive;
     const acceptable = !regionalRisk && globalPressure <= rules.acceptableAutoPeepCmH2O;
     const excessive = regionalRisk || globalPressure > rules.excessiveAutoPeepCmH2O;
@@ -1207,9 +1227,9 @@ export class SimulationEngine {
       timeSeconds >= (rules.initialAssessmentSeconds ?? 0) &&
       excessive;
     const successConditionActive = !this.state.sandboxMode && !regionalRisk &&
-      globalPressure <= rules.successAutoPeepThresholdCmH2O + SAFETY_COMPARISON_EPSILON &&
+      this.globalHyperinflation(currentAutoPeepCmH2O, currentSafetyAutoPeepCmH2O) <= rules.successAutoPeepThresholdCmH2O + SAFETY_COMPARISON_EPSILON &&
       (!this.gasExchange || safety.successConditionActive);
-    const previousGlobal = this.globalHyperinflation(safety.lastEndExpiratoryAutoPeepCmH2O, safety.lastEndExpiratorySafetyAutoPeepCmH2O);
+    const previousGlobal = this.failureAutoPeep(safety.lastEndExpiratoryAutoPeepCmH2O, safety.lastEndExpiratorySafetyAutoPeepCmH2O);
     const increased = severity > this.safetySeverity(previousGlobal, safety.regionalWorseningCmH2O, safety.regionalOverdistensionCmH2O) + rules.measurementToleranceCmH2O;
     const hyperinflationStatus = recoveryEvaluationActive
       ? 'recovering'
@@ -1227,6 +1247,7 @@ export class SimulationEngine {
       regionalWorseningCmH2O,
       regionalOverdistensionActive,
       regionalOverdistensionCmH2O,
+      communicatingPressureAvailable: peer ? peer.status === 'valid' : undefined,
       criticalErrorElapsedSeconds: acceptable
         ? 0
         : safety.criticalErrorElapsedSeconds,
@@ -1283,11 +1304,11 @@ export class SimulationEngine {
     if (globalPressureMet && (prediction.autoPeepCmH2O > target ||
         prediction.totalPeepCmH2O - this.scenario.initialSettings.peepCmH2O > target)) blockers.push('projected-autopeep');
     if (prediction.plateauCmH2O >= rules.terminalPplatCmH2O) blockers.push('projected-plateau');
-    if (!safety.regionalTrappingActive &&
+    if (rules.enforceRegionalDistension !== false && !safety.regionalTrappingActive &&
         this.regional.regionalWorsening(prediction.endExpiratoryVolumesL, prediction.dynamicState?.aeration,
           prediction.regionalAutoPeepCmH2O.map((p) => p + this.state.activeSettings.peepCmH2O),
           prediction.totalPeepCmH2O) > rules.measurementToleranceCmH2O) blockers.push('projected-regional-trapping');
-    if (!safety.regionalOverdistensionActive &&
+    if (rules.enforceRegionalDistension !== false && !safety.regionalOverdistensionActive &&
         this.regional.regionalOverdistension(prediction.endInspiratoryVolumesL, prediction.inspiratoryAeration,
           prediction.regionalEndInspiratoryTranspulmonaryCmH2O) > rules.measurementToleranceCmH2O) blockers.push('projected-regional-overdistension');
     return blockers;
@@ -1295,6 +1316,7 @@ export class SimulationEngine {
 
   private safetySeverity(global: number, regionalTrapping = 0, regionalOverdistension = 0): number {
     const rules = this.scenario.autoPeepSafetyRules;
+    if (rules.enforceRegionalDistension === false) return global;
     const regionalWorsening = Math.max(regionalTrapping, regionalOverdistension);
     return regionalWorsening > rules.measurementToleranceCmH2O ? Math.max(global, rules.excessiveAutoPeepCmH2O + regionalWorsening) : global;
   }
@@ -1303,14 +1325,22 @@ export class SimulationEngine {
     return this.regional ? Math.max(intrinsic, initialPeepReferenced) : initialPeepReferenced;
   }
 
+  private failureAutoPeep(intrinsic: number, initialPeepReferenced: number): number {
+    return this.scenario.autoPeepSafetyRules.useCurrentPeepForFailure
+      ? intrinsic
+      : this.globalHyperinflation(intrinsic, initialPeepReferenced);
+  }
+
   private checkTerminalPressure(timeSeconds: number): void {
     if (this.state.sandboxMode) return;
-    const plateauPressureCmH2O = this.regional?.mechanics.equilibratedPressure() ?? calculateAlveolarPressureCmH2O(
+    const mechanics = this.regional?.mechanics;
+    if (mechanics?.dynamics?.thoracicEnabled && Math.max(...mechanics.relaxedPressures()) < this.scenario.autoPeepSafetyRules.terminalPplatCmH2O - SAFETY_COMPARISON_EPSILON) return;
+    const plateauPressureCmH2O = mechanics ? mechanics.pressureEquilibrium().pressureCmH2O : calculateAlveolarPressureCmH2O(
       this.state.activeSettings.peepCmH2O,
       this.state.lungVolumeL,
       this.scenario.patientMechanics.complianceLPerCmH2O,
     );
-    if (plateauPressureCmH2O + SAFETY_COMPARISON_EPSILON >= this.scenario.autoPeepSafetyRules.terminalPplatCmH2O) {
+    if (plateauPressureCmH2O !== null && plateauPressureCmH2O + SAFETY_COMPARISON_EPSILON >= this.scenario.autoPeepSafetyRules.terminalPplatCmH2O) {
       this.triggerError('terminal', timeSeconds, plateauPressureCmH2O);
     }
   }
@@ -1319,7 +1349,7 @@ export class SimulationEngine {
     if (this.state.status !== 'running' || this.state.sandboxMode) return;
     const gas = this.gasExchange?.getSnapshot();
     const configuration = this.scenario.gasExchange;
-    const { currentMaximum, previousMaximum } = this.pressureAssessment;
+    const { currentMaximum, previousMaximum, attempted } = this.pressureAssessment;
     this.state.success = {
       timeSeconds,
       initialAutoPeepCmH2O: this.regional?.initialAutoPeepCmH2O ?? calculateAutoPeepCmH2O(
@@ -1329,7 +1359,7 @@ export class SimulationEngine {
       durationSeconds: configuration?.completion.observationSeconds ?? this.scenario.autoPeepSafetyRules.successDurationSeconds,
       initialSettings: copySettings(this.scenario.initialSettings),
       settingsAtSuccess: copySettings(this.state.activeSettings),
-      unassessedPeakPressureAbovePeepCmH2O: Math.max(currentMaximum, previousMaximum) || undefined,
+      unassessedPeakPressureAbovePeepCmH2O: Math.max(attempted ? 0 : currentMaximum, previousMaximum) || undefined,
       incompletePressureAssessmentCmH2O: Math.max(this.pressureAssessment.incomplete, this.pressureAssessment.previousIncomplete) || undefined,
       gasExchange: gas && configuration && gas.lastBreathAlveolarVentilationLpm !== null ? {
         initialAlveolarCo2MmHg: configuration.initialAlveolarCo2MmHg,
@@ -1354,7 +1384,9 @@ export class SimulationEngine {
       ? {
           type,
           timeSeconds,
-          autoPeepCmH2O: this.state.autoPeepSafety.lastEndExpiratorySafetyAutoPeepCmH2O,
+          autoPeepCmH2O: this.scenario.autoPeepSafetyRules.useCurrentPeepForFailure
+            ? this.state.autoPeepSafety.lastEndExpiratoryAutoPeepCmH2O
+            : this.state.autoPeepSafety.lastEndExpiratorySafetyAutoPeepCmH2O,
           durationSeconds: this.state.autoPeepSafety.criticalErrorElapsedSeconds,
           thresholdCmH2O: this.scenario.autoPeepSafetyRules.excessiveAutoPeepCmH2O,
           regionalTrapping: this.state.autoPeepSafety.regionalTrappingActive,
@@ -1385,7 +1417,7 @@ export class SimulationEngine {
 
   private updateDerivedPressureMeasurements(breath: CurrentBreath): void {
     if (this.regional && (this.regional.mechanics.regions.length > 1 || this.regional.mechanics.dynamics)) return;
-    if (breath.flowPattern !== 'square' || !breath.peakRecord || !breath.plateauRecord) return;
+    if (breath.flowPattern !== 'square' || !breath.peakRecord || !breath.plateauRecord || breath.plateauRecord.incompleteEquilibration) return;
     const resistance = calculateAirwayResistance(
       breath.peakRecord.value,
       breath.plateauRecord.value,
@@ -1410,11 +1442,11 @@ export class SimulationEngine {
       drivingRecord.incompleteEquilibration = true;
     }
     this.recordMeasurement('drivingPressureCmH2O', drivingRecord);
-    if (!breath.exhaledVolumeRecord) return;
-    const compliance = calculateStaticCompliance(breath.exhaledVolumeRecord.value, plateau, totalPeep);
+    this.state.measurements.staticComplianceLPerCmH2O = null;
+    if (drivingRecord.incompleteEquilibration || breath.plateauHoldVolumeL === undefined || breath.totalPeepHoldVolumeL === undefined) return;
+    const compliance = calculateStaticCompliance(breath.plateauHoldVolumeL - breath.totalPeepHoldVolumeL, plateau, totalPeep);
     if (compliance !== null) {
       const record = createMeasurementRecord(compliance, breath.number, timeSeconds);
-      if (drivingRecord.incompleteEquilibration) record.incompleteEquilibration = true;
       this.recordMeasurement('staticComplianceLPerCmH2O', record);
     }
   }
@@ -1484,6 +1516,17 @@ export class SimulationEngine {
     const previousPeepCmH2O = this.state.activeSettings.peepCmH2O;
     this.state.activeSettings = { ...this.state.pendingSettings };
     this.state.pendingSettings = null;
+    if (this.regional && this.scenario.autoPeepSafetyRules.useCurrentPeepForFailure &&
+        previousPeepCmH2O !== this.state.activeSettings.peepCmH2O) {
+      // The new setting changes the reference immediately. The sampled total PEEP stays fixed.
+      const safety = this.state.autoPeepSafety;
+      safety.lastEndExpiratoryAutoPeepCmH2O += previousPeepCmH2O - this.state.activeSettings.peepCmH2O;
+      if (!safety.regionalTrappingActive && !safety.regionalOverdistensionActive &&
+          safety.lastEndExpiratoryAutoPeepCmH2O <= this.scenario.autoPeepSafetyRules.acceptableAutoPeepCmH2O) {
+        safety.criticalErrorActive = false;
+        safety.criticalErrorElapsedSeconds = 0;
+      }
+    }
     if (this.state.activeSettings.highPressureAlarmCmH2O !== previousSettings.highPressureAlarmCmH2O) {
       this.equipmentAlarm.resetHighPressureAlarm(timeSeconds);
     }
@@ -1507,8 +1550,8 @@ export class SimulationEngine {
     const settingsChanged = changedKeys.some((key) => key !== 'highPressureAlarmCmH2O');
     const pressureSettingsChanged = changedKeys.some((key) => key !== 'fio2Percent' && key !== 'highPressureAlarmCmH2O');
     if (pressureSettingsChanged) {
-      const { currentMaximum, previousMaximum, incomplete, previousIncomplete } = this.pressureAssessment;
-      this.pressureAssessment = { currentMaximum: 0, previousMaximum: Math.max(currentMaximum, previousMaximum), assessed: false,
+      const { currentMaximum, previousMaximum, incomplete, previousIncomplete, attempted } = this.pressureAssessment;
+      this.pressureAssessment = { currentMaximum: 0, previousMaximum: Math.max(attempted ? 0 : currentMaximum, previousMaximum), assessed: false, attempted: false,
         incomplete: 0, previousIncomplete: Math.max(incomplete, previousIncomplete) };
     }
     if (this.state.activeSettings.flowPattern && this.state.activeSettings.flowPattern !== 'square') {
@@ -1524,9 +1567,12 @@ export class SimulationEngine {
     this.evaluateSettingsForRecovery(timeSeconds);
   }
 
-  private predictedSafetyAutoPeep(): number {
+  private predictedSafetyAutoPeep(forFailure = false): number {
     if (this.regional) {
       const prediction = this.regional.forecastMechanics(this.state.activeSettings);
+      if (forFailure && this.scenario.autoPeepSafetyRules.useCurrentPeepForFailure) {
+        return prediction.converged ? prediction.autoPeepCmH2O : Infinity;
+      }
       return prediction.converged
         ? this.globalHyperinflation(prediction.autoPeepCmH2O, prediction.totalPeepCmH2O - this.scenario.initialSettings.peepCmH2O)
         : Infinity;
@@ -1535,6 +1581,7 @@ export class SimulationEngine {
       this.state.activeSettings,
       this.scenario.patientMechanics,
     );
+    if (forFailure && this.scenario.autoPeepSafetyRules.useCurrentPeepForFailure) return prediction.autoPeepCmH2O;
     return calculateSafetyEquivalentAutoPeepCmH2O(
       prediction.trappedVolumeL,
       this.state.activeSettings.peepCmH2O,
@@ -1547,22 +1594,23 @@ export class SimulationEngine {
     if (this.state.sandboxMode) return;
     const rules = this.scenario.autoPeepSafetyRules;
     const safety = this.state.autoPeepSafety;
-    const globalPressure = this.globalHyperinflation(safety.lastEndExpiratoryAutoPeepCmH2O, safety.lastEndExpiratorySafetyAutoPeepCmH2O);
+    const globalPressure = this.failureAutoPeep(safety.lastEndExpiratoryAutoPeepCmH2O, safety.lastEndExpiratorySafetyAutoPeepCmH2O);
     const currentAutoPeepCmH2O = this.safetySeverity(globalPressure, safety.regionalWorseningCmH2O, safety.regionalOverdistensionCmH2O);
     if (currentAutoPeepCmH2O <= rules.excessiveAutoPeepCmH2O) return;
 
-    const predictedSafetyAutoPeepCmH2O = this.predictedSafetyAutoPeep();
+    const predictedSafetyAutoPeepCmH2O = this.predictedSafetyAutoPeep(true);
     let regionalRecoveryEligible = true;
     let forecastUnavailable = false;
     if (this.regional) {
       const prediction = this.regional.forecastMechanics(this.state.activeSettings);
       forecastUnavailable = !prediction.converged;
       regionalRecoveryEligible = prediction.converged && prediction.plateauCmH2O < rules.terminalPplatCmH2O &&
-        this.regional.regionalWorsening(prediction.endExpiratoryVolumesL, prediction.dynamicState?.aeration,
-          prediction.regionalAutoPeepCmH2O.map((p) => p + this.state.activeSettings.peepCmH2O),
-          prediction.totalPeepCmH2O) <= rules.measurementToleranceCmH2O &&
-        this.regional.regionalOverdistension(prediction.endInspiratoryVolumesL, prediction.inspiratoryAeration,
-          prediction.regionalEndInspiratoryTranspulmonaryCmH2O) <= rules.measurementToleranceCmH2O;
+        (rules.enforceRegionalDistension === false ||
+          (this.regional.regionalWorsening(prediction.endExpiratoryVolumesL, prediction.dynamicState?.aeration,
+            prediction.regionalAutoPeepCmH2O.map((p) => p + this.state.activeSettings.peepCmH2O),
+            prediction.totalPeepCmH2O) <= rules.measurementToleranceCmH2O &&
+          this.regional.regionalOverdistension(prediction.endInspiratoryVolumesL, prediction.inspiratoryAeration,
+            prediction.regionalEndInspiratoryTranspulmonaryCmH2O) <= rules.measurementToleranceCmH2O));
       const completion = this.scenario.gasExchange?.completion;
       if (regionalRecoveryEligible && this.regional.mechanics.nonlinearElasticity && completion &&
           predictedSafetyAutoPeepCmH2O <= rules.excessiveAutoPeepCmH2O + rules.measurementToleranceCmH2O) {

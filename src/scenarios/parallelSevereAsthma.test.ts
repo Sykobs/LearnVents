@@ -241,7 +241,7 @@ describe('Severe Asthma with parallel compartments', () => {
 
   it.each([
     { hold: 'equilibrated', feedback: false },
-    { hold: 'released early', feedback: true },
+    { hold: 'released early', feedback: false },
     { hold: 'before settings change', feedback: true },
     { hold: 'after returning to lower pressure', feedback: true },
   ])('gives the expected debrief after an inspiratory hold $hold', ({ hold, feedback }) => {
@@ -273,6 +273,7 @@ describe('Severe Asthma with parallel compartments', () => {
     const state = engine.getSnapshot(false);
     expect(state.status).toBe('completed');
     expect((state.success?.unassessedPeakPressureAbovePeepCmH2O ?? 0) > 30).toBe(feedback);
+    expect((state.success?.incompletePressureAssessmentCmH2O ?? 0) > 30).toBe(hold === 'released early');
   });
 
   it('finds multiple mechanically eligible settings across all patterns, with forecasts leaving state untouched', () => {

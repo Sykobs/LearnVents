@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1250 695" fill="none" role="img" aria-labelledby="title description">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1250 841" fill="none" role="img" aria-labelledby="title description">
   <title id="title">Mechanical ventilation and respiratory mechanics</title>
-  <desc id="description">Breath delivery and circuit pressure determine regional flow. Regional volumes share a chest wall. Lung recoil, recruitment, tissue stress and airway patency feed back into the implicit junction solve. Holds equilibrate communicating gas reservoirs.</desc>
+  <desc id="description">Breath delivery and circuit pressure determine regional flow. Regional volumes share a chest wall. Lung recoil, recruitment, tissue stress and airway patency feed back into the implicit junction solve. The diagram distinguishes anatomical and displayed volumes, communicating equilibrium, and static compliance from paired holds.</desc>
   <defs>
     <linearGradient id="panel" x2="0" y2="1" gradientUnits="objectBoundingBox">
       <stop stop-color="#183244" stop-opacity=".82"/>
@@ -88,7 +88,8 @@
     <text class="label" x="454" y="194">CIRCUIT PRESSURE &amp; STORAGE</text>
     <text class="eq" x="454" y="217">ΔS = C<tspan class="sub">circ</tspan> ΔP<tspan class="sub">aw</tspan></text>
     <text class="eq" x="454" y="238">dS/dt = Q<tspan class="sub">in</tspan> − Q<tspan class="sub">p</tspan> − Q<tspan class="sub">v</tspan></text>
-    <text class="note" x="454" y="260">As pressure rises, some gas compresses in the circuit.</text>
+    <text class="eq" x="454" y="260">∂Rstorage/∂Pstage = Ccirc/θ</text>
+    <text class="note" x="454" y="278">Volume residual at the implicit pressure stage.</text>
   </g>
   <g>
     <rect class="card" x="440" y="309" width="358" height="119" rx="10"/>
@@ -148,15 +149,31 @@
   <text class="label" x="454" y="530">AIRWAY PATENCY &amp; EQUILIBRIUM</text>
   <text class="eq" x="454" y="553">Ptm,i = Ptrach − Ppl,i</text>
   <text class="eq" x="454" y="577">Airway closed: qi = 0, ∂qi/∂Ptrach = 0</text>
-  <text class="eq" x="454" y="601">Σ Vi(P) + Ccirc P = conserved volume</text>
+  <text class="eq" x="454" y="601">Crs = S / (1 + S / Ccw),  S = Σopen Clung,i</text>
   <text class="note" x="454" y="626">Exposure clocks resolve closing and reopening.</text>
-  <text class="note" x="454" y="644">A hold shares pressure only across communicating gas.</text>
+  <text class="note" x="454" y="644">No open junction path leaves Ptrach undetermined.</text>
 
   <rect class="card" x="852" y="508" width="358" height="153" rx="10"/>
   <text class="label" x="866" y="530">RECRUITMENT &amp; LUNG RECOIL</text>
-  <text class="eq" x="866" y="553">Gref = Gclosed + f (Gopen − Gclosed)</text>
-  <text class="eq" x="866" y="577">u = (G − Gref)/f; Clung = f Cfull(u)</text>
+  <text class="eq" x="866" y="553">Grec = Gclosed + f (Gopen − Gclosed)</text>
+  <text class="eq" x="866" y="577">u = (G − Grec)/f,  Clung = f C0/(1 + z²)</text>
   <text class="eq" x="866" y="601">fnext = ftarget + (f − ftarget) e<tspan class="sup">−Δt/τ</tspan></text>
   <text class="note" x="866" y="626">Transpulmonary pressure sets the kinetic regime.</text>
-  <text class="note" x="866" y="644">Flow changes gas volume. Recruitment changes recoil.</text>
+  <text class="note" x="866" y="644">Recheck PL after the change in f.</text>
+
+  <rect class="panel" x="12" y="696" width="1226" height="133" rx="15"/>
+  <text class="section" x="28" y="718">VOLUME REFERENCES &amp; OCCLUSION MEASUREMENTS</text>
+  <path class="divider" d="M27 727H1223"/>
+  <path class="route" d="M208 661V744 M619 661V744 M386 776H440 M798 776H852"/>
+  <rect class="card" x="28" y="744" width="358" height="65" rx="10"/>
+  <text class="label" x="42" y="765">PERSISTENT GAS &amp; PASSIVE REFERENCE</text>
+  <text class="eq" x="42" y="788">Gᵢ = Gbase,ᵢ + Vᵢ,   Xᵢ = Vᵢ − Veq,ᵢ(Pset, f)</text>
+
+  <rect class="card" x="440" y="744" width="358" height="65" rx="10"/>
+  <text class="label" x="454" y="765">SEALED CIRCUIT–PATIENT EQUILIBRIUM</text>
+  <text class="eq" x="454" y="788">Σ Vᵢ(P) + Ccirc P = conserved volume</text>
+
+  <rect class="card" x="852" y="744" width="358" height="65" rx="10"/>
+  <text class="label" x="866" y="765">TIDAL COMPLIANCE FROM VALID PAIRED HOLDS</text>
+  <text class="eq" x="866" y="788">Cstat = (Vplat − Vexp hold)/(Pplat − PEEPtotal)</text>
 </svg>

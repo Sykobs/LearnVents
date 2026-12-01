@@ -27,9 +27,13 @@ interface Props {
   teachingMode?: boolean;
 }
 
+function readWorkspaceSnapshot(engine: SimulationEngine, regionalTraces: boolean, loops: boolean, pressureBreakdown = false) {
+  return engine.getSnapshot(regionalTraces, loops, pressureBreakdown, true);
+}
+
 export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextScenario, teachingMode = false }: Props) {
   const [engine] = useState(() => new SimulationEngine(scenario, teachingMode));
-  const [session, setSession] = useState<SimulationState>(() => engine.getSnapshot(teachingMode, true));
+  const [session, setSession] = useState<SimulationState>(() => readWorkspaceSnapshot(engine, teachingMode, true));
   const [showRegions, setShowRegions] = useState(false);
   const [compareExpiration, setCompareExpiration] = useState(false);
   const [showPhysics, setShowPhysics] = useState(teachingMode);
@@ -49,10 +53,10 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
       if (previousFrameTime !== null) {
         try {
           const samples = engine.advance((timestamp - previousFrameTime) / 1000);
-          if (samples > 0) setSession(engine.getSnapshot(showRegions || showPhysics, showLoop, showPressureBreakdown));
+          if (samples > 0) setSession(readWorkspaceSnapshot(engine, showRegions || showPhysics, showLoop, showPressureBreakdown));
         } catch (error) {
           engine.pause();
-          setSession(engine.getSnapshot(showRegions || showPhysics, showLoop, showPressureBreakdown));
+          setSession(readWorkspaceSnapshot(engine, showRegions || showPhysics, showLoop, showPressureBreakdown));
           setSettingsError(error instanceof Error ? error.message : 'The mechanics solver could not continue.');
           return;
         }
@@ -64,7 +68,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
     return () => window.cancelAnimationFrame(frameId);
   }, [engine, session.status, showRegions, showPhysics, showLoop, showPressureBreakdown]);
 
-  const refreshSession = () => setSession(engine.getSnapshot(showRegions || showPhysics, showLoop, showPressureBreakdown));
+  const refreshSession = () => setSession(readWorkspaceSnapshot(engine, showRegions || showPhysics, showLoop, showPressureBreakdown));
 
   const updateSetting = (changes: Partial<VentilatorSettings>) => {
     try {
@@ -89,7 +93,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
     setCompareExpiration(false);
     setShowPhysics(teachingMode);
     setShowLoop(true);
-    setSession(engine.getSnapshot(teachingMode, true, showPressureBreakdown));
+    setSession(readWorkspaceSnapshot(engine, teachingMode, true, showPressureBreakdown));
     setSettingsError(null);
     setBriefingOpen(!teachingMode);
   };
@@ -179,7 +183,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
                 measurements: session.measurementHistory,
                 onChange: (checked) => {
                   setShowPressureBreakdown(checked);
-                  setSession(engine.getSnapshot(showRegions || showPhysics, showLoop, checked));
+                  setSession(readWorkspaceSnapshot(engine, showRegions || showPhysics, showLoop, checked));
                 },
               } : undefined}
               regionalOverlay={showRegions ? session.regions : undefined}
@@ -188,14 +192,14 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
                 checked: showPhysics,
                 onChange: (checked) => {
                   setShowPhysics(checked);
-                  setSession(engine.getSnapshot(showRegions || checked, showLoop, showPressureBreakdown));
+                  setSession(readWorkspaceSnapshot(engine, showRegions || checked, showLoop, showPressureBreakdown));
                 },
               } : undefined}
               regionalToggle={session.regions ? {
                 checked: showRegions,
                 onChange: (checked) => {
                   setShowRegions(checked);
-                  setSession(engine.getSnapshot(checked || showPhysics, showLoop, showPressureBreakdown));
+                  setSession(readWorkspaceSnapshot(engine, checked || showPhysics, showLoop, showPressureBreakdown));
                 },
               } : undefined}
               compareExpiration={showRegions ? { checked: compareExpiration, onChange: setCompareExpiration } : undefined}
@@ -203,7 +207,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
                 checked: showLoop,
                 onChange: (checked) => {
                   setShowLoop(checked);
-                  setSession(engine.getSnapshot(showRegions || showPhysics, checked, showPressureBreakdown));
+                  setSession(readWorkspaceSnapshot(engine, showRegions || showPhysics, checked, showPressureBreakdown));
                 },
               } : undefined}
             />
@@ -242,7 +246,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
             ? `Regional mechanics forecast did not settle after ${Math.round(session.regionalPredictionLimits.mechanicsSeconds)} simulated seconds.`
             : `A stable CO₂ forecast was unavailable after ${Math.round(session.regionalPredictionLimits.co2Seconds!)} simulated seconds.`}
         </p> : null}
-        {showRegions && session.regions && scenario.compartments ? (
+        {session.regions && scenario.compartments ? (
           <RegionalMechanicsPanel regions={session.regions} compartments={scenario.compartments} totalTrappedVolumeL={session.totalTrappedVolumeL ?? 0} />
         ) : null}
       </div>

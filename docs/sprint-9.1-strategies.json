@@ -1,0 +1,273 @@
+[
+  {
+    "mode": "vcv",
+    "change": {
+      "tidalVolumeL": 0.48,
+      "inspiratoryFlowLps": 1.3333333333333333,
+      "flowPattern": "full-ramp",
+      "respiratoryRateBpm": 10
+    },
+    "previousStatus": "completed",
+    "status": "completed",
+    "timeSeconds": 40.29,
+    "forecastAutoPeep": 4.575650019219947,
+    "plateau": 18.33623298968425,
+    "forecastVt": 0.4289995736829505,
+    "gas": 71.34788416406785,
+    "actualAutoPeep": 4.611477107398105,
+    "blockers": [],
+    "error": null,
+    "regionalOverdistension": 0
+  },
+  {
+    "mode": "vcv",
+    "change": {
+      "tidalVolumeL": 0.48,
+      "inspiratoryFlowLps": 1.3333333333333333,
+      "flowPattern": "sine",
+      "respiratoryRateBpm": 10
+    },
+    "previousStatus": "completed",
+    "status": "completed",
+    "timeSeconds": 40.29,
+    "forecastAutoPeep": 4.510088196393506,
+    "plateau": 18.226821062466684,
+    "forecastVt": 0.42743887059688146,
+    "gas": 71.44546072225108,
+    "actualAutoPeep": 4.556841319549552,
+    "blockers": [],
+    "error": null,
+    "regionalOverdistension": 0
+  },
+  {
+    "mode": "vcv",
+    "change": {
+      "tidalVolumeL": 0.48,
+      "inspiratoryFlowLps": 0.6666666666666666,
+      "flowPattern": "square",
+      "respiratoryRateBpm": 10
+    },
+    "previousStatus": "completed",
+    "status": "completed",
+    "timeSeconds": 34.29,
+    "forecastAutoPeep": 4.307749056071219,
+    "plateau": 17.524419448124913,
+    "forecastVt": 0.40828367411612704,
+    "gas": 75.58139976584609,
+    "actualAutoPeep": 4.377925987172791,
+    "blockers": [],
+    "error": null,
+    "regionalOverdistension": 0
+  },
+  {
+    "mode": "vcv",
+    "change": {
+      "tidalVolumeL": 0.48,
+      "inspiratoryFlowLps": 1.6666666666666667,
+      "flowPattern": "half-ramp",
+      "respiratoryRateBpm": 11
+    },
+    "previousStatus": "completed",
+    "status": "completed",
+    "timeSeconds": 42.47,
+    "forecastAutoPeep": 4.636345110159153,
+    "plateau": 17.29875421087085,
+    "forecastVt": 0.38626310954178644,
+    "gas": 74.07572920897941,
+    "actualAutoPeep": 4.68201970402912,
+    "blockers": [],
+    "error": null,
+    "regionalOverdistension": 0
+  },
+  {
+    "mode": "vcv",
+    "change": {
+      "tidalVolumeL": 0.48,
+      "inspiratoryFlowLps": 1,
+      "flowPattern": "sine",
+      "respiratoryRateBpm": 10
+    },
+    "previousStatus": "completed",
+    "status": "completed",
+    "timeSeconds": 46.29,
+    "forecastAutoPeep": 4.716457918487293,
+    "plateau": 18.631100750619026,
+    "forecastVt": 0.434546974506178,
+    "gas": 70.1680767207468,
+    "actualAutoPeep": 4.736354064132177,
+    "blockers": [],
+    "error": null,
+    "regionalOverdistension": 0
+  },
+  {
+    "mode": "vcv",
+    "change": {
+      "tidalVolumeL": 0.48,
+      "inspiratoryFlowLps": 1,
+      "flowPattern": "square",
+      "respiratoryRateBpm": 11
+    },
+    "previousStatus": "completed",
+    "status": "completed",
+    "timeSeconds": 42.47,
+    "forecastAutoPeep": 4.723998961996056,
+    "plateau": 17.450082717731167,
+    "forecastVt": 0.38871518480296124,
+    "gas": 73.36837709036453,
+    "actualAutoPeep": 4.764789933613341,
+    "blockers": [],
+    "error": null,
+    "regionalOverdistension": 0
+  },
+  {
+    "mode": "vcv",
+    "change": {
+      "tidalVolumeL": 0.48,
+      "inspiratoryFlowLps": 1.3333333333333333,
+      "flowPattern": "half-ramp",
+      "respiratoryRateBpm": 11
+    },
+    "previousStatus": "completed",
+    "status": "completed",
+    "timeSeconds": 47.93,
+    "forecastAutoPeep": 4.861159804800497,
+    "plateau": 17.83033701543198,
+    "forecastVt": 0.3980926896607273,
+    "gas": 71.5646695892802,
+    "actualAutoPeep": 4.8867245954185785,
+    "blockers": [],
+    "error": null,
+    "regionalOverdistension": 0
+  },
+  {
+    "mode": "pcv",
+    "change": {
+      "ventilation": {
+        "mode": "PCV",
+        "pressureAbovePeepCmH2O": 24,
+        "inspiratoryTimeSeconds": 0.85,
+        "pressureRiseTimeSeconds": 0.15
+      },
+      "respiratoryRateBpm": 9
+    },
+    "previousStatus": "failed",
+    "status": "failed",
+    "timeSeconds": 90,
+    "forecastAutoPeep": 4.226218585557184,
+    "plateau": 18.71400723820814,
+    "forecastVt": 0.4572740135076938,
+    "gas": 71.41032968140287,
+    "actualAutoPeep": 4.225794691346149,
+    "blockers": null,
+    "error": {
+      "type": "critical",
+      "timeSeconds": 90,
+      "autoPeepCmH2O": 4.225794691346149,
+      "durationSeconds": 30.00000000000188,
+      "thresholdCmH2O": 5,
+      "regionalTrapping": false,
+      "regionalOverdistension": true
+    },
+    "regionalOverdistension": 0.6438353599002227
+  },
+  {
+    "mode": "pcv",
+    "change": {
+      "ventilation": {
+        "mode": "PCV",
+        "pressureAbovePeepCmH2O": 24,
+        "inspiratoryTimeSeconds": 0.85,
+        "pressureRiseTimeSeconds": 0.25
+      },
+      "respiratoryRateBpm": 10
+    },
+    "previousStatus": "completed",
+    "status": "completed",
+    "timeSeconds": 34.29,
+    "forecastAutoPeep": 4.644813054903285,
+    "plateau": 18.3509583541885,
+    "forecastVt": 0.4267946505451024,
+    "gas": 71.44232626607602,
+    "actualAutoPeep": 4.650045264636794,
+    "blockers": [],
+    "error": null,
+    "regionalOverdistension": 0
+  },
+  {
+    "mode": "pcv",
+    "change": {
+      "ventilation": {
+        "mode": "PCV",
+        "pressureAbovePeepCmH2O": 21,
+        "inspiratoryTimeSeconds": 1.05,
+        "pressureRiseTimeSeconds": 0.05
+      },
+      "respiratoryRateBpm": 9
+    },
+    "previousStatus": "failed",
+    "status": "failed",
+    "timeSeconds": 90,
+    "forecastAutoPeep": 4.270917407934311,
+    "plateau": 18.635479932919203,
+    "forecastVt": 0.4525335536777325,
+    "gas": 72.58567282311608,
+    "actualAutoPeep": 4.270674300463938,
+    "blockers": null,
+    "error": {
+      "type": "critical",
+      "timeSeconds": 90,
+      "autoPeepCmH2O": 4.270674300463938,
+      "durationSeconds": 30.00000000000189,
+      "thresholdCmH2O": 5,
+      "regionalTrapping": false,
+      "regionalOverdistension": true
+    },
+    "regionalOverdistension": 0.5733788068756773
+  },
+  {
+    "mode": "pcv",
+    "change": {
+      "ventilation": {
+        "mode": "PCV",
+        "pressureAbovePeepCmH2O": 24,
+        "inspiratoryTimeSeconds": 0.65,
+        "pressureRiseTimeSeconds": 0.05
+      },
+      "respiratoryRateBpm": 11
+    },
+    "previousStatus": "completed",
+    "status": "completed",
+    "timeSeconds": 37.02,
+    "forecastAutoPeep": 4.744917319019345,
+    "plateau": 17.56808751526775,
+    "forecastVt": 0.3925086428434497,
+    "gas": 73.64984863360215,
+    "actualAutoPeep": 4.749072717709905,
+    "blockers": [],
+    "error": null,
+    "regionalOverdistension": 0
+  },
+  {
+    "mode": "pcv",
+    "change": {
+      "ventilation": {
+        "mode": "PCV",
+        "pressureAbovePeepCmH2O": 21,
+        "inspiratoryTimeSeconds": 1.05,
+        "pressureRiseTimeSeconds": 0.25
+      },
+      "respiratoryRateBpm": 10
+    },
+    "previousStatus": "completed",
+    "status": "completed",
+    "timeSeconds": 34.29,
+    "forecastAutoPeep": 4.611149230176082,
+    "plateau": 18.061605110853456,
+    "forecastVt": 0.41704604778537013,
+    "gas": 74.14731462969422,
+    "actualAutoPeep": 4.613752993734288,
+    "blockers": [],
+    "error": null,
+    "regionalOverdistension": 0
+  }
+]

@@ -34,13 +34,13 @@ export function calculateAirwayResistance(
 }
 
 export function calculateStaticCompliance(
-  expiredVolumeL: number,
+  heldVolumeDifferenceL: number,
   plateauPressureCmH2O: number,
   totalPeepCmH2O: number,
 ): number | null {
   const drivingPressure = plateauPressureCmH2O - totalPeepCmH2O;
-  if (drivingPressure <= 0 || expiredVolumeL < 0) return null;
-  return expiredVolumeL / drivingPressure;
+  if (drivingPressure <= 0 || heldVolumeDifferenceL < 0) return null;
+  return heldVolumeDifferenceL / drivingPressure;
 }
 
 export function calculateDynamicCompliance(

@@ -114,9 +114,11 @@ export function PressureComponents({ breakdown, index, end }: { breakdown: Press
   const tracks: PressureTrack[] = [];
   if (!samples.length || samples.some((s) => s.ettState === 'patent')) tracks.push({
     label: 'ETT pressure drop', color: '#a8ddf7',
-    samples: trace(samples, (s) => s.ettState === 'patent' ? s.proximalPressureCmH2O - s.trachealPressureCmH2O : null),
+    samples: trace(samples, (s) => s.ettState === 'patent' && s.trachealPressureCmH2O !== null
+      ? s.proximalPressureCmH2O - s.trachealPressureCmH2O : null),
   });
-  const airwayGradient = (s: PressureBreakdownSample) => s.trachealPressureCmH2O - s.regions[index].alveolarPressureCmH2O;
+  const airwayGradient = (s: PressureBreakdownSample) => s.trachealPressureCmH2O === null ? null
+    : s.trachealPressureCmH2O - s.regions[index].alveolarPressureCmH2O;
   if (!samples.length || samples.some((s) => !s.regions[index].isolated)) tracks.push({
     label: 'Regional airway drop', color: '#f0ba83', dash: '6 3',
     samples: trace(samples, (s) => !s.regions[index].isolated ? airwayGradient(s) : null),

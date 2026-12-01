@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { LungCompartment, RegionalMechanicsState } from '../domain';
 import { RegionalElasticCurve } from './RegionalElasticCurve';
 
@@ -21,8 +20,6 @@ export function RegionalMechanicsPanel({ regions, compartments, totalTrappedVolu
   compartments: readonly LungCompartment[];
   totalTrappedVolumeL: number;
 }) {
-  const [showCurves, setShowCurves] = useState(false);
-  const [showAeration, setShowAeration] = useState(false);
   const thorax = regions[0]?.aeration;
   const lungCompliance = regions.reduce((total, region) => total + region.elastic.instantaneousComplianceLPerCmH2O, 0);
   const wall = thorax?.chestWallComplianceLPerCmH2O;
@@ -35,10 +32,7 @@ export function RegionalMechanicsPanel({ regions, compartments, totalTrappedVolu
         <h2 id="regional-mechanics-title">Regional lung mechanics</h2>
         <span>Total trapped volume <strong>{volume(totalTrappedVolumeL)} mL</strong></span>
       </div>
-      <label className="regional-toggle"><input type="checkbox" checked={showCurves} onChange={(event) => setShowCurves(event.currentTarget.checked)} /> Show regional pressure–volume curves</label>
-      {thorax ? <label className="regional-toggle"><input type="checkbox" checked={showAeration}
-        onChange={(event) => setShowAeration(event.currentTarget.checked)} /> Show thoracic mechanics and regional aeration</label> : null}
-      {showAeration && thorax ? (
+      {thorax ? (
         <p className="regional-note">
           Shared pleural pressure <strong>{thorax.sharedPleuralCmH2O.toFixed(1)} cmH₂O</strong>
           {' · '}Combined lung tissue compliance <strong>{compliance(lungCompliance)}</strong>
@@ -58,7 +52,7 @@ export function RegionalMechanicsPanel({ regions, compartments, totalTrappedVolu
               <div><dt>End expiration</dt><dd>{volume(region.endExpiratoryVolumeL)} mL</dd></div>
               <div><dt>Inspired / expired VT</dt><dd>{volume(region.inspiredVolumeL)} / {volume(region.expiredVolumeL)} mL</dd></div>
               <div><dt>Alveolar pressure</dt><dd>{region.alveolarPressureCmH2O.toFixed(1)} cmH₂O</dd></div>
-              {showAeration && region.aeration ? <>
+              {region.aeration ? <>
                 <div><dt>Regional pleural pressure</dt><dd>{region.aeration.pleuralCmH2O.toFixed(1)} cmH₂O</dd></div>
                 <div><dt>Transpulmonary pressure</dt><dd>{region.aeration.transpulmonaryCmH2O.toFixed(1)} cmH₂O</dd></div>
                 <div><dt>Elastic lung recoil</dt><dd>{region.elasticPressureCmH2O.toFixed(1)} cmH₂O</dd></div>
@@ -96,7 +90,7 @@ export function RegionalMechanicsPanel({ regions, compartments, totalTrappedVolu
               </dd></div>
               <div><dt>Alveolar CO₂</dt><dd>{region.alveolarCo2MmHg === null ? '—' : `${region.alveolarCo2MmHg.toFixed(1)} mmHg`}</dd></div>
             </dl>
-            {showAeration && compartments[index].recruitment?.enabled && region.traces.recruitmentFraction?.length ? (
+            {compartments[index].recruitment?.enabled && region.traces.recruitmentFraction?.length ? (
               <figure className="recruitment-trend">
                 <figcaption>Recruited fraction · last 10 seconds</figcaption>
                 <svg viewBox="0 0 240 48" width="100%" role="img" aria-label={`${region.name} recruitment trend, zero to one hundred percent`}>
@@ -107,12 +101,12 @@ export function RegionalMechanicsPanel({ regions, compartments, totalTrappedVolu
                 </svg>
               </figure>
             ) : null}
-            {showCurves ? <RegionalElasticCurve region={region} mechanics={compartments[index]} color={regionalColor(index)} /> : null}
+            <RegionalElasticCurve region={region} mechanics={compartments[index]} color={regionalColor(index)} />
           </article>
         ))}
       </div>
       <p className="regional-note">The reference time constant uses reference resistance and compliance. Both can change with lung volume. Negative flow is outward.</p>
-      {showCurves ? <p className="regional-note">The dot marks the current pressure and volume. The thick line marks the last delivered tidal range. A dashed line marks the start of stiffening.</p> : null}
+      <p className="regional-note">The dot marks the current pressure and volume. The thick line marks the last delivered tidal range. A dashed line marks the start of stiffening.</p>
     </section>
   );
 }

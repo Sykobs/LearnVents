@@ -5,11 +5,13 @@ import { SimulationWorkspace } from './SimulationWorkspace';
 import { SimulationStatusPanel } from './SimulationStatusPanel';
 import { EquipmentAlarmPanel, getPressureWaveformAlert } from './EquipmentAlarmPanel';
 import { WaveformPanel } from './WaveformPanel';
+import { RegionalMechanicsPanel } from './RegionalMechanicsPanel';
 import { VentilatorLoops } from './VentilatorLoops';
 import { SimulationErrorModal, SimulationSuccessModal } from './ScenarioDialogs';
 import type { ScenarioCompletionBlocker, SimulationError, SimulationState, SimulationSuccess, VentilatorLoopBreath } from '../domain';
 import { SimulationEngine } from '../engine/simulationEngine';
 import { severeAsthmaScenario } from '../scenarios/severeAsthma';
+import { thoracicFixtures } from '../scenarios/thoracicFixtures';
 
 describe('severe asthma simulation briefing', () => {
   it('appears while the simulation is ready and before its begin button is activated', () => {
@@ -39,12 +41,19 @@ describe('severe asthma simulation briefing', () => {
     expect(markup).toContain('Capnography');
     expect(markup).toContain('No valid alveolar sample');
     expect(markup).toContain('Show regional lung mechanics');
-    expect(markup).not.toContain('Fast compartment');
+    expect(markup).not.toContain('class="regional-legend"');
+    const regionalPanel = markup.indexOf('aria-labelledby="regional-mechanics-title"');
+    expect(regionalPanel).toBeGreaterThan(markup.indexOf('Pressure–volume loop'));
+    expect(markup.slice(regionalPanel)).toContain('Fast compartment');
+    expect(markup.slice(regionalPanel)).toContain('Fast compartment elastic pressure versus volume');
+    expect(markup.slice(regionalPanel)).toContain('Shared pleural pressure');
+    expect(markup.slice(regionalPanel)).toContain('Recruited fraction');
     expect(markup).not.toContain('Compare expiratory flows');
     expect(markup).toMatch(/checked=""[^>]*\/>\s*Show ventilator loops/);
     expect(markup).toContain('Flow–volume loop');
     expect(markup).toContain('Pressure–volume loop');
     expect(markup).not.toContain('Show regional pressure–volume curves');
+    expect(markup).not.toContain('Show thoracic mechanics and regional aeration');
     expect(markup).toContain('CO₂ trend');
     expect(markup).toContain('Peak inspiratory flow');
     const settings = markup.match(/<aside class="settings-panel"[^>]*>(.*?)<\/aside>/)?.[1];
@@ -67,6 +76,24 @@ describe('severe asthma simulation briefing', () => {
     expect(markup).toContain('Ready');
     expect(markup).not.toContain('Running');
     expect(markup).not.toContain('3.00 seconds');
+  });
+});
+
+describe('regional lung mechanics panel', () => {
+  it('shows recruitment trends while waveform overlays are off', () => {
+    const scenario = thoracicFixtures.recruitable;
+    const engine = new SimulationEngine(scenario, true);
+    engine.start();
+    engine.advance(0.02);
+    const session = engine.getSnapshot(false, false, false, true);
+    expect(session.regions![0].traces.flowLps).toHaveLength(0);
+
+    const markup = renderToStaticMarkup(createElement(RegionalMechanicsPanel, {
+      regions: session.regions!,
+      compartments: scenario.compartments,
+      totalTrappedVolumeL: session.totalTrappedVolumeL!,
+    }));
+    expect(markup).toContain('Dependent recruitment trend');
   });
 });
 

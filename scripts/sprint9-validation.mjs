@@ -30,15 +30,19 @@ try {
           ({ id, elasticPressureCmH2O, alveolarPressureCmH2O, flowLps, aeration })),
       });
     }
-    await writeFile(new URL('../docs/sprint-9-fixtures.json', import.meta.url), JSON.stringify(report, null, 2) + '\n');
+    await writeFile(new URL('../docs/sprint-9.1-fixtures.json', import.meta.url), JSON.stringify(report, null, 2) + '\n');
     console.log(report.map(({ fixture, forecast, ...summary }) => ({ fixture, forecast, ...summary })));
   } else if (stage === 'strategies') {
     const { RegionalLungModel } = await server.ssrLoadModule('/src/engine/regionalLungModel.ts');
     const model = new RegionalLungModel(scenario);
     const validations = [];
+    const archived = JSON.parse(await readFile(new URL('../docs/sprint-9-strategies.json', import.meta.url)));
     for (const mode of ['vcv', 'pcv']) {
-      const legacy = JSON.parse(await readFile(new URL(`../docs/sprint-8-${mode}-validation.json`, import.meta.url)));
-      for (const { change } of legacy.live) {
+      const sprint9 = JSON.parse(await readFile(new URL(`../docs/sprint-9-${mode}-validation.json`, import.meta.url)));
+      const changes = new Map(archived.filter((item) => item.mode === mode).map(({ change, status }) =>
+        [JSON.stringify(change), { change, previousStatus: status }]));
+      for (const { change } of sprint9.live) changes.set(JSON.stringify(change), { change, previousStatus: 'completed' });
+      for (const { change, previousStatus } of changes.values()) {
         const settings = { ...scenario.initialSettings, ...change };
         const forecast = model.forecastMechanics(settings);
         const gas = model.forecastVentilation(settings);
@@ -47,7 +51,7 @@ try {
         engine.updateSettings(change);
         engine.advance(120);
         const result = engine.getSnapshot(false);
-        const validation = { mode, change, status: result.status, timeSeconds: result.simulationTimeSeconds,
+        const validation = { mode, change, previousStatus, status: result.status, timeSeconds: result.simulationTimeSeconds,
           forecastAutoPeep: forecast.autoPeepCmH2O, plateau: forecast.plateauCmH2O, forecastVt: forecast.patientTidalVolumeL,
           gas: gas?.converged ? gas.maxSystemicCo2MmHg : gas?.unavailableReason, actualAutoPeep: result.autoPeepSafety.lastEndExpiratoryAutoPeepCmH2O,
           blockers: result.completionBlockers, error: result.error,
@@ -56,7 +60,7 @@ try {
         validations.push(validation);
       }
     }
-    await writeFile(new URL('../docs/sprint-9-strategies.json', import.meta.url), JSON.stringify(validations, null, 2) + '\n');
+    await writeFile(new URL('../docs/sprint-9.1-strategies.json', import.meta.url), JSON.stringify(validations, null, 2) + '\n');
   } else {
     const cases = [
       ['VCV', scenario.initialSettings],
@@ -76,7 +80,7 @@ try {
       return { mode, initialSettings, initialAutoPeep: initial.autoPeepSafety.autoPeepCmH2O,
         initialRegions: initial.regions, measurements: live.measurements, waveforms };
     });
-    await writeFile(new URL(`../docs/sprint-9-${stage}.json`, import.meta.url), JSON.stringify(report, null, 2) + '\n');
+    await writeFile(new URL(`../docs/sprint-9.1-${stage}.json`, import.meta.url), JSON.stringify(report, null, 2) + '\n');
     console.log(report.map(({ mode, initialAutoPeep, measurements }) => ({
       mode, initialAutoPeep, pip: measurements.peakInspiratoryPressureCmH2O,
       etCo2: measurements.endTidalCo2MmHg,

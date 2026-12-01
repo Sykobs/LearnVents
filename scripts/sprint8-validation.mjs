@@ -53,8 +53,9 @@ try {
         const mechanics = model.forecastMechanics(settings);
         if (!mechanics.converged || mechanics.autoPeepCmH2O > 5 ||
             mechanics.plateauCmH2O >= 30 || mechanics.patientTidalVolumeL < 0.24 || mechanics.patientTidalVolumeL > 0.48 ||
-            model.regionalWorsening(mechanics.endExpiratoryVolumesL) > scenario.autoPeepSafetyRules.measurementToleranceCmH2O ||
-            model.regionalOverdistension(mechanics.endInspiratoryVolumesL) > scenario.autoPeepSafetyRules.measurementToleranceCmH2O) continue;
+            (scenario.autoPeepSafetyRules.enforceRegionalDistension !== false &&
+              (model.regionalWorsening(mechanics.endExpiratoryVolumesL) > scenario.autoPeepSafetyRules.measurementToleranceCmH2O ||
+                model.regionalOverdistension(mechanics.endInspiratoryVolumesL) > scenario.autoPeepSafetyRules.measurementToleranceCmH2O))) continue;
         const gas = predictRegionalGas(model.gas, model.initialVolumes, settings, mechanics);
         if (gas.unavailableReason !== 'not-yet-converged') continue;
         const extended = predictRegionalGas(model.gas, model.initialVolumes, settings, mechanics, { maximumSeconds: 10_800 });
@@ -66,7 +67,7 @@ try {
     }
     console.log(JSON.stringify(convergence));
     const report = { refinement: table, extendedConvergence: convergence };
-    await writeFile(new URL('../docs/sprint-8-refinement.json', import.meta.url), JSON.stringify(report, null, 2) + '\n');
+    await writeFile(new URL(`../docs/sprint-${thoracic ? '9.1' : 8}-refinement.json`, import.meta.url), JSON.stringify(report, null, 2) + '\n');
   } else {
     const rules = scenario.autoPeepSafetyRules;
     const limit = scenario.gasExchange.completion;
@@ -97,10 +98,11 @@ try {
         counts.mechanicsConverged++;
         if (p.pressureLimited) counts.cutoff++;
         if (p.autoPeepCmH2O > rules.successAutoPeepThresholdCmH2O || p.plateauCmH2O >= rules.terminalPplatCmH2O ||
-            model.regionalWorsening(p.endExpiratoryVolumesL, p.dynamicState?.aeration,
+            (rules.enforceRegionalDistension !== false &&
+              (model.regionalWorsening(p.endExpiratoryVolumesL, p.dynamicState?.aeration,
               p.regionalAutoPeepCmH2O.map((value) => value + settings.peepCmH2O), p.totalPeepCmH2O) > rules.measurementToleranceCmH2O ||
             model.regionalOverdistension(p.endInspiratoryVolumesL, p.inspiratoryAeration,
-              p.regionalEndInspiratoryTranspulmonaryCmH2O) > rules.measurementToleranceCmH2O ||
+              p.regionalEndInspiratoryTranspulmonaryCmH2O) > rules.measurementToleranceCmH2O)) ||
             p.patientTidalVolumeL < limit.minimumTidalVolumeL || p.patientTidalVolumeL > limit.maximumTidalVolumeL) continue;
         counts.mechanicallyEligible++;
         const g = predictRegionalGas(model.gas, model.initialVolumes, settings, p);
@@ -138,7 +140,7 @@ try {
     if (mode === 'legacy' && (counts.eligible !== baseline.sweep.eligible || counts.mechanicallyEligible !== baseline.sweep.mechanicallyEligible)) {
       throw Error('The zero-feature sweep no longer matches the recorded baseline.');
     }
-    if (mode !== 'legacy') await writeFile(new URL(`../docs/sprint-${thoracic ? 9 : 8}-${mode}-validation.json`, import.meta.url), JSON.stringify(result, null, 2) + '\n');
+    if (mode !== 'legacy') await writeFile(new URL(`../docs/sprint-${thoracic ? '9.1' : 8}-${mode}-validation.json`, import.meta.url), JSON.stringify(result, null, 2) + '\n');
   }
 } finally {
   await server.close();

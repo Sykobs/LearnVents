@@ -37,6 +37,10 @@ export function integrateAlveolarCo2(
 
 export function validateGasExchangeConfiguration(configuration: GasExchangeConfiguration): void {
   const { safety, completion } = configuration;
+  if ([safety.minimumEffectiveVentilationLpm, safety.minimumSensorAlveolarSampleL]
+    .some((value) => value !== undefined && (!Number.isFinite(value) || value <= 0))) {
+    throw new RangeError('Ventilation credit and sensor sample limits must be finite and positive.');
+  }
   const positiveInputs = [
     configuration.co2ProductionMlPerMin, configuration.co2DistributionVolumeL,
     ...Object.values(safety), ...Object.values(completion),
@@ -61,15 +65,28 @@ export interface RegionalGasSample {
   sensorCo2MmHg: number;
   sensorExpiredAlveolarVolumeL?: number;
   sensorConnected?: boolean;
+  sensorInterrupted?: boolean;
+  sensorObservedAlveolarVolumeL?: number;
+  lastValidSensorCo2MmHg?: number;
+  emittedCo2MmHgL?: number;
+  reinspiredCo2MmHgL?: number;
+  netPulmonaryAdvectiveClearanceMmHgL?: number;
 }
+
+const emptyTransport = () => ({ distalAlveolarGasL: 0, sensorAlveolarGasL: 0, emittedCo2MmHgL: 0,
+  reinspiredCo2MmHgL: 0, netPulmonaryAdvectiveClearanceMmHgL: 0 });
 
 /** Tracks clearance and safety independently of the compartment mechanics. */
 export class GasExchangeModel {
   private alveolarCo2: number;
   private peakCo2ThisBreath: number;
   private expiredVolumeL = 0;
-  private regionalAlveolarExpiredL = 0;
+  private transport = emptyTransport();
+  private lastBreathTransport?: ReturnType<typeof emptyTransport>;
+  private nominalCycleSeconds = 0;
+  private breathCredited = false;
   private lastAlveolarSensorCo2: number | null = null;
+  private eligibleSensorVolumeL = 0;
   private breathStartedAtSeconds = 0;
   private lastBreathVentilation: number | null = null;
   private previousEndExpiratoryCo2: number;
@@ -103,6 +120,7 @@ export class GasExchangeModel {
       alveolarCo2MmHg: this.alveolarCo2,
       ...(this.systemicForecast ? { systemicCo2MmHg: this.alveolarCo2 } : {}),
       lastBreathAlveolarVentilationLpm: this.lastBreathVentilation,
+      ...(this.lastBreathTransport ? { lastBreathTransport: { ...this.lastBreathTransport } } : {}),
       trend: this.trend.map((point) => ({ ...point })),
       warningActive: this.alveolarCo2 > safety.warningMmHg,
       noVentilationAlarm: this.invalidExpiration || this.secondsWithoutVentilation >= safety.noVentilationWarningSeconds,
@@ -113,23 +131,36 @@ export class GasExchangeModel {
     };
   }
 
-  startBreath(timeSeconds: number): void {
+  startBreath(timeSeconds: number, nominalCycleSeconds = 0): void {
     this.expiredVolumeL = 0;
-    this.regionalAlveolarExpiredL = 0;
+    this.transport = emptyTransport();
+    this.nominalCycleSeconds = nominalCycleSeconds;
+    this.breathCredited = false;
     this.lastAlveolarSensorCo2 = null;
+    this.eligibleSensorVolumeL = 0;
     this.peakCo2ThisBreath = this.alveolarCo2;
     this.breathStartedAtSeconds = timeSeconds;
   }
 
-  advance(durationSeconds: number, timeSeconds: number, expiredVolumeL?: number, sandbox = false, regional?: RegionalGasSample): GasExchangeFailure | null {
+  advance(durationSeconds: number, timeSeconds: number, expiredVolumeL?: number, sandbox = false,
+    regional?: RegionalGasSample, measurementHold = false): GasExchangeFailure | null {
     const { co2ProductionMlPerMin, co2DistributionVolumeL, deadSpaceL } = this.configuration;
     let alveolarExpiredL = 0;
     if (regional) {
       alveolarExpiredL = regional.expiredAlveolarVolumeL;
-      this.regionalAlveolarExpiredL += alveolarExpiredL;
-      if (regional.sensorConnected === false) this.lastAlveolarSensorCo2 = null;
-      else if ((regional.sensorExpiredAlveolarVolumeL ?? alveolarExpiredL) > EPSILON) {
-        this.lastAlveolarSensorCo2 = regional.sensorCo2MmHg;
+      const observed = regional.sensorConnected === false ? 0 : regional.sensorExpiredAlveolarVolumeL ?? alveolarExpiredL;
+      this.transport.distalAlveolarGasL += alveolarExpiredL;
+      this.transport.sensorAlveolarGasL += regional.sensorObservedAlveolarVolumeL ?? observed;
+      this.transport.emittedCo2MmHgL += regional.emittedCo2MmHgL ?? 0;
+      this.transport.reinspiredCo2MmHgL += regional.reinspiredCo2MmHgL ?? 0;
+      this.transport.netPulmonaryAdvectiveClearanceMmHgL += regional.netPulmonaryAdvectiveClearanceMmHgL ?? 0;
+      if (regional.sensorInterrupted || regional.sensorConnected === false) {
+        this.lastAlveolarSensorCo2 = null;
+        this.eligibleSensorVolumeL = 0;
+      }
+      if (observed > EPSILON) {
+        this.eligibleSensorVolumeL += observed;
+        this.lastAlveolarSensorCo2 = regional.lastValidSensorCo2MmHg ?? regional.sensorCo2MmHg;
       }
     } else if (expiredVolumeL !== undefined && expiredVolumeL > this.expiredVolumeL) {
       alveolarExpiredL = effectiveExpiredVolumeL(expiredVolumeL, deadSpaceL) -
@@ -142,10 +173,14 @@ export class GasExchangeModel {
     );
     this.peakCo2ThisBreath = Math.max(this.peakCo2ThisBreath, this.alveolarCo2);
     this.capnographyMmHg = regional?.sensorCo2MmHg ?? (alveolarExpiredL > 0 ? this.alveolarCo2 : 0);
-    if (alveolarExpiredL > (regional ? EPSILON : 0)) {
+    const clearance = regional ? this.transport.distalAlveolarGasL : effectiveExpiredVolumeL(this.expiredVolumeL, deadSpaceL);
+    const minimumL = (this.configuration.safety.minimumEffectiveVentilationLpm ?? 0) * (this.nominalCycleSeconds || 1) / 60;
+    const meaningful = minimumL > 0 ? !this.breathCredited && clearance >= minimumL : alveolarExpiredL > (regional ? EPSILON : 0);
+    if (meaningful) {
+      this.breathCredited = true;
       this.secondsWithoutVentilation = 0;
       this.invalidExpiration = false;
-    } else {
+    } else if (!measurementHold) {
       this.secondsWithoutVentilation += durationSeconds;
     }
 
@@ -159,17 +194,20 @@ export class GasExchangeModel {
 
   finishExpiration(): number | null {
     this.invalidExpiration = this.systemicForecast
-      ? this.regionalAlveolarExpiredL <= EPSILON
+      ? this.transport.distalAlveolarGasL <= EPSILON
       : this.expiredVolumeL <= this.configuration.deadSpaceL + EPSILON;
     this.observeRecovery();
     this.previousEndExpiratoryCo2 = this.alveolarCo2;
-    return this.invalidExpiration ? null : this.systemicForecast ? this.lastAlveolarSensorCo2 : this.alveolarCo2;
+    if (this.systemicForecast) return this.eligibleSensorVolumeL > (this.configuration.safety.minimumSensorAlveolarSampleL ?? EPSILON)
+      ? this.lastAlveolarSensorCo2 : null;
+    return this.invalidExpiration ? null : this.alveolarCo2;
   }
 
   completeBreath(timeSeconds: number): void {
     const { deadSpaceL } = this.configuration;
     const seconds = timeSeconds - this.breathStartedAtSeconds;
-    const expiredAlveolarL = this.systemicForecast ? this.regionalAlveolarExpiredL : effectiveExpiredVolumeL(this.expiredVolumeL, deadSpaceL);
+    if (this.systemicForecast) this.lastBreathTransport = { ...this.transport };
+    const expiredAlveolarL = this.systemicForecast ? this.transport.distalAlveolarGasL : effectiveExpiredVolumeL(this.expiredVolumeL, deadSpaceL);
     this.lastBreathVentilation = seconds > 0 ? expiredAlveolarL * 60 / seconds : 0;
   }
 

@@ -1,0 +1,122 @@
+{
+  "refinement": [
+    {
+      "name": "default VCV",
+      "stepSeconds": 0.02,
+      "patientVtMl": 370.454735364493,
+      "pip": 29.04873713749486,
+      "autoPeep": 7.23237542068963,
+      "cutoff": false,
+      "peakCo2": 66.19335090826966
+    },
+    {
+      "name": "default VCV",
+      "stepSeconds": 0.01,
+      "patientVtMl": 370.4484572086936,
+      "pip": 29.048318453698958,
+      "autoPeep": 7.23215694056783,
+      "cutoff": false,
+      "peakCo2": 66.19796300308046
+    },
+    {
+      "name": "default VCV",
+      "stepSeconds": 0.005,
+      "patientVtMl": 370.4457485623266,
+      "pip": 29.049330293941683,
+      "autoPeep": 7.233289609126974,
+      "cutoff": false,
+      "peakCo2": 66.1993999442209
+    },
+    {
+      "name": "qualifying PCV",
+      "stepSeconds": 0.02,
+      "patientVtMl": 457.27401347427605,
+      "pip": 27.691310398950414,
+      "autoPeep": 4.226218586599506,
+      "cutoff": false,
+      "peakCo2": 71.41032982382771
+    },
+    {
+      "name": "qualifying PCV",
+      "stepSeconds": 0.01,
+      "patientVtMl": 457.27401350769384,
+      "pip": 27.69131039895416,
+      "autoPeep": 4.226218585557184,
+      "cutoff": false,
+      "peakCo2": 71.41032968140287
+    },
+    {
+      "name": "qualifying PCV",
+      "stepSeconds": 0.005,
+      "patientVtMl": 457.27394846585344,
+      "pip": 27.691310393899997,
+      "autoPeep": 4.226221149077739,
+      "cutoff": false,
+      "peakCo2": 71.41061540761996
+    },
+    {
+      "name": "VCV with cutoff",
+      "stepSeconds": 0.02,
+      "patientVtMl": 101.19387497360299,
+      "pip": 24.000000000566185,
+      "autoPeep": 1.727567909177334,
+      "cutoff": true,
+      "peakCo2": "no-effective-expiration"
+    },
+    {
+      "name": "VCV with cutoff",
+      "stepSeconds": 0.01,
+      "patientVtMl": 101.20180102286453,
+      "pip": 24.00000000079596,
+      "autoPeep": 1.7276769696763639,
+      "cutoff": true,
+      "peakCo2": "no-effective-expiration"
+    },
+    {
+      "name": "VCV with cutoff",
+      "stepSeconds": 0.005,
+      "patientVtMl": 101.10103207621196,
+      "pip": 24.000000000536755,
+      "autoPeep": 1.7294708901040803,
+      "cutoff": true,
+      "peakCo2": "no-effective-expiration"
+    }
+  ],
+  "extendedConvergence": [
+    {
+      "settings": {
+        "tidalVolumeL": 0.36,
+        "respiratoryRateBpm": 11,
+        "peepCmH2O": 3,
+        "fio2Percent": 40,
+        "inspiratoryFlowLps": 1,
+        "flowPattern": "square",
+        "inspiratoryRiseTimeSeconds": 0.05,
+        "inspiratoryPauseSeconds": 0,
+        "highPressureAlarmCmH2O": 35,
+        "inspiratoryPressureCutoffCmH2O": 60
+      },
+      "standard": {
+        "seconds": 3594.5454545454772,
+        "converged": false,
+        "lastPeakMmHg": 129.54768100137733,
+        "residuals": {
+          "peakMmHg": 0.0016474974685820598,
+          "endpointMmHg": 0.0016330276334599603,
+          "airwayProfileMmHg": 0.0015709187093222486
+        }
+      },
+      "extended": {
+        "seconds": 3894.5454545454795,
+        "converged": true,
+        "lastPeakMmHg": 129.61854453596794,
+        "residuals": {
+          "peakMmHg": 0.0009956712456755668,
+          "endpointMmHg": 0.0009869263465134281,
+          "airwayProfileMmHg": 0.0009493905868151725,
+          "periodicErrorBoundMmHg": 0.12045319100640298
+        }
+      }
+    }
+  ]
+}

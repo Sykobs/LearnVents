@@ -131,6 +131,14 @@ export const sprint8SevereAsthmaScenario: SimulationScenario = {
 
 export const severeAsthmaScenario: SimulationScenario = {
   ...sprint8SevereAsthmaScenario,
+  autoPeepSafetyRules: {
+    ...sprint8SevereAsthmaScenario.autoPeepSafetyRules,
+    enforceRegionalDistension: false,
+    useCurrentPeepForFailure: true,
+  },
+  gasExchange: { ...sprint8SevereAsthmaScenario.gasExchange!, safety: {
+    ...sprint8SevereAsthmaScenario.gasExchange!.safety, minimumEffectiveVentilationLpm: 0.10, minimumSensorAlveolarSampleL: 0.001,
+  } },
   thoracicMechanics: { enabled: true, chestWallComplianceLPerCmH2O: 0.20,
     referencePleuralPressureCmH2O: -5, referenceTotalDistendingVolumeL: 0 },
   compartments: severeAsthmaCompartments.map((region) => ({

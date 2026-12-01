@@ -79,10 +79,14 @@ export function lungVolumeAtRecoil(pressure: number, region: LungCompartment, fr
 export const approachRecruitment = (fraction: number, target: number, seconds: number, tau: number) =>
   fraction + (target - fraction) * -Math.expm1(-seconds / tau);
 
-export function pleuralRoot(reference: number, compliance: number, evaluate: (p: number) => { deltaL: number; compliance: number }) {
+export function pleuralRoot(reference: number, compliance: number, evaluate: (p: number) => { deltaL: number; compliance: number },
+  audit?: (pressure: number, residual: (p: number) => readonly [number, number]) => void) {
   const bound = reference + evaluate(reference).deltaL / compliance;
-  return increasingRoot(Math.min(reference, bound), Math.max(reference, bound), (p) => {
+  const residual = (p: number): readonly [number, number] => {
     const trial = evaluate(p);
     return [p - reference - trial.deltaL / compliance, 1 + trial.compliance / compliance];
-  }, 1e-11);
+  };
+  const pressure = increasingRoot(Math.min(reference, bound), Math.max(reference, bound), residual, 1e-11);
+  audit?.(pressure, residual);
+  return pressure;
 }

@@ -53,7 +53,8 @@ export function CircuitMechanicsPanel({ circuit }: { circuit: Circuit }) {
         ]} />
         <Readings heading="Relaxed pressure estimates" rows={[
           ['Patient only', circuit.patientOnlyEquilibriumCmH2O, 'cmH₂O'],
-          [circuit.patientConnected === false ? 'Isolated circuit' : 'Closed circuit and patient', circuit.closedSystemEquilibriumCmH2O, 'cmH₂O'],
+          [circuit.circuitEquilibriumStatus === 'circuit-only' ? 'Isolated circuit' : 'Closed circuit and patient', circuit.closedSystemEquilibriumCmH2O, 'cmH₂O'],
+          ['Communicating compliance', inMillilitres(circuit.communicatingQuasiStaticComplianceLPerCmH2O), 'mL/cmH₂O'],
         ]} />
         {circuit.patientConnected !== undefined ? <Readings heading="Patient and leak flows" rows={[
           ['ETT flow', inLitresPerMinute(circuit.ettFlowLps), 'L/min'],
