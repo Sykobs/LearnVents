@@ -228,8 +228,14 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .regional-toggle { display: flex; align-items: center; gap: .55rem; margin: 0 0 .75rem; color: #dbe7f3; font-size: .9375rem; }
 .regional-toggle input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--mint); }
 .mechanics-lab-entry { margin-top: 1.2rem; }
-.mechanics-lab-options { max-width: 42rem; margin: 1.4rem 0; }
+.mechanics-lab-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.25rem; align-items: start; margin-top: 1.4rem; }
+.mechanics-lab-options { min-width: 0; margin: 0; }
 .mechanics-lab-options legend { padding: 0 .4rem; font-weight: 700; }
+.mechanics-lab-description { grid-column: 2; grid-row: 1 / span 3; margin-top: .7rem; padding: clamp(1rem, 2.6vw, 1.5rem); border-top-color: var(--mint); }
+.mechanics-lab-description h2 { margin: 0 0 .6rem; font-size: clamp(1.25rem, 2.4vw, 1.6rem); line-height: 1.25; }
+.mechanics-lab-description p { margin: 0; color: var(--muted); }
+.mechanics-lab-exploration { margin-top: 1rem; padding-top: .9rem; border-top: 1px solid var(--line); }
+.mechanics-lab-exploration h3 { margin: 0 0 .35rem; color: var(--mint); font-size: 1rem; }
 .mechanics-lab-actions, .wave-physics-key { display: flex; flex-wrap: wrap; gap: .55rem 1rem; }
 .wave-physics-key { margin: 0 1rem .5rem; font-size: .8rem; }
 .wave-physics-key span { display: flex; align-items: center; gap: .35rem; }
@@ -465,6 +471,8 @@ body:has(.dialog-backdrop) { overflow: hidden; }
 }
 @media (max-width: 44rem) {
   .selection-content { width: min(28rem, calc(100% - 2rem)); }
+  .mechanics-lab-layout { grid-template-columns: minmax(0, 1fr); }
+  .mechanics-lab-description { grid-column: auto; grid-row: auto; margin-top: 0; }
   .scenario-grid { grid-template-columns: minmax(0, 1fr); }
   .coming-card { min-height: 8rem; }
   .workspace-topbar { padding-inline: .875rem; }
