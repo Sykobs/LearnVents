@@ -182,6 +182,12 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
             <EquipmentAlarmPanel key={session.status === 'ready' ? 'ready' : 'started'} session={session}
               gasSafety={scenario.gasExchange?.safety}
               onAcknowledge={() => { engine.acknowledgeEquipmentAlarms(); refreshSession(); }} />
+            {scenario.equipmentFaults ? (
+              <EquipmentAssessment key={session.status === 'ready' ? 'ready' : 'active'}
+                assess={(kind) => engine.assessEquipment(kind)}
+                intervene={(action) => { engine.interveneOnEquipment(action); refreshSession(); }}
+                disabled={session.status === 'failed' || session.status === 'completed'} />
+            ) : null}
             <WaveformPanel
               holdActive={session.holdActive}
               holdRequest={session.holdRequest}
@@ -246,12 +252,6 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
           <VentilatorLoops history={session.ventilatorLoops} compartments={scenario.compartments}
             onFreeze={() => { engine.freezeLoopReference(); refreshSession(); }}
             onClear={() => { engine.clearLoopReference(); refreshSession(); }} />
-        ) : null}
-        {scenario.equipmentFaults ? (
-          <EquipmentAssessment key={session.status === 'ready' ? 'ready' : 'active'}
-            assess={(kind) => engine.assessEquipment(kind)}
-            intervene={(action) => { engine.interveneOnEquipment(action); refreshSession(); }}
-            disabled={session.status === 'failed' || session.status === 'completed'} />
         ) : null}
         {showPhysics && session.circuit ? <CircuitMechanicsPanel circuit={session.circuit} /> : null}
         {session.regionalPredictionLimits ? <p className="forecast-limit" role="status">

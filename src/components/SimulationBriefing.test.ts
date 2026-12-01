@@ -84,6 +84,19 @@ describe('severe asthma simulation briefing', () => {
   });
 });
 
+it('places enabled equipment assessments above the waveforms', () => {
+  const markup = renderToStaticMarkup(createElement(SimulationWorkspace, {
+    scenario: { ...severeAsthmaScenario, equipmentFaults: { initial: {} } },
+    teachingMode: true,
+    onBack: () => undefined,
+    hasNextScenario: false,
+    onNextScenario: () => undefined,
+  }));
+
+  expect(markup).toContain('>Inspect circuit</button>');
+  expect(markup.indexOf('>Inspect circuit</button>')).toBeLessThan(markup.indexOf('aria-label="Pressure waveform"'));
+});
+
 describe('regional lung mechanics panel', () => {
   it('shows recruitment trends while waveform overlays are off', () => {
     const scenario = thoracicFixtures.recruitable;

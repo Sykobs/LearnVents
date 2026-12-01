@@ -323,10 +323,10 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .regional-card dl { margin: 0; }
 .regional-card dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; padding: .36rem 0; border-bottom: 1px solid var(--line); }
 .regional-card dt, .regional-note { color: var(--muted); font-size: .875rem; }
-.recruitment-trend { margin: .8rem 0 0; color: var(--muted); font-size: .875rem; }
+.recruitment-trend { max-inline-size: 24rem; margin: .8rem auto 0; color: var(--muted); font-size: .875rem; }
 .recruitment-trend figcaption { margin-bottom: .35rem; }
 .regional-card dd { margin: 0; font: .875rem var(--font-mono); }
-.regional-elastic-curve { display: block; width: 100%; margin-top: .8rem; font-family: var(--font-mono); }
+.regional-elastic-curve { display: block; width: 100%; max-inline-size: 24rem; height: auto; margin: .8rem auto 0; font-family: var(--font-mono); }
 .measure-label .measurement-caution { color: var(--amber); }
 .wave-card { min-width: 0; padding: 13px 15px 10px; border: 1px solid rgba(150, 170, 197, .095); border-radius: 8px; background: rgba(7, 13, 22, .42); }
 .wave-card:is(.pressure-alert--alarm, .etco2-alert) { --pressure-alert-color: #f6cf55; background: #1d1a14; }
