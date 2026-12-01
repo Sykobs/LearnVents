@@ -1,4 +1,5 @@
-import type { VentilatorSettings, VentilationModeSettings } from '../domain';
+import { alarmThreshold, highAirwayPressureLimit, supportedAlarmPairs } from '../engine/alarmLimits';
+import type { SimulationScenario, VentilatorSettings, VentilationModeSettings } from '../domain';
 
 function NumericControl({ label, value, unit, step, min, max, onChange }: {
   label: string; value: number; unit?: string; step: number; min: number; max?: number; onChange: (value: number) => void;
@@ -16,9 +17,9 @@ function NumericControl({ label, value, unit, step, min, max, onChange }: {
   </label>;
 }
 
-export function VentilatorControllerControls({ settings, etCo2AlarmLimit, onChange }: {
+export function VentilatorControllerControls({ scenario, settings, onChange }: {
   settings: VentilatorSettings; onChange: (change: Partial<VentilatorSettings>) => void;
-  etCo2AlarmLimit?: number;
+  scenario: SimulationScenario;
 }) {
   const pressureMode = settings.ventilation?.mode === 'PCV' ? settings.ventilation : null;
   const updateMode = (change: Partial<Omit<Extract<VentilationModeSettings, { mode: 'PCV' }>, 'mode'>>) => {
@@ -26,7 +27,7 @@ export function VentilatorControllerControls({ settings, etCo2AlarmLimit, onChan
   };
   return (
     <div className="ventilator-controller-controls">
-      <label className="ventilator-number"><span>Ventilation mode</span>
+      {scenario.ventilatorEquipment ? <label className="ventilator-number"><span>Ventilation mode</span>
         <select value={pressureMode ? 'PCV' : 'VCV'} onChange={(event) => {
           const mode = event.currentTarget.value;
           onChange({ ventilation: mode === 'PCV' ? { mode, pressureAbovePeepCmH2O: Math.min(20,
@@ -36,7 +37,7 @@ export function VentilatorControllerControls({ settings, etCo2AlarmLimit, onChan
           <option value="VCV">VCV · Volume control</option>
           <option value="PCV">PCV · Pressure control</option>
         </select>
-      </label>
+      </label> : null}
       {pressureMode ? (
         <>
           <NumericControl label="Inspiratory pressure above PEEP" value={pressureMode.pressureAbovePeepCmH2O}
@@ -47,18 +48,24 @@ export function VentilatorControllerControls({ settings, etCo2AlarmLimit, onChan
             unit="s" step={0.05} min={0} max={pressureMode.inspiratoryTimeSeconds} onChange={(pressureRiseTimeSeconds) => updateMode({ pressureRiseTimeSeconds })} />
         </>
       ) : null}
-      <NumericControl label="Inspiratory cutoff" value={settings.inspiratoryPressureCutoffCmH2O ?? 45}
-        unit="cmH₂O" step={1} min={settings.peepCmH2O + 1} max={80}
-        onChange={(inspiratoryPressureCutoffCmH2O) => onChange({ inspiratoryPressureCutoffCmH2O })} />
       <fieldset className="ventilator-alarm-limits">
         <legend>Alarm limits</legend>
-        <NumericControl label="High airway pressure" value={settings.highPressureAlarmCmH2O ?? 35}
-          unit="cmH₂O" step={1} min={settings.peepCmH2O + 1} max={80}
-          onChange={(highPressureAlarmCmH2O) => onChange({ highPressureAlarmCmH2O })} />
-        {etCo2AlarmLimit !== undefined ? (
-          <NumericControl label="High EtCO₂" value={etCo2AlarmLimit} unit="mmHg"
-            step={0.1} min={0.1} onChange={(highEtCo2AlarmMmHg) => onChange({ highEtCo2AlarmMmHg })} />
+        {scenario.ventilatorEquipment ? (
+          <NumericControl label="High airway pressure" value={highAirwayPressureLimit(scenario, settings)}
+            unit="cmH₂O" step={1} min={settings.peepCmH2O + 1} max={70}
+            onChange={(highPressureAlarmCmH2O) => onChange({ highPressureAlarmCmH2O })} />
         ) : null}
+        {supportedAlarmPairs(scenario).map((pair) => (
+          <div className="ventilator-alarm-pair" key={pair.label}>
+            {(['low', 'high'] as const).map((direction) => {
+              const limit = pair[direction];
+              return <NumericControl key={limit.key} label={(direction === 'high' ? 'High ' : 'Low ') + pair.label}
+                value={Math.round(alarmThreshold(limit, scenario, settings) * pair.scale * 10) / 10}
+                unit={pair.unit} step={pair.scale === 1 ? 0.1 : 1} min={0} max={pair.max}
+                onChange={(value) => onChange({ [limit.key]: value / pair.scale })} />;
+            })}
+          </div>
+        ))}
       </fieldset>
     </div>
   );

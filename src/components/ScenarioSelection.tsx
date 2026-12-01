@@ -1,13 +1,70 @@
+import { useEffect, useRef, useState } from 'react';
 import type { SimulationScenario } from '../domain';
+import type { SandboxModel } from '../scenarios/sandboxes';
 import brandIcon from '../assets/learnvents.svg';
 
 interface Props {
-  scenarios: SimulationScenario[];
+  scenarios: readonly SimulationScenario[];
+  sandboxModels: readonly SandboxModel[];
   onSelect: (scenario: SimulationScenario) => void;
-  onOpenLab: () => void;
+  onSandbox: (model: SandboxModel) => void;
 }
 
-export function ScenarioSelection({ scenarios, onSelect, onOpenLab }: Props) {
+interface Card {
+  id: string;
+  scenario: SimulationScenario;
+  description: string;
+  open: () => void;
+}
+
+function ScenarioLadder({ title, cards, sandbox }: { title: string; cards: readonly Card[]; sandbox?: boolean }) {
+  const list = useRef<HTMLUListElement>(null);
+  const [edges, setEdges] = useState({ top: false, bottom: false });
+  const titleId = sandbox ? 'sandbox-simulations-title' : 'assessed-simulations-title';
+  const updateFades = () => {
+    const current = list.current;
+    if (!current) return;
+    const top = current.scrollTop > 1;
+    const bottom = current.scrollHeight - current.clientHeight - current.scrollTop > 1;
+    setEdges((previous) => previous.top === top && previous.bottom === bottom ? previous : { top, bottom });
+  };
+  useEffect(() => {
+    if (!list.current) return;
+    const observer = new ResizeObserver(updateFades);
+    observer.observe(list.current);
+    updateFades();
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <section className="scenario-ladder" aria-labelledby={titleId}>
+      <h2 id={titleId}>{title}</h2>
+      <div className="scenario-ladder-window" data-fade-top={edges.top} data-fade-bottom={edges.bottom}>
+        <ul ref={list} className="scenario-ladder-list" onScroll={updateFades} tabIndex={0} aria-labelledby={titleId}>
+          {cards.map(({ id, scenario, description, open }) => (
+            <li key={id}>
+              <button type="button" className="scenario-card" onClick={open}>
+                <svg className="scenario-card-trace" viewBox="0 0 92 52" fill="none" aria-hidden="true">
+                  <path d="M4 28h84" className="scenario-trace-axis scenario-trace-baseline" />
+                  <path className="scenario-trace-line" d={scenario.id.includes('asthma')
+                    ? 'M4 32h12C20 31 21 9 28 9s15 8 25 19c2 3 1 14 4 14 9-4 19-8 31-9'
+                    : 'M4 28h12c4 0 5-17 12-17h17c4 0 5 17 9 17l3 12c6-6 17-11 31-12'} />
+                </svg>
+                <span className="scenario-card-copy">
+                  <span className="scenario-card-meta">{sandbox ? scenario.subtitle.split(' · ')[0] : scenario.level + ' · ' + scenario.durationLabel}</span>
+                  <strong>{scenario.title}</strong>
+                  <span className="scenario-card-description">{description}</span>
+                </span>
+                <span className="arrow-circle" aria-hidden="true">↗</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+export function ScenarioSelection({ scenarios, sandboxModels, onSelect, onSandbox }: Props) {
   return (
     <main className="selection-shell scenario-selection">
       <header className="topbar selection-topbar">
@@ -17,45 +74,15 @@ export function ScenarioSelection({ scenarios, onSelect, onOpenLab }: Props) {
         </a>
         <div className="topbar-right"><span className="learning-badge"><span /> Learning mode</span></div>
       </header>
-
-      <section className="selection-content">
-        <div className="eyebrow">ICU ventilator simulator</div>
-        <h1>Choose a scenario</h1>
-
-        <div className="scenario-grid">
-          {scenarios.map((scenario) => (
-            <button
-              className="scenario-card"
-              key={scenario.id}
-              onClick={() => onSelect(scenario)}
-              type="button"
-            >
-              <div className="scenario-art" aria-hidden="true">
-                <svg className="scenario-trace" viewBox="0 0 320 128" fill="none" focusable="false">
-                  <path className="scenario-trace-axis" d="M16 8v104h288" />
-                  <path className="scenario-trace-axis scenario-trace-baseline" d="M16 64h288" />
-                  <path className="scenario-trace-line" d="M16 74H39C54 74 54 22 75 22C96 22 112 40 139 64C144 69 143 105 152 105C182 84 230 76 304 73" />
-                </svg>
-              </div>
-              <div className="scenario-card-copy">
-                <div className="scenario-card-meta"><span className="status-dot" /> CASE STUDY <span className="meta-spacer" /> {scenario.durationLabel}</div>
-                <div className="scenario-title-row"><h2>{scenario.title}</h2><span className="arrow-circle" aria-hidden="true">↗</span></div>
-                <p>{scenario.subtitle}</p>
-                <div className="scenario-tags"><span>{scenario.level}</span><span>Volume control</span></div>
-                <div className="objective-preview"><span>Learning focus</span><p>{scenario.learningObjectives[0]}</p></div>
-              </div>
-            </button>
-          ))}
-          <div className="coming-card" aria-label="More scenarios coming soon">
-            <div className="coming-icon" aria-hidden="true">＋</div>
-            <strong>More scenarios</strong>
-            <span>New cases are on the way</span>
-          </div>
+      <div className="selection-content">
+        <h1>Choose a simulation</h1>
+        <div className="scenario-ladders">
+          <ScenarioLadder title="Assessed Simulations" cards={scenarios.map((scenario) =>
+            ({ id: scenario.id, scenario, description: scenario.learningObjectives[0], open: () => onSelect(scenario) }))} />
+          <ScenarioLadder title="Sandbox Simulations" sandbox cards={sandboxModels.map((model) =>
+            ({ id: model.id, scenario: model.scenario, description: model.description, open: () => onSandbox(model) }))} />
         </div>
-
-        <button className="button button-secondary mechanics-lab-entry" type="button" onClick={onOpenLab}>Open mechanics lab</button>
-        <div className="selection-footer"><span className="footer-spark">✳</span> Designed for learning. Not for clinical decision-making.</div>
-      </section>
+      </div>
     </main>
   );
 }

@@ -30,7 +30,6 @@ interface Props {
   regionalOverlay?: readonly RegionalMechanicsState[];
   regionalToggle?: { checked: boolean; onChange: (checked: boolean) => void };
   compareExpiration?: { checked: boolean; onChange: (checked: boolean) => void };
-  loopToggle?: { checked: boolean; onChange: (checked: boolean) => void };
   physicsToggle?: { checked: boolean; onChange: (checked: boolean) => void };
   physicsOverlay?: { circuit: SimulationState['circuitTraces']; regions: readonly RegionalMechanicsState[] };
   pressureBreakdown?: PressureBreakdownOptions;
@@ -55,7 +54,7 @@ const definitions: WaveDefinition[] = [
   { key: 'pressureCmH2O', title: 'Pressure', unit: 'cmH₂O', referenceLabel: 'PIP', referenceName: 'Peak inspiratory pressure', referenceMeasurementKey: 'peakInspiratoryPressureCmH2O', color: 'var(--pressure-color)', display: (value) => value, min: 0, initialMax: 110 },
   { key: 'flowLps', title: 'Flow', unit: 'L/min', referenceLabel: 'Peak flow', referenceName: 'Peak inspiratory flow', referenceMeasurementKey: 'peakInspiratoryFlowLps', color: 'var(--flow-color)', display: (value) => value * 60, min: -30, initialMax: 70, showZeroLine: true },
   { key: 'lungVolumeL', title: 'Volume', unit: 'mL', referenceLabel: 'Vt', referenceName: 'Exhaled tidal volume', referenceMeasurementKey: 'exhaledTidalVolumeL', color: '#8fe3a2', display: (value) => value * 1000, min: 0, initialMax: 500, tightVolumeScale: true, showZeroLine: true },
-  { key: 'capnographyMmHg', title: 'Capnography', unit: 'mmHg', referenceLabel: 'EtCO₂', referenceName: 'End-tidal CO₂', referenceMeasurementKey: 'endTidalCo2MmHg', color: '#68d8ec', display: (value) => value, min: 0, initialMax: 65 },
+  { key: 'capnographyMmHg', title: 'Capnography', unit: 'mmHg', referenceLabel: 'EtCO₂', referenceName: 'End-tidal CO₂', referenceMeasurementKey: 'endTidalCo2MmHg', color: '#ffffff', display: (value) => value, min: 0, initialMax: 65 },
 ];
 
 function formatWaveValue(wave: WaveDefinition, sourceValue: number | null | undefined): string {
@@ -79,7 +78,6 @@ export function WaveformPanel({
   regionalOverlay,
   regionalToggle,
   compareExpiration,
-  loopToggle,
   physicsToggle,
   physicsOverlay,
   pressureBreakdown,
@@ -124,18 +122,12 @@ export function WaveformPanel({
           {regionalOverlay.map((region, index) => <span key={region.id} style={{ color: regionalColor(index) }}>{region.name}</span>)}
         </div>
       ) : null}
-      {compareExpiration || loopToggle || physicsToggle ? (
+      {compareExpiration || physicsToggle ? (
         <div className="diagnostic-toggles">
           {compareExpiration ? (
             <label className="regional-toggle">
               <input type="checkbox" checked={compareExpiration.checked} onChange={(event) => compareExpiration.onChange(event.currentTarget.checked)} />
               Compare expiratory flows
-            </label>
-          ) : null}
-          {loopToggle ? (
-            <label className="regional-toggle">
-              <input type="checkbox" checked={loopToggle.checked} onChange={(event) => loopToggle.onChange(event.currentTarget.checked)} />
-              Show ventilator loops
             </label>
           ) : null}
           {physicsToggle ? (

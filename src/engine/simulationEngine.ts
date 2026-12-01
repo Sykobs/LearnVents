@@ -1,3 +1,5 @@
+import { ArdsAssessment } from './ardsAssessment';
+import { calculatePredictedBodyWeightKg } from './tidalVolumeSafety';
 import type {
   FlowPattern,
   HoldMode,
@@ -15,7 +17,8 @@ import type {
 import { GasExchangeModel, type RegionalGasSample } from './gasExchange';
 import { tubeClosed, type EquipmentAssessmentKind, type EquipmentAssessmentResult, type EquipmentIntervention } from './equipmentFaults';
 import { RegionalLungModel } from './regionalLungModel';
-import { defaultEtCo2AlarmMmHg, EquipmentAlarmMonitor, nominalSourceVolume, scheduledExpiration, targetPressure } from './ventilatorController';
+import { alarmPairs, alarmThreshold, highAirwayPressureLimit, pressureCutoffOffsetCmH2O, supportedAlarmPairs, validateAlarmLimits, type AlarmPair } from './alarmLimits';
+import { EquipmentAlarmMonitor, nominalSourceVolume, scheduledExpiration, targetPressure } from './ventilatorController';
 import { normalizedInspiredVolume, normalizedInspiratoryFlow, peakPressureFraction } from './inspiratoryFlow';
 import {
   calculateAutoPeepCmH2O,
@@ -102,10 +105,25 @@ export class SimulationEngine {
   private pressureAssessment = { currentMaximum: 0, previousMaximum: 0, assessed: false, attempted: false, incomplete: 0, previousIncomplete: 0 };
   private equipmentAlarm: EquipmentAlarmMonitor;
   private lastOutput: OutputSample;
+  private ards?: ArdsAssessment;
+  private ardsBreathTotalPeep: number | null = null;
 
-  constructor(private readonly scenario: SimulationScenario, private readonly startInSandbox = false) {
-    const settings = copySettings(scenario.initialSettings);
-    const settingsError = validateVentilatorSettings(settings);
+  private readonly ticksPerSecond: number;
+
+  constructor(private readonly scenario: SimulationScenario, private readonly startInSandbox = false,
+    private readonly sampleIntervalSeconds = SIMULATION_SAMPLE_INTERVAL_SECONDS) {
+    if (sampleIntervalSeconds !== 0.01 && sampleIntervalSeconds !== 0.005) {
+      throw new RangeError('Use a 10 ms or 5 ms simulation step.');
+    }
+    this.ticksPerSecond = 1 / sampleIntervalSeconds;
+    const permitsBloodGas = startInSandbox || scenario.ardsAssessment;
+    if ((scenario.bloodGas && (!permitsBloodGas || !scenario.cardiovascular || !scenario.compartments?.length)) ||
+        (scenario.ardsAssessment && !scenario.bloodGas)) {
+      throw new RangeError('Blood gas assessment requires a regional circulation model and a compatible assessment or sandbox.');
+    }
+    if (scenario.cardiovascular && !scenario.compartments?.length) throw new RangeError('Circulation requires regional compartments.');
+    const settings = this.withPressureCutoff(copySettings(scenario.initialSettings));
+    const settingsError = validateVentilatorSettings(settings) ?? validateAlarmLimits(scenario, settings);
     if (settingsError) throw new SettingsValidationError(settingsError);
     const safetyRulesError = validateAutoPeepSafetyRules(scenario.autoPeepSafetyRules);
     if (safetyRulesError) throw new RangeError(safetyRulesError);
@@ -120,12 +138,21 @@ export class SimulationEngine {
     if (scenario.thoracicMechanics?.enabled && !scenario.compartments) {
       throw new RangeError('Thoracic mechanics require regional lung compartments.');
     }
-    const regional = scenario.compartments ? new RegionalLungModel(scenario) : null;
+    const regional = scenario.compartments ? new RegionalLungModel({ ...scenario, initialSettings: settings }) : null;
+    if (scenario.ardsAssessment) {
+      const seed = scenario.ardsInitialState;
+      if (!seed) throw new RangeError('The ARDS assessment requires a prehistory checkpoint.');
+      const baseline = regional!.ardsMeasurements(seed.deliveredVolumeL, seed.plateauCmH2O);
+      this.ards = new ArdsAssessment(scenario.ardsAssessment, baseline, calculatePredictedBodyWeightKg(scenario.patientProfile));
+    }
     if (settings.ventilation?.mode === 'PCV' && !scenario.ventilatorEquipment) {
       throw new SettingsValidationError('Pressure control requires active ventilator equipment.');
     }
     this.regional = regional;
-    this.gasExchange = scenario.gasExchange ? new GasExchangeModel(scenario.gasExchange,
+    const gasMonitor = regional?.bloodGas && scenario.gasExchange
+      ? { ...scenario.gasExchange, initialAlveolarCo2MmHg: regional.bloodGas.arterialCo2MmHg }
+      : scenario.gasExchange;
+    this.gasExchange = gasMonitor ? new GasExchangeModel(gasMonitor,
       regional ? (settings) => regional.forecastCo2(settings) : undefined, Boolean(scenario.ventilatorEquipment)) : null;
     const expiratoryTimeConstantSeconds = regional ? null : calculateTimeConstant(scenario.patientMechanics);
     const lungVolumeL = regional?.volumeAbovePeep(settings.peepCmH2O) ?? scenario.initialLungVolumeAbovePeepL ?? 0;
@@ -139,6 +166,9 @@ export class SimulationEngine {
     const measurements = createEmptyMeasurements();
     measurements.expiratoryTimeConstantSeconds = rcExpRecord;
     measurements.inspiratoryExpiratoryRatio = ieRatioRecord;
+    if (this.ards?.baseline.deliveredVolumeL != null) {
+      measurements.deliveredTidalVolumeL = createMeasurementRecord(this.ards.baseline.deliveredVolumeL, 0, 0);
+    }
     this.state = {
       scenarioId: scenario.id,
       status: 'ready',
@@ -191,12 +221,13 @@ export class SimulationEngine {
     includePressureBreakdown = false, includeRecruitmentTrends = false): SimulationState {
     return {
       ...this.state,
+      ardsAssessment: this.ards && !this.state.sandboxMode ? this.ards.snapshot(this.ardsSettingsPending()) : undefined,
+      equipmentAlarms: this.equipmentAlarm.events.map((event) => ({ ...event })),
+      activeEquipmentAlarms: [...this.equipmentAlarm.active],
+      equipmentAlarmDetails: this.equipmentAlarm.details(this.state.simulationTimeSeconds),
+      clearedEquipmentAlarms: this.equipmentAlarm.clearedDetails(),
+      lastHighPressureAlarmAtSeconds: this.equipmentAlarm.lastHighPressureAlarmAtSeconds,
       ...(this.scenario.ventilatorEquipment ? {
-        equipmentAlarms: this.equipmentAlarm.events.map((event) => ({ ...event })),
-        activeEquipmentAlarms: [...this.equipmentAlarm.active],
-        equipmentAlarmDetails: this.equipmentAlarm.details(this.state.simulationTimeSeconds),
-        clearedEquipmentAlarms: this.equipmentAlarm.clearedDetails(),
-        lastHighPressureAlarmAtSeconds: this.equipmentAlarm.lastHighPressureAlarmAtSeconds,
         pressureLimitedBreath: this.state.pressureLimitedBreath ? { ...this.state.pressureLimitedBreath } : null,
       } : {}),
       settings: copySettings(this.state.settings),
@@ -209,9 +240,11 @@ export class SimulationEngine {
       gasExchange: this.gasExchange?.getSnapshot() ?? null,
       regions: this.regional?.snapshot(includeRegionalTraces, includeRecruitmentTrends),
       totalTrappedVolumeL: this.regional?.totalTrappedVolumeL,
+      ...(this.regional?.cardiovascular ? { cardiovascular: this.regional.cardiovascular.snapshot() } : {}),
+      ...(this.regional?.bloodGas ? { oxygenation: this.regional.bloodGas.snapshot(this.regional.cardiovascular!.cardiacOutputLpm) } : {}),
       inflationPeaks: this.regional?.inflationPeaks(),
       lastBreathInflationPeaks: this.regional?.inflationPeaks(true),
-      regionalGasInventory: this.regional?.gas?.inventory(),
+      regionalGasInventory: this.regional?.bloodGas ? undefined : this.regional?.gas?.inventory(),
       circuit: this.regional?.circuitSnapshot(this.state.activeSettings),
       circuitTraces: includeRegionalTraces ? this.regional?.circuitTraces() : undefined,
       ...(includePressureBreakdown && this.regional ? { pressureBreakdown: this.regional.pressureBreakdown() } : {}),
@@ -221,6 +254,7 @@ export class SimulationEngine {
       success: this.state.success
         ? {
             ...this.state.success,
+            ards: this.state.success.ards ? structuredClone(this.state.success.ards) : undefined,
             initialSettings: copySettings(this.state.success.initialSettings),
             settingsAtSuccess: copySettings(this.state.success.settingsAtSuccess),
             gasExchange: this.state.success.gasExchange ? { ...this.state.success.gasExchange } : undefined,
@@ -296,17 +330,35 @@ export class SimulationEngine {
     return true;
   }
 
+  gasConservation() { return this.regional?.bloodGas?.conservation(); }
+
+  /** A sampled ABG is captured from the current arterial reservoir at the engine clock. */
+  drawArterialBloodGas() {
+    const result = this.regional?.bloodGas?.arterial();
+    if (!result) return null;
+    if (!this.state.sandboxMode && this.state.phase !== 'ready' && !this.ardsSettingsPending()) this.ards?.recordAbg(result);
+    return { timeSeconds: this.state.simulationTimeSeconds, fio2Percent: this.state.activeSettings.fio2Percent,
+      peepCmH2O: this.state.activeSettings.peepCmH2O, result };
+  }
+
+  private ardsSettingsPending(): boolean {
+    return this.ards !== undefined && this.state.pendingSettings !== null &&
+      ardsVentilationChanged(this.state.activeSettings, this.state.pendingSettings);
+  }
+
   reset(): void {
     this.accumulatorSeconds = 0;
     this.sampleIndex = 0;
     this.waveformStepEndTime = 0;
     this.currentBreath = null;
     this.holdStartedAtSeconds = null;
-    const fresh = new SimulationEngine(this.scenario, this.startInSandbox);
+    const fresh = new SimulationEngine(this.scenario, this.startInSandbox, this.sampleIntervalSeconds);
     this.state = fresh.state;
     this.regional = fresh.regional;
     this.gasExchange = fresh.gasExchange;
     this.pressureAssessment = fresh.pressureAssessment;
+    this.ards = fresh.ards;
+    this.ardsBreathTotalPeep = null;
     this.equipmentAlarm = fresh.equipmentAlarm;
     this.lastOutput = { ...fresh.lastOutput };
   }
@@ -321,7 +373,7 @@ export class SimulationEngine {
     let samplesAdvanced = 0;
     while (
       this.state.status === 'running' &&
-      this.accumulatorSeconds + EPSILON >= SIMULATION_SAMPLE_INTERVAL_SECONDS
+      this.accumulatorSeconds + EPSILON >= this.sampleIntervalSeconds
     ) {
       this.simulateFixedStep();
       samplesAdvanced += 1;
@@ -329,7 +381,7 @@ export class SimulationEngine {
         this.accumulatorSeconds = 0;
         break;
       }
-      this.accumulatorSeconds -= SIMULATION_SAMPLE_INTERVAL_SECONDS;
+      this.accumulatorSeconds -= this.sampleIntervalSeconds;
       if (this.accumulatorSeconds < 0 && this.accumulatorSeconds > -EPSILON) this.accumulatorSeconds = 0;
     }
     return samplesAdvanced;
@@ -398,33 +450,63 @@ export class SimulationEngine {
     for (const kind of this.equipmentAlarm.active) this.equipmentAlarm.acknowledge(kind);
   }
 
-  /** Breath settings apply at the next boundary. The alarm limit can change independently. */
+  private withPressureCutoff(settings: VentilatorSettings): VentilatorSettings {
+    if (!this.scenario.ventilatorEquipment) return settings;
+    return { ...settings, inspiratoryPressureCutoffCmH2O:
+      highAirwayPressureLimit(this.scenario, settings) + pressureCutoffOffsetCmH2O };
+  }
+
+  /** Mechanical settings apply at the next breath. Compatible alarm edits apply immediately. */
   updateSettings(changes: Partial<VentilatorSettings>): void {
     if (this.state.status === 'failed' || this.state.status === 'completed') {
       throw new Error('Settings cannot be changed after this scenario has ended. Retry to start again.');
     }
-    const settings = copySettings({ ...this.state.settings, ...changes });
+    const settings = this.withPressureCutoff(copySettings({ ...this.state.settings, ...changes }));
     if (settings.ventilation?.mode === 'PCV' && !this.scenario.ventilatorEquipment) {
       throw new SettingsValidationError('Pressure control requires active ventilator equipment.');
     }
-    const error = validateVentilatorSettings(settings);
+    const error = validateVentilatorSettings(settings) ?? validateAlarmLimits(this.scenario, settings);
     if (error) throw new SettingsValidationError(error);
     this.state.settings = settings;
-    const alarmLimit = settings.highPressureAlarmCmH2O;
-    const alarmOnly = this.scenario.ventilatorEquipment && Object.keys(changes)
-      .every((key) => key === 'highPressureAlarmCmH2O' || key === 'highEtCo2AlarmMmHg');
-    // A limit valid only with a pending lower PEEP must take effect along with that PEEP.
-    const alarmCanApplyNow = alarmLimit === undefined || alarmLimit > this.state.activeSettings.peepCmH2O;
-    if (this.scenario.ventilatorEquipment && alarmCanApplyNow &&
-        alarmLimit !== this.state.activeSettings.highPressureAlarmCmH2O) {
-      this.state.activeSettings = { ...this.state.activeSettings, highPressureAlarmCmH2O: alarmLimit };
-      this.equipmentAlarm.resetHighPressureAlarm(this.state.simulationTimeSeconds);
+
+    const active = { ...this.state.activeSettings };
+    const time = this.state.simulationTimeSeconds;
+    const monitorKeys = new Set<keyof VentilatorSettings>();
+    for (const pair of supportedAlarmPairs(this.scenario)) {
+      const { low, high } = pair;
+      monitorKeys.add(low.key);
+      monitorKeys.add(high.key);
+      if (low.key in changes) active[low.key] = settings[low.key];
+      if (high.key in changes) active[high.key] = settings[high.key];
     }
-    if (this.scenario.ventilatorEquipment && settings.highEtCo2AlarmMmHg !== this.state.activeSettings.highEtCo2AlarmMmHg) {
-      this.state.activeSettings = { ...this.state.activeSettings, highEtCo2AlarmMmHg: settings.highEtCo2AlarmMmHg };
-      this.observeEtCo2Alarm(this.state.simulationTimeSeconds);
+    let pressureDeferred = false;
+    if (this.scenario.ventilatorEquipment) {
+      monitorKeys.add('highPressureAlarmCmH2O');
+      monitorKeys.add('inspiratoryPressureCutoffCmH2O');
+      const pressure = this.withPressureCutoff({ ...active, highPressureAlarmCmH2O: settings.highPressureAlarmCmH2O });
+      pressureDeferred = Boolean(validateVentilatorSettings(pressure) ?? validateAlarmLimits(this.scenario, pressure));
+      if (!pressureDeferred) {
+        active.highPressureAlarmCmH2O = pressure.highPressureAlarmCmH2O;
+        active.inspiratoryPressureCutoffCmH2O = pressure.inspiratoryPressureCutoffCmH2O;
+        if (active.highPressureAlarmCmH2O !== this.state.activeSettings.highPressureAlarmCmH2O) {
+          this.equipmentAlarm.resetHighPressureAlarm(time);
+        }
+      }
     }
-    if (!alarmOnly || this.state.pendingSettings || !alarmCanApplyNow) this.state.pendingSettings = { ...settings };
+    this.state.activeSettings = active;
+    if ('highEtCo2AlarmMmHg' in changes || 'lowEtCo2AlarmMmHg' in changes) this.observeEtCo2Alarm(time);
+    if ('highMapAlarmMmHg' in changes || 'lowMapAlarmMmHg' in changes ||
+        'highSpO2AlarmPercent' in changes || 'lowSpO2AlarmPercent' in changes) {
+      if (this.state.status !== 'ready') this.observeCirculatoryAlarms(time);
+    }
+    if ('highExpiredVtAlarmL' in changes || 'lowExpiredVtAlarmL' in changes) {
+      const sample = this.state.measurements.exhaledTidalVolumeL;
+      if (sample) this.observeAlarmPair(alarmPairs.vt, sample.value, time, sample.breathNumber);
+    }
+    if (this.state.pendingSettings || pressureDeferred ||
+        (Object.keys(changes) as (keyof VentilatorSettings)[]).some((key) => !monitorKeys.has(key))) {
+      this.state.pendingSettings = { ...settings };
+    }
   }
 
   private requestHold(mode: HoldMode): boolean {
@@ -443,9 +525,9 @@ export class SimulationEngine {
   }
 
   private simulateFixedStep(): void {
-    let remaining = SIMULATION_SAMPLE_INTERVAL_SECONDS;
+    let remaining = this.sampleIntervalSeconds;
     let cursor = this.state.simulationTimeSeconds;
-    this.waveformStepEndTime = (this.sampleIndex + 1) / 100;
+    this.waveformStepEndTime = (this.sampleIndex + 1) / this.ticksPerSecond;
     let output = { ...this.lastOutput };
     let transitions = 0;
 
@@ -600,7 +682,8 @@ export class SimulationEngine {
     }
 
     this.sampleIndex += 1;
-    this.state.simulationTimeSeconds = this.sampleIndex / 100;
+    this.state.simulationTimeSeconds = this.sampleIndex / this.ticksPerSecond;
+    this.observeCirculatoryAlarms(this.state.simulationTimeSeconds, this.sampleIntervalSeconds);
     this.lastOutput = output;
     this.regional?.record(this.state.simulationTimeSeconds, this.state.activeSettings.peepCmH2O, output.pressureCmH2O);
     pushWaveformSample(this.state.waveforms, {
@@ -682,7 +765,13 @@ export class SimulationEngine {
       timeSeconds,
     ));
     this.updateAutoPeepState();
-    this.checkTerminalPressure(timeSeconds);
+    if (this.ards && !this.state.sandboxMode) {
+      const plateau = this.regional!.mechanics.pressureEquilibrium().pressureCmH2O;
+      this.ards.recordBreathPressures(plateau, this.ardsBreathTotalPeep);
+      if (plateau !== null && plateau >= this.scenario.autoPeepSafetyRules.terminalPplatCmH2O) {
+        this.triggerError('terminal', timeSeconds, plateau);
+      }
+    } else this.checkTerminalPressure(timeSeconds);
     if (this.state.status === 'failed') return endOutput;
     if (pauseSeconds > 0) {
       this.state.phase = 'inspiratory-pause';
@@ -880,6 +969,7 @@ export class SimulationEngine {
       this.recordMeasurement('autoPeepCmH2O', autoPeepRecord);
       this.updateDerivedVolumeMeasurements(breath, timeSeconds);
     }
+    if (mode === 'inspiratory' && !this.ardsSettingsPending()) this.ards?.recordHold(breath.plateauRecord);
     const startedAt = this.holdStartedAtSeconds ?? timeSeconds - MAX_HOLD_DURATION_SECONDS;
     const event: ManeuverEvent = {
       mode,
@@ -904,7 +994,13 @@ export class SimulationEngine {
     this.regional?.finishAerationCycle();
     if (this.gasExchange) {
       this.gasExchange.completeBreath(timeSeconds);
-      if (!this.state.sandboxMode) {
+      if (this.ards && !this.state.sandboxMode) {
+        const delivered = this.state.measurements.deliveredTidalVolumeL?.value ?? null;
+        if (this.ards.finishBreath(delivered,
+          this.state.pressureLimitedBreath?.breathNumber === completed.number, this.ardsSettingsPending())) {
+          this.triggerSuccess(timeSeconds);
+        }
+      } else if (!this.state.sandboxMode) {
         const breath = this.requireCurrentBreath();
         const delivered = this.regional?.hasAerationPhysics ? this.regional.deliveredVolumeL ?? 0 :
           (breath.endInspiratoryVolumeL ?? breath.startVolumeL) - breath.startVolumeL;
@@ -938,13 +1034,16 @@ export class SimulationEngine {
     if (!equipment) return;
     const breath = this.requireCurrentBreath();
     const settings = this.state.activeSettings;
-    const threshold = settings.highPressureAlarmCmH2O ?? equipment.alarmRules?.['high-pressure']?.activationThreshold;
+    const threshold = highAirwayPressureLimit(this.scenario, settings);
     const monitor = this.equipmentAlarm;
     const tolerance = equipment.alarms.pressureToleranceCmH2O;
     const highPressureDelay = equipment.alarmRules?.['high-pressure']?.delaySeconds ?? equipment.alarms.highPressureDelaySeconds ?? 0;
     const alarmPressure = highPressureDelay === 0 ? peakPressure : pressure;
-    if (threshold !== undefined) monitor.measure('high-pressure', 'above', alarmPressure, threshold,
-      seconds, highPressureDelay, time, breath.number);
+    if (settings.highPressureAlarmCmH2O === undefined) {
+      monitor.measure('high-pressure', 'above', alarmPressure, threshold, seconds, highPressureDelay, time, breath.number);
+    } else {
+      monitor.observe('high-pressure', alarmPressure >= threshold, alarmPressure, threshold, seconds, highPressureDelay, time, breath.number);
+    }
     const elapsed = this.state.phaseElapsedSeconds;
     const target = targetPressure(settings, elapsed);
     const pressureReady = phase === 'inspiration' && target !== null && elapsed >= breath.timing.inspiratoryRiseTimeSeconds;
@@ -958,21 +1057,21 @@ export class SimulationEngine {
 
   private observeEquipmentVolumes(breath: CurrentBreath, time: number): void {
     const alarms = this.scenario.ventilatorEquipment?.alarms;
-    if (!alarms || !breath.exhaledVolumeRecord || breath.endInspiratoryVolumeL === null) return;
+    if (!breath.exhaledVolumeRecord) return;
     const seconds = time - breath.startTimeSeconds;
     const expired = breath.exhaledVolumeRecord.value;
+    this.observeAlarmPair(alarmPairs.vt, expired, time, breath.number, seconds, alarms?.delaySeconds);
+    if (!alarms || breath.endInspiratoryVolumeL === null) return;
     const inspired = this.regional?.sensorInspiredVolumeL ?? (this.regional?.hasAerationPhysics ? this.regional.deliveredVolumeL ?? 0 :
       breath.endInspiratoryVolumeL - breath.startVolumeL);
     const minute = seconds > 0 ? 60 * expired / seconds : 0;
     this.state.minuteVentilationLpm = minute;
     for (const [kind, actual, limit] of [
       ['low-inspired-volume', inspired, alarms.minimumInspiredVtL],
-      ['low-expired-volume', expired, alarms.minimumExpiredVtL],
       ['low-minute-ventilation', minute, alarms.minimumMinuteVentilationLpm],
       ['low-airway-pressure', breath.peakRecord?.value ?? 0, this.state.activeSettings.peepCmH2O + 5],
     ] as const) this.equipmentAlarm.measure(kind, 'below', actual, limit, seconds, alarms.delaySeconds, time, breath.number);
     for (const [kind, actual, limit] of [
-      ['high-expired-volume', expired, 0.65],
       ['excessive-leak', Math.max(inspired - expired, this.regional?.estimatedCircuitLossL ?? 0), 0.12],
       ['high-peep', breath.endExpiratoryPressureCmH2O ?? this.lastOutput.pressureCmH2O,
         this.state.activeSettings.peepCmH2O + alarms.pressureToleranceCmH2O],
@@ -999,18 +1098,39 @@ export class SimulationEngine {
     }
   }
 
+  private observeAlarmPair(pair: AlarmPair, reading: number | null, time: number, breath: number,
+    seconds = 0, defaultDelay = 0): void {
+    const settings = this.state.activeSettings;
+    for (const direction of ['high', 'low'] as const) {
+      const limit = pair[direction];
+      const threshold = alarmThreshold(limit, this.scenario, settings);
+      const rule = this.scenario.ventilatorEquipment?.alarmRules?.[limit.kind];
+      const boundary = limit.kind !== 'high-etco2' && this.equipmentAlarm.active.has(limit.kind) && settings[limit.key] === undefined
+        ? rule?.clearingThreshold ?? threshold : threshold;
+      const violated = reading !== null && (direction === 'high' ? reading > boundary : reading < boundary);
+      this.equipmentAlarm.observe(limit.kind, violated, reading ?? 0, threshold, seconds, rule?.delaySeconds ?? defaultDelay,
+        time, breath);
+    }
+  }
+
   private observeEtCo2Alarm(time: number): void {
-    const equipment = this.scenario.ventilatorEquipment;
-    if (!equipment || !this.gasExchange) return;
-    const limit = this.state.activeSettings.highEtCo2AlarmMmHg ??
-      equipment.alarmRules?.['high-etco2']?.activationThreshold ?? defaultEtCo2AlarmMmHg;
+    if (!this.gasExchange) return;
     const reading = this.state.measurements.endTidalCo2MmHg?.value;
-    const displayed = reading === undefined ? undefined : Number(reading.toFixed(1));
-    this.equipmentAlarm.observe('high-etco2', displayed !== undefined && displayed > limit,
-      displayed ?? 0, limit, 0, 0, time, this.state.breathNumber);
+    this.observeAlarmPair(alarmPairs.etCo2, reading === undefined ? null : Number(reading.toFixed(1)), time, this.state.breathNumber);
+  }
+
+  private observeCirculatoryAlarms(time: number, seconds = 0): void {
+    const breath = this.state.breathNumber;
+    const circulation = this.regional?.cardiovascular;
+    const bloodGas = this.regional?.bloodGas;
+    if (circulation) this.observeAlarmPair(alarmPairs.map, circulation.meanArterialPressureMmHg, time, breath, seconds);
+    if (bloodGas) this.observeAlarmPair(alarmPairs.spO2, bloodGas.spO2Percent, time, breath, seconds);
   }
 
   private beginBreath(number: number, timeSeconds: number): void {
+    if (this.ards && !this.state.sandboxMode) {
+      this.ardsBreathTotalPeep = this.regional!.mechanics.pressureEquilibrium().pressureCmH2O;
+    }
     const timing = calculateBreathTiming(this.state.activeSettings);
     this.equipmentAlarm.observe('pressure-limit', false, 0, 0, 0, 0, timeSeconds, number);
     const flowPattern = this.state.activeSettings.flowPattern ?? 'square';
@@ -1068,7 +1188,7 @@ export class SimulationEngine {
       for (const key of ['endTidalCo2MmHg', 'plateauPressureCmH2O', 'totalPeepCmH2O', 'autoPeepCmH2O',
         'drivingPressureCmH2O', 'staticComplianceLPerCmH2O', 'dynamicComplianceLPerCmH2O',
         'airwayResistanceCmH2OPerLps'] as const) this.state.measurements[key] = null;
-      if (this.equipmentAlarm.active.has('high-etco2')) this.observeEtCo2Alarm(timeSeconds);
+      this.observeEtCo2Alarm(timeSeconds);
     }
     this.updateAutoPeepState();
     const measurementHold = this.state.holdActive !== null && (this.regional?.intactMeasurementHold ?? true);
@@ -1076,11 +1196,20 @@ export class SimulationEngine {
       this.stopForError({ ...this.regional.inflationViolation, timeSeconds });
       return;
     }
-    if (this.regional?.hasAerationPhysics) {
+    if (this.regional?.hasAerationPhysics && !this.ards) {
       this.checkTerminalPressure(timeSeconds);
       if (this.state.status === 'failed') return;
     }
-    const co2Failure = this.gasExchange?.advance(durationSeconds, timeSeconds, expiredVolumeL, this.state.sandboxMode, regionalGas, measurementHold);
+    const co2Failure = this.gasExchange?.advance(durationSeconds, timeSeconds, expiredVolumeL,
+      this.state.sandboxMode || Boolean(this.ards), regionalGas, measurementHold);
+    if (this.ards) {
+      if (!this.state.sandboxMode) {
+        const error = this.ards.observe(this.regional!.ardsMeasurements(null, null), timeSeconds, durationSeconds,
+          this.state.holdActive !== null);
+        if (error) this.stopForError(error);
+      }
+      return;
+    }
     if (co2Failure) {
       this.stopForError(co2Failure);
       return;
@@ -1162,6 +1291,12 @@ export class SimulationEngine {
     const activePeep = this.state.activeSettings.peepCmH2O;
     const peer = this.regional?.mechanics.pressureEquilibrium();
     const totalPeep = peer ? peer.pressureCmH2O ?? activePeep : undefined;
+    if (this.ards) {
+      const intrinsic = (totalPeep ?? activePeep) - activePeep;
+      this.state.autoPeepSafety = { ...safety, autoPeepCmH2O: intrinsic, lastEndExpiratoryAutoPeepCmH2O: intrinsic,
+        lastEndExpiratorySafetyAutoPeepCmH2O: intrinsic };
+      return;
+    }
     const initialPeep = this.scenario.initialSettings.peepCmH2O;
     const compliance = this.scenario.patientMechanics.complianceLPerCmH2O;
     const currentAutoPeepCmH2O = totalPeep === undefined
@@ -1351,12 +1486,14 @@ export class SimulationEngine {
     const configuration = this.scenario.gasExchange;
     const { currentMaximum, previousMaximum, attempted } = this.pressureAssessment;
     this.state.success = {
+      ards: this.ards ? { pbwKg: calculatePredictedBodyWeightKg(this.scenario.patientProfile), baseline: this.ards.baseline, final: this.regional!.ardsMeasurements(
+        this.state.measurements.deliveredTidalVolumeL?.value ?? null, this.ards.plateau) } : undefined,
       timeSeconds,
       initialAutoPeepCmH2O: this.regional?.initialAutoPeepCmH2O ?? calculateAutoPeepCmH2O(
         this.scenario.initialLungVolumeAbovePeepL ?? 0, this.scenario.patientMechanics.complianceLPerCmH2O),
       autoPeepCmH2O: this.state.autoPeepSafety.lastEndExpiratoryAutoPeepCmH2O,
       targetAutoPeepCmH2O: this.scenario.autoPeepSafetyRules.successAutoPeepThresholdCmH2O,
-      durationSeconds: configuration?.completion.observationSeconds ?? this.scenario.autoPeepSafetyRules.successDurationSeconds,
+      durationSeconds: this.ards?.rules.stabilitySeconds ?? configuration?.completion.observationSeconds ?? this.scenario.autoPeepSafetyRules.successDurationSeconds,
       initialSettings: copySettings(this.scenario.initialSettings),
       settingsAtSuccess: copySettings(this.state.activeSettings),
       unassessedPeakPressureAbovePeepCmH2O: Math.max(attempted ? 0 : currentMaximum, previousMaximum) || undefined,
@@ -1557,6 +1694,10 @@ export class SimulationEngine {
     if (this.state.activeSettings.flowPattern && this.state.activeSettings.flowPattern !== 'square') {
       this.state.measurements.airwayResistanceCmH2OPerLps = null;
     }
+    if (this.ards) {
+      if (ardsVentilationChanged(previousSettings, this.state.activeSettings)) this.ards.settingsApplied();
+      return;
+    }
     if (!settingsChanged || this.state.status === 'completed') return;
     if (this.gasExchange && !this.state.sandboxMode) {
       this.gasExchange.evaluateSettings(previousSettings, this.state.activeSettings);
@@ -1672,3 +1813,12 @@ function cloneMeasurements(measurements: SimulationMeasurements): SimulationMeas
 }
 
 export type { RespiratoryPhase };
+
+
+function ardsVentilationChanged(a: VentilatorSettings, b: VentilatorSettings): boolean {
+  return a.tidalVolumeL !== b.tidalVolumeL || a.respiratoryRateBpm !== b.respiratoryRateBpm ||
+    a.peepCmH2O !== b.peepCmH2O || a.fio2Percent !== b.fio2Percent || a.inspiratoryFlowLps !== b.inspiratoryFlowLps ||
+    a.inspiratoryPauseSeconds !== b.inspiratoryPauseSeconds || (a.flowPattern ?? 'square') !== (b.flowPattern ?? 'square') ||
+    (a.inspiratoryRiseTimeSeconds ?? 0) !== (b.inspiratoryRiseTimeSeconds ?? 0) ||
+    JSON.stringify(a.ventilation ?? { mode: 'VCV' }) !== JSON.stringify(b.ventilation ?? { mode: 'VCV' });
+}

@@ -1,4 +1,4 @@
-import type { LungCompartment, RegionalMechanicsState } from '../domain';
+import type { CardiovascularState, LungCompartment, OxygenationState, RegionalMechanicsState } from '../domain';
 import { RegionalElasticCurve } from './RegionalElasticCurve';
 
 const COLORS = ['#ffd0a2', '#a6baff', '#75dddb', '#e2a3fc', '#d6e88e', '#fa9baa'];
@@ -15,10 +15,12 @@ function compliance(value: number | null): string {
   return value === null ? '—' : `${(value * 1000).toFixed(1)} mL/cmH₂O`;
 }
 
-export function RegionalMechanicsPanel({ regions, compartments, totalTrappedVolumeL }: {
+export function RegionalMechanicsPanel({ regions, compartments, totalTrappedVolumeL, perfusion, oxygenation }: {
   regions: readonly RegionalMechanicsState[];
   compartments: readonly LungCompartment[];
   totalTrappedVolumeL: number;
+  perfusion?: CardiovascularState['regions'];
+  oxygenation?: OxygenationState['regions'];
 }) {
   const thorax = regions[0]?.aeration;
   const lungCompliance = regions.reduce((total, region) => total + region.elastic.instantaneousComplianceLPerCmH2O, 0);
@@ -57,6 +59,14 @@ export function RegionalMechanicsPanel({ regions, compartments, totalTrappedVolu
                 <div><dt>Transpulmonary pressure</dt><dd>{region.aeration.transpulmonaryCmH2O.toFixed(1)} cmH₂O</dd></div>
                 <div><dt>Elastic lung recoil</dt><dd>{region.elasticPressureCmH2O.toFixed(1)} cmH₂O</dd></div>
                 <div><dt>Recruited fraction</dt><dd>{(100 * region.aeration.fraction).toFixed(1)}%</dd></div>
+                {perfusion?.[index]?.id === region.id ? <div><dt>Pulmonary blood flow</dt><dd>{perfusion[index].bloodFlowLpm.toFixed(2)} L/min</dd></div> : null}
+                {oxygenation?.[index]?.id === region.id ? <>
+                  <div><dt>Estimated alveolar ventilation</dt><dd>{oxygenation[index].ventilationLpm.toFixed(2)} L/min</dd></div>
+                  <div><dt>Breath-average perfusion</dt><dd>{oxygenation[index].perfusionLpm.toFixed(2)} L/min</dd></div>
+                  <div><dt>Shunt flow</dt><dd>{oxygenation[index].shuntLpm.toFixed(2)} L/min</dd></div>
+                  <div><dt>Estimated V/Q</dt><dd>{oxygenation[index].perfusionLpm > 0
+                    ? (oxygenation[index].ventilationLpm / oxygenation[index].perfusionLpm).toFixed(2) : '—'}</dd></div>
+                </> : null}
                 <div><dt>Regional airway</dt><dd>{region.aeration.airwayClosed ? 'Closed' : 'Open'}</dd></div>
                 <div><dt>Recruited mechanical capacity</dt><dd>{compliance(region.aeration.recruitedCapacityLPerCmH2O)}</dd></div>
                 <div><dt>Trapped / isolated gas volume</dt><dd>{volume(region.aeration.trappedVolumeL)} / {volume(region.aeration.isolatedGasVolumeL)} mL</dd></div>

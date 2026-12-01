@@ -1,4 +1,5 @@
-import type { GasExchangeConfiguration, ScenarioCompletionBlocker, SimulationScenario, SimulationState } from '../domain';
+import { ardsFailureLabels } from '../engine/ardsAssessment';
+import type { ArdsObjective, GasExchangeConfiguration, ScenarioCompletionBlocker, SimulationScenario, SimulationState } from '../domain';
 
 function objectiveMessage(
   blocker: ScenarioCompletionBlocker,
@@ -42,8 +43,54 @@ function objectiveMessage(
   }
 }
 
+function ArdsStatus({ session, scenario }: { session: SimulationState; scenario: SimulationScenario }) {
+  const result = session.ardsAssessment!;
+  const rules = scenario.ardsAssessment!;
+  const [low, high] = rules.tidalVolumeMlPerKg;
+  const descriptions: Record<ArdsObjective, string> = {
+    volume: 'Keep delivered Vt between ' + low + ' and ' + high + ' mL/kg PBW.',
+    plateau: 'Reduce end-inspiratory pressure to ' + rules.plateauLimitCmH2O + ' cmH₂O or less.',
+    'driving-pressure': 'Reduce driving pressure to ' + rules.drivingPressureLimitCmH2O + ' cmH₂O or less.',
+    hold: 'Confirm plateau pressure with an equilibrated inspiratory hold on the current settings.',
+    oxygenation: 'Maintain a valid SpO₂ reading of at least ' + rules.minimumSpO2Percent + '%.',
+    perfusion: 'Maintain MAP of at least ' + rules.minimumMapMmHg + ' mmHg.',
+    ph: 'Maintain arterial pH of at least ' + rules.minimumPH.toFixed(2) + '.',
+    abg: 'Draw a qualifying ABG on the current settings.',
+    cutoff: 'The last breath reached the pressure cutoff.',
+    pending: 'Waiting for the new ventilator settings to take effect.',
+  };
+  const completed = session.status === 'completed';
+  return (
+    <section className="simulation-status-panel" aria-labelledby="simulation-status-title">
+      <h2 id="simulation-status-title">Simulation status</h2>
+      <div className="simulation-status-content">
+        {completed ? <p className="status-success">Objectives met</p> : <>
+          {result.objectives.length ? (
+            <div className="status-objectives">
+              <strong>{result.objectives.length === 1 ? 'Objective not met' : 'Objectives not met'}</strong>
+              <ul>{result.objectives.map((item) => <li key={item}>{descriptions[item]}</li>)}</ul>
+            </div>
+          ) : null}
+          {result.stabilitySeconds > 0 && result.stabilitySeconds < rules.stabilitySeconds && !session.holdActive &&
+            !result.objectives.includes('pending') ? (
+            <p className="status-timer status-success"><span>Stability check</span>
+              <strong>{result.stabilitySeconds.toFixed(1)} <small>/ {rules.stabilitySeconds} s</small></strong>
+            </p>
+          ) : null}
+          {(Object.keys(ardsFailureLabels) as (keyof typeof ardsFailureLabels)[]).filter((cause) => result.unsafeSeconds[cause] > 0)
+            .map((cause) => <p className="status-timer status-warning" key={cause}>
+              <span>{ardsFailureLabels[cause].title}</span>
+              <strong>{result.unsafeSeconds[cause].toFixed(1)} <small>/ {rules.unsafeSeconds} s</small></strong>
+            </p>)}
+        </>}
+      </div>
+    </section>
+  );
+}
+
 export function SimulationStatusPanel({ session, scenario }: { session: SimulationState; scenario: SimulationScenario }) {
   if (session.sandboxMode || session.status === 'ready' || session.status === 'failed') return null;
+  if (session.ardsAssessment) return <ArdsStatus session={session} scenario={scenario} />;
 
   const safety = session.autoPeepSafety;
   const rules = scenario.autoPeepSafetyRules;

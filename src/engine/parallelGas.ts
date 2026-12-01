@@ -4,10 +4,14 @@ import { MechanicsNumericalError, ParallelMechanics, predictRegionalMechanics, r
 import { calculateBreathTiming } from './volumeControl';
 import type { CircuitTransfer } from './coupledDynamics';
 
-interface Packet {
+export interface Packet {
   volumeL: number;
   content: number;
   expiration: number;
+}
+
+interface TransportOnly {
+  freshPressureMmHg: number;
 }
 
 /** Packets are ordered from sensor to alveoli. Each crossing preserves volume and tracer mass. */
@@ -85,6 +89,16 @@ export class ParallelGas {
     this.circuitContent = circuitStoredL * systemicCo2MmHg;
   }
 
+  transportState() {
+    return { regional: [...this.regionalContent], circuit: this.circuitContent, packets: this.deadSpaceProfile() };
+  }
+
+  restoreTransport(state: ReturnType<ParallelGas['transportState']>): void {
+    this.regionalContent = [...state.regional];
+    this.circuitContent = state.circuit;
+    this.deadSpace.packets = state.packets.map((packet) => ({ ...packet, expiration: -1 }));
+  }
+
   get systemicCo2MmHg(): number {
     return this.systemicContent / this.configuration.co2DistributionVolumeL;
   }
@@ -92,6 +106,10 @@ export class ParallelGas {
   regionalCo2MmHg(volumesL: readonly number[]): number[] {
     return volumesL.map((volume, i) => this.regionalContent[i] / (this.regions[i].baselineGasVolumeL + volume));
   }
+
+  regionalContentAt(index: number): number { return this.regionalContent[index]; }
+
+  addRegionalContent(index: number, amount: number): void { this.regionalContent[index] += amount; }
 
   inventory() {
     return {
@@ -156,12 +174,13 @@ export class ParallelGas {
 
   beginExpiration(): void { this.expiration++; }
 
-  step(phase: RegionalPhase, dt: number, before: readonly number[], change: readonly number[], circuit?: CircuitTransfer): RegionalGasSample {
+  step(phase: RegionalPhase, dt: number, before: readonly number[], change: readonly number[], circuit?: CircuitTransfer,
+    transportOnly?: TransportOnly): RegionalGasSample {
     const eliminatedBefore = this.eliminatedContent;
-    const halfProduction = this.productionEnabled ? CO2_CONVERSION * this.configuration.co2ProductionMlPerMin * dt / 120 : 0;
+    const halfProduction = this.productionEnabled && !transportOnly ? CO2_CONVERSION * this.configuration.co2ProductionMlPerMin * dt / 120 : 0;
     this.systemicContent += halfProduction;
     this.producedContent += 2 * halfProduction;
-    this.exchange(before, dt / 2, false);
+    if (!transportOnly) this.exchange(before, dt / 2, false);
 
     const pressure = this.regionalCo2MmHg(before);
     const regionalBeforeAdvection = sum(this.regionalContent);
@@ -215,19 +234,19 @@ export class ParallelGas {
       sensorExpiredAlveolarVolumeL = fault.connected && targetVolume > 0 ? airway.alveolarVolumeL * ettOut / targetVolume : 0;
       sensorCo2MmHg = fault.connected && ettOut > 0 ? mixed : 0;
     } else if (external > 1e-12) {
-      const incoming = circuit ? this.moveCircuit(circuit, external, 0) : 0;
+      const incoming = circuit ? this.moveCircuit(circuit, external, 0, transportOnly?.freshPressureMmHg) : 0;
       reinspiredCo2MmHgL = this.deadSpace.move({ volumeL: external, content: incoming, expiration: -1 }, true).content;
       outgoingContent += reinspiredCo2MmHgL;
     } else if (external < -1e-12) {
       const content = outgoingContent * (-external / totalOut);
       const emitted = this.deadSpace.move({ volumeL: -external, content, expiration: phase === 'expiration' ? this.expiration : -1 }, false);
-      if (circuit) this.moveCircuit(circuit, external, emitted.content);
+      if (circuit) this.moveCircuit(circuit, external, emitted.content, transportOnly?.freshPressureMmHg);
       else this.emit('patientOutlet', emitted.content);
       outgoingContent -= content;
       if (phase === 'expiration') expiredAlveolarVolumeL = emitted.alveolarVolumeL;
       sensorCo2MmHg = emitted.content / -external;
     } else if (circuit) {
-      this.moveCircuit(circuit, 0, 0);
+      this.moveCircuit(circuit, 0, 0, transportOnly?.freshPressureMmHg);
     }
     if (totalIn > 0) {
       const mixed = outgoingContent / totalIn;
@@ -240,7 +259,7 @@ export class ParallelGas {
     }
     const netPulmonaryAdvectiveClearanceMmHgL = regionalBeforeAdvection - sum(this.regionalContent);
     this.systemicContent += halfProduction;
-    this.exchange(before.map((volume, i) => volume + change[i]), dt / 2, true);
+    if (!transportOnly) this.exchange(before.map((volume, i) => volume + change[i]), dt / 2, true);
     return { systemicCo2MmHg: this.systemicCo2MmHg, expiredAlveolarVolumeL, sensorCo2MmHg,
       sensorExpiredAlveolarVolumeL, sensorConnected: circuit?.faultPaths?.connected,
       emittedCo2MmHgL: this.eliminatedContent - eliminatedBefore, reinspiredCo2MmHgL, netPulmonaryAdvectiveClearanceMmHgL };
@@ -251,7 +270,7 @@ export class ParallelGas {
     this.eliminatedContent += mass;
   }
 
-  private moveCircuit(transfer: CircuitTransfer, intoPatientL: number, fromPatientContent: number): number {
+  private moveCircuit(transfer: CircuitTransfer, intoPatientL: number, fromPatientContent: number, freshPressureMmHg = 0): number {
     const { sourceL, valveL, storedBeforeL, storedAfterL, faultPaths } = transfer;
     const leak = faultPaths?.circuitLeakL ?? 0;
     const outlet = faultPaths?.outletL ?? 0;
@@ -265,7 +284,8 @@ export class ParallelGas {
         Math.abs(mixedL - patientOutL - valveOutL - leakOutL - outletOutL - storedAfterL) > 2e-10) {
       throw new RangeError('Circuit gas transfer does not conserve the stored volume.');
     }
-    const content = this.circuitContent + fromPatientContent;
+    const content = this.circuitContent + fromPatientContent +
+      freshPressureMmHg * (sourceL + (transfer.makeupL ?? 0) + Math.max(0, -valveL));
     const co2 = mixedL > 0 ? content / mixedL : 0;
     const toPatient = co2 * patientOutL;
     const toValve = co2 * valveOutL;

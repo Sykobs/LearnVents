@@ -1,39 +1,38 @@
 import { useState } from 'react';
-import { scenarios } from './scenarios/severeAsthma';
+import { severeAsthmaScenario } from './scenarios/severeAsthma';
+import { ardsScenario } from './scenarios/ards';
+import { sandboxModels, type SandboxModel } from './scenarios/sandboxes';
 import { ScenarioSelection } from './components/ScenarioSelection';
 import { SimulationWorkspace } from './components/SimulationWorkspace';
-import { MechanicsLab } from './components/MechanicsLab';
+import { SandboxBriefing } from './components/SandboxBriefing';
 import type { SimulationScenario } from './domain';
+
+const assessedScenarios = [severeAsthmaScenario, ardsScenario];
 
 export default function App() {
   const [activeScenarioIndex, setActiveScenarioIndex] = useState<number | null>(null);
-  const [labOpen, setLabOpen] = useState(false);
-  const [labScenario, setLabScenario] = useState<SimulationScenario | null>(null);
-  const activeScenario = activeScenarioIndex === null ? null : scenarios[activeScenarioIndex] ?? null;
+  const [sandboxBriefing, setSandboxBriefing] = useState<SandboxModel | null>(null);
+  const [sandboxScenario, setSandboxScenario] = useState<SimulationScenario | null>(null);
+  const activeScenario = activeScenarioIndex === null ? null : assessedScenarios[activeScenarioIndex];
+  const nextScenario = activeScenarioIndex === null ? null : assessedScenarios[activeScenarioIndex + 1];
 
-  if (labOpen) {
-    return labScenario ? (
-      <SimulationWorkspace key="mechanics-lab" scenario={labScenario} teachingMode onBack={() => setLabScenario(null)}
-        hasNextScenario={false} onNextScenario={() => undefined} />
-    ) : <MechanicsLab scenario={scenarios[0]} onStart={setLabScenario} onBack={() => setLabOpen(false)} />;
+  if (sandboxScenario) {
+    return <SimulationWorkspace key={sandboxScenario.id} scenario={sandboxScenario} teachingMode
+      onBack={() => setSandboxScenario(null)} hasNextScenario={false} onNextScenario={() => undefined} />;
   }
-
-  if (activeScenario === null) {
-    return (
-      <ScenarioSelection
-        scenarios={scenarios}
-        onSelect={(scenario) => setActiveScenarioIndex(scenarios.findIndex((item) => item.id === scenario.id))}
-        onOpenLab={() => setLabOpen(true)}
-      />
-    );
+  if (activeScenario) {
+    return <SimulationWorkspace key={activeScenario.id} scenario={activeScenario}
+      onBack={() => setActiveScenarioIndex(null)} hasNextScenario={Boolean(nextScenario)}
+      onNextScenario={() => setActiveScenarioIndex((index) => index === null ? null : index + 1)} />;
   }
-
   return (
-    <SimulationWorkspace
-      scenario={activeScenario}
-      onBack={() => setActiveScenarioIndex(null)}
-      hasNextScenario={activeScenarioIndex !== null && activeScenarioIndex + 1 < scenarios.length}
-      onNextScenario={() => setActiveScenarioIndex((index) => index === null ? null : index + 1)}
-    />
+    <>
+      <ScenarioSelection scenarios={assessedScenarios} sandboxModels={sandboxModels}
+        onSelect={(scenario) => setActiveScenarioIndex(assessedScenarios.indexOf(scenario))}
+        onSandbox={setSandboxBriefing} />
+      {sandboxBriefing ? <SandboxBriefing key={sandboxBriefing.id} model={sandboxBriefing}
+        onStart={(scenario) => { setSandboxBriefing(null); setSandboxScenario(scenario); }}
+        onBack={() => setSandboxBriefing(null)} /> : null}
+    </>
   );
 }

@@ -36,7 +36,11 @@ describe('severe asthma simulation briefing', () => {
     expect(markup).toMatch(/first minute is for assessment|60 second grace period/);
     expect(markup).toContain('The simulation fails after 30 seconds of unsafe exposure.');
     expect(markup).toContain('>Alarm limits</legend>');
-    expect(markup).toContain('>Inspiratory cutoff<');
+    expect(markup).not.toContain('>Inspiratory cutoff<');
+    expect(markup).toContain('High EtCO₂');
+    expect(markup).toContain('Low EtCO₂');
+    expect(markup).not.toContain('High MAP');
+    expect(markup).not.toContain('Low SpO₂');
     expect(markup).toContain('60.0 kg');
     expect(markup).toContain('Capnography');
     expect(markup).toContain('No valid alveolar sample');
@@ -49,7 +53,8 @@ describe('severe asthma simulation briefing', () => {
     expect(markup.slice(regionalPanel)).toContain('Shared pleural pressure');
     expect(markup.slice(regionalPanel)).toContain('Recruited fraction');
     expect(markup).not.toContain('Compare expiratory flows');
-    expect(markup).toMatch(/checked=""[^>]*\/>\s*Show ventilator loops/);
+    expect(markup).not.toContain('Show ventilator loops');
+    expect(markup).toMatch(/<input type="checkbox"\/>Show circuit and tissue traces/);
     expect(markup).toContain('Flow–volume loop');
     expect(markup).toContain('Pressure–volume loop');
     expect(markup).not.toContain('Show regional pressure–volume curves');
@@ -102,7 +107,6 @@ describe('pressure waveform alerts', () => {
     const engine = new SimulationEngine(severeAsthmaScenario, true);
     engine.updateSettings({
       tidalVolumeL: 0.44, respiratoryRateBpm: 11, inspiratoryFlowLps: 1.5, flowPattern: 'half-ramp',
-      inspiratoryPressureCutoffCmH2O: 50,
     });
     engine.start();
     engine.advance(0.8);
@@ -116,6 +120,7 @@ describe('pressure waveform alerts', () => {
     const after = engine.getSnapshot(false);
     expect(getPressureWaveformAlert(after)).toBeUndefined();
     expect(after.activeSettings.highPressureAlarmCmH2O).toBe(40);
+    expect(after.activeSettings.inspiratoryPressureCutoffCmH2O).toBe(50);
     expect(after.pendingSettings).toBeNull();
     expect(after.equipmentAlarms).toContainEqual(expect.objectContaining({ kind: 'high-pressure', limit: 35 }));
     engine.updateSettings({ highPressureAlarmCmH2O: 35 });

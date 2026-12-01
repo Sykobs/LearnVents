@@ -33,15 +33,15 @@ describe('active ventilator in Severe Asthma', () => {
     });
   });
 
-  it('applies a startup cutoff below the unchanged high-pressure alarm on successive breaths', () => {
+  it('applies the cutoff 10 cmH₂O above the alarm on successive breaths', () => {
     const engine = new SimulationEngine(scenario);
-    engine.updateSettings({ inspiratoryPressureCutoffCmH2O: 25 });
+    engine.updateSettings({ highPressureAlarmCmH2O: 15 });
     engine.start();
     engine.advance(elapsed.cycleTimeSeconds * 2);
 
     const result = engine.getSnapshot();
     expect(result.activeSettings.inspiratoryPressureCutoffCmH2O).toBe(25);
-    expect(result.activeSettings.highPressureAlarmCmH2O).toBe(35);
+    expect(result.activeSettings.highPressureAlarmCmH2O).toBe(15);
     expect(result.measurements.peakInspiratoryPressureCmH2O?.value).toBeCloseTo(25, 5);
     expect(result.equipmentAlarms?.filter(({ kind }) => kind === 'pressure-limit').map(({ breathNumber }) => breathNumber))
       .toEqual([1, 2]);
@@ -50,7 +50,7 @@ describe('active ventilator in Severe Asthma', () => {
   it('locates cutoff inside a step, stops the source and keeps the next mandatory breath scheduled', () => {
     const engine = new SimulationEngine(scenario);
     const ready = engine.getSnapshot();
-    engine.updateSettings({ highPressureAlarmCmH2O: 20, inspiratoryPressureCutoffCmH2O: 24 });
+    engine.updateSettings({ highPressureAlarmCmH2O: 14 });
     engine.start();
     engine.advance(0.84);
     const interrupted = engine.getSnapshot();

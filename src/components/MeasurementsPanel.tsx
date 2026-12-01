@@ -13,6 +13,7 @@ interface Props {
   parallel?: boolean;
   circuit?: SimulationState['circuit'];
   minuteVentilationLpm?: number | null;
+  showDeliveredVolumePerKg?: boolean;
 }
 
 interface MeasurementField {
@@ -65,7 +66,8 @@ function formatManeuver(event: ManeuverEvent): string {
 }
 
 export function MeasurementsPanel({ measurements, patientProfile, vcvTiming, maneuverEvents, gasExchangeEnabled, squareFlow,
-  parallel, circuit, minuteVentilationLpm }: Props) {
+  parallel, circuit, minuteVentilationLpm, showDeliveredVolumePerKg }: Props) {
+  const pbwKg = calculatePredictedBodyWeightKg(patientProfile);
   const latestManeuver = maneuverEvents.at(-1);
   const latestManeuverKey = latestManeuver
     ? `${maneuverEvents.length}:${latestManeuver.mode}:${latestManeuver.breathNumber}:${latestManeuver.endedAtSeconds}`
@@ -128,6 +130,8 @@ export function MeasurementsPanel({ measurements, patientProfile, vcvTiming, man
               <div className="measure-value">
                 <strong>{field.display(record.value)}</strong>
                 {field.unit ? <span>{field.unit}</span> : null}
+                {showDeliveredVolumePerKg && field.key === 'deliveredTidalVolumeL'
+                  ? <span>· {(record.value * 1000 / pbwKg).toFixed(1)} mL/kg PBW</span> : null}
               </div>
             </div>
           );
@@ -139,7 +143,7 @@ export function MeasurementsPanel({ measurements, patientProfile, vcvTiming, man
           <div><dt>Height</dt><dd>{Number(patientProfile.heightCm.toFixed(1))} <small>cm</small></dd></div>
           <div>
             <dt>Predicted Body Weight (PBW)<small>{patientProfile.pbwReferenceEquation} reference</small></dt>
-            <dd>{calculatePredictedBodyWeightKg(patientProfile).toFixed(1)} <small>kg</small></dd>
+            <dd>{pbwKg.toFixed(1)} <small>kg</small></dd>
           </div>
         </dl>
       </section>

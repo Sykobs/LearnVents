@@ -36,6 +36,11 @@ const names: Record<EquipmentAlarmKind, string> = {
   'possible-disconnection': 'Possible circuit disconnection',
   'possible-ett-obstruction': 'Possible ETT obstruction',
   'high-etco2': 'High measured EtCO₂',
+  'low-etco2': 'Low measured EtCO₂',
+  'high-map': 'High MAP',
+  'low-map': 'Low MAP',
+  'high-spo2': 'High SpO₂',
+  'low-spo2': 'Low SpO₂',
   'invalid-etco2': 'No valid EtCO₂',
 };
 
@@ -134,7 +139,7 @@ export function EquipmentAlarmPanel({ session, gasSafety, onAcknowledge }: {
     <div className="equipment-alarm-heading">
       <h2 id="alarms-title">Alarms</h2>
       {onAcknowledge && equipment.some((alarm) => !alarm.acknowledged) ? (
-        <button type="button" className="button button-secondary" onClick={onAcknowledge}>Acknowledge ventilator alarms</button>
+        <button type="button" className="button button-secondary" onClick={onAcknowledge}>Acknowledge alarms</button>
       ) : null}
     </div>
     {rows.length ? (

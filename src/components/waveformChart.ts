@@ -45,13 +45,14 @@ export function pathFor(
   max: number,
   windowEndSeconds: number,
   interpolation: 'linear' | 'zero-step' | 'step' = 'linear',
+  windowSeconds = WAVEFORM_WINDOW_SECONDS,
 ): string {
   if (points.length === 0) return '';
-  const windowStartSeconds = windowEndSeconds - WAVEFORM_WINDOW_SECONDS;
+  const windowStartSeconds = windowEndSeconds - windowSeconds;
   const valueSpan = Math.max(0.01, max - min);
   return points.map((point, index) => {
     if (point.value === null) return '';
-    const x = ((point.timeSeconds - windowStartSeconds) / WAVEFORM_WINDOW_SECONDS) * 540;
+    const x = ((point.timeSeconds - windowStartSeconds) / windowSeconds) * 540;
     const y = 110 - ((display(point.value) - min) / valueSpan) * 110;
     const previous = points[index - 1]?.value;
     const hasPrevious = previous !== undefined && previous !== null;

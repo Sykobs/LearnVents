@@ -1,3 +1,4 @@
+import type { RegionalPrehistory } from './engine/regionalLungModel';
 import type { EquipmentFaultConfiguration } from './engine/equipmentFaults';
 
 export type VentilatorMode = 'VC-CMV';
@@ -31,7 +32,7 @@ export interface EndotrachealTube {
 export type EquipmentAlarmKind = 'high-pressure' | 'pressure-limit' | 'low-inspired-volume' |
   'low-expired-volume' | 'high-expired-volume' | 'low-minute-ventilation' | 'low-target-pressure' | 'low-peep' |
   'high-peep' | 'low-airway-pressure' | 'excessive-leak' | 'possible-disconnection' | 'possible-ett-obstruction' |
-  'high-etco2' | 'invalid-etco2';
+  'high-etco2' | 'low-etco2' | 'invalid-etco2' | 'high-map' | 'low-map' | 'high-spo2' | 'low-spo2';
 
 export type EquipmentAlarmPriority = 'advisory' | 'warning' | 'urgent';
 export interface EquipmentAlarmRule {
@@ -77,6 +78,13 @@ export interface VentilatorSettings {
   highPressureAlarmCmH2O?: number;
   inspiratoryPressureCutoffCmH2O?: number;
   highEtCo2AlarmMmHg?: number;
+  lowEtCo2AlarmMmHg?: number;
+  highMapAlarmMmHg?: number;
+  lowMapAlarmMmHg?: number;
+  highSpO2AlarmPercent?: number;
+  lowSpO2AlarmPercent?: number;
+  highExpiredVtAlarmL?: number;
+  lowExpiredVtAlarmL?: number;
 }
 
 /** Fixed scenario properties for the passive patient model. */
@@ -332,6 +340,14 @@ export type SimulationError =
       limit: number;
     }
   | {
+      type: 'ards';
+      cause: ArdsFailureCause;
+      timeSeconds: number;
+      durationSeconds: number;
+      value: number;
+      limit: number;
+    }
+  | {
       type: 'co2';
       reason: Co2FailureReason;
       timeSeconds: number;
@@ -341,6 +357,7 @@ export type SimulationError =
     };
 
 export interface SimulationSuccess {
+  ards?: { pbwKg: number; baseline: ArdsCaseMeasurements; final: ArdsCaseMeasurements };
   incompletePressureAssessmentCmH2O?: number;
   timeSeconds: number;
   initialAutoPeepCmH2O: number;
@@ -362,6 +379,48 @@ export interface SimulationSuccess {
 export interface WaveformPoint {
   timeSeconds: number;
   value: number;
+}
+
+export interface CardiovascularConfiguration {
+  heartRateBpm: number;
+  restingCardiacOutputLpm: number;
+  pulmonaryResistanceMmHgPerLpm: number;
+}
+
+export interface BloodGasConfiguration {
+  hemoglobinGdl: number;
+  oxygenDemandMlPerMinute: number;
+  shuntByRegion: Readonly<Record<string, { fixedFraction: number; recruitmentSensitiveFraction: number }>>;
+}
+
+export interface ArterialBloodGas {
+  paO2MmHg: number;
+  paCo2MmHg: number;
+  pH: number;
+  bicarbonateMmolPerL: number;
+  saO2Percent: number;
+}
+
+export interface OxygenationState {
+  arterial: ArterialBloodGas | null;
+  spO2Percent: number | null;
+  oxygenDeliveryMlPerMinute: number;
+  trend: readonly { timeSeconds: number; value: number | null }[];
+  regions: readonly { id: string; ventilationLpm: number; perfusionLpm: number; shuntLpm: number }[];
+}
+
+export interface CardiovascularState {
+  cardiacOutputLpm: number;
+  meanArterialPressureMmHg: number;
+  systolicPressureMmHg: number;
+  diastolicPressureMmHg: number;
+  venousReturnLpm: number;
+  pulmonaryBloodFlowLpm: number;
+  pulmonaryResistanceMmHgPerLpm: number;
+  totalBloodVolumeL: number;
+  regions: readonly { id: string; bloodFlowLpm: number; ventilationFlowLps: number; recruitedFraction: number }[];
+  arterialPressure: readonly Readonly<WaveformPoint>[];
+  trend: readonly { readonly timeSeconds: number; readonly cardiacOutputLpm: number; readonly meanArterialPressureMmHg: number }[];
 }
 
 export interface PressureBreakdownSample {
@@ -456,6 +515,38 @@ export interface ScriptedObservation {
   text: string;
 }
 
+export interface ArdsAssessmentRules {
+  prehistoryBreaths: number;
+  tidalVolumeMlPerKg: readonly [number, number];
+  plateauLimitCmH2O: number;
+  drivingPressureLimitCmH2O: number;
+  minimumSpO2Percent: number;
+  minimumMapMmHg: number;
+  minimumPH: number;
+  stabilitySeconds: number;
+  assessmentSeconds: number;
+  unsafeSeconds: number;
+  failureSaO2Percent: number;
+  failureMapMmHg: number;
+  failurePH: number;
+}
+
+export type ArdsFailureCause = 'hypoxaemia' | 'hypotension' | 'acidaemia' | 'driving-pressure' | 'plateau-pressure';
+export type ArdsObjective = 'volume' | 'plateau' | 'driving-pressure' | 'hold' | 'oxygenation' | 'perfusion' | 'ph' | 'abg' | 'cutoff' | 'pending';
+export interface ArdsAssessmentState {
+  objectives: readonly ArdsObjective[];
+  stabilitySeconds: number;
+  unsafeSeconds: Readonly<Record<ArdsFailureCause, number>>;
+}
+export interface ArdsCaseMeasurements {
+  deliveredVolumeL: number | null;
+  plateauCmH2O: number | null;
+  arterial: ArterialBloodGas | null;
+  spO2Percent: number | null;
+  meanArterialPressureMmHg: number;
+  cardiacOutputLpm: number;
+  oxygenDeliveryMlPerMinute: number;
+}
 export interface SimulationScenario {
   id: string;
   title: string;
@@ -474,6 +565,10 @@ export interface SimulationScenario {
   thoracicMechanics?: ThoracicMechanics;
   initialRegionalDistendingVolumesL?: readonly number[];
   regionalForecastHorizonSeconds?: number;
+  cardiovascular?: CardiovascularConfiguration;
+  bloodGas?: BloodGasConfiguration;
+  ardsAssessment?: ArdsAssessmentRules;
+  ardsInitialState?: RegionalPrehistory;
   /** Optional absolute limits for a scenario with regional compartments. */
   inflationLimits?: {
     maximumTotalAnatomicalGasVolumeL?: number;
@@ -529,6 +624,7 @@ export interface ManeuverEvent {
 }
 
 export interface SimulationState {
+  ardsAssessment?: ArdsAssessmentState;
   scenarioId: string;
   status: SimulationStatus;
   phase: RespiratoryPhase;
@@ -549,6 +645,8 @@ export interface SimulationState {
   gasExchange: GasExchangeState | null;
   regions?: RegionalMechanicsState[];
   totalTrappedVolumeL?: number;
+  cardiovascular?: CardiovascularState;
+  oxygenation?: OxygenationState;
   inflationPeaks?: {
     totalAnatomicalGasVolumeL: number;
     regions: { id: string; anatomicalGasVolumeL: number; transpulmonaryPressureCmH2O: number }[];

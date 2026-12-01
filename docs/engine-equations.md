@@ -74,6 +74,142 @@ The audit found local elastic pressure and pressure inversion in the branch and 
 
 The fraction and airway state are lumped educational models. The crossing search samples the integrator stages and can miss excursions shorter than its time resolution. The prolonged hold forecast may remain unavailable with repeated topology changes. See the [Sprint 9.1 validation report](sprint-9.1-validation.md) for regression results and forecast limits.
 
+## Sprint 10 heart–lung interaction
+
+The two **PEEP and circulation** Lab presets enable a separate beat-averaged blood circuit. The respiratory solver supplies shared pleural pressure, absolute gas volume and recruited fraction after each accepted interval. The same interval provides signed regional ventilation `ΔVᵢ/Δt` in L/s for the perfusion interface. The circulation consumes these accepted inputs once. Failed trials, pause, and snapshots leave its state unchanged. The existing CO₂ tracer retains its fixed exchange weights. The circulation is ready to supply regional blood flows for a later oxygen model.
+
+### Closed blood circuit
+
+The reservoir order is systemic arterial `sa`, systemic venous `sv`, right atrial `ra`, pulmonary arterial `pa`, and left atrial `la`. The last reservoir also represents the pulmonary venous pool. For each reservoir `j`, gauge pressure is `Pⱼ = (Bⱼ − B0ⱼ)/Cⱼ + Pext,ⱼ`. `Bⱼ` and `B0ⱼ` are total and unstressed blood volume in L, and `Cⱼ` is in L/mmHg. `Pext = 0` for systemic reservoirs and `0.73556 × Ppl` for the intrathoracic reservoirs, converting cmH₂O to mmHg.
+
+| Reservoir | Unstressed volume (L) | Compliance (L/mmHg) |
+| --- | ---: | ---: |
+| Systemic arterial | 0.800 | 0.0016 |
+| Systemic venous | 2.800 | 0.075 |
+| Right atrial | 0.075 | 0.024 |
+| Pulmonary arterial | 0.150 | 0.006 |
+| Left atrial | 0.250 | 0.014 |
+
+Flows in L/min around the circuit are:
+
+```text
+Qsystemic = max(0, Psa − Psv) / 16.4
+Qvenous   = max(0, Psv − Pra) / 1.0
+QRV       = max(0, Q0 + 0.82[(Pra − Pext) − fillingRV,0] − 0.20[(Ppa − Pra) − loadRV,0])
+Qlung     = Σᵢ Qlung,ᵢ
+QLV       = max(0, Q0 + 0.72[(Pla − Pext) − fillingLV,0] − 0.045[(Psa − Pla) − loadLV,0])
+```
+
+Pump gains are in L/min/mmHg. Start with `Q0 = 5 L/min` and gauge pressures `Psv = Pla = 8`, `Psa = 8 + 16.4Q0`, `Pra = 8 − Q0`, and `Ppa = 8 + Q0 × PVR`. Use those pressures and the starting pleural pressure to initialise volumes, reference filling pressures and pump loads. `loadLV,0 = 16.4Q0`. With the first mechanical input fixed, these values balance initial circuit flows. Each interval transfers `δBⱼ = min(Bⱼ, Qⱼ Δt/60)` and advances `Bⱼ ← Bⱼ + δBprevious − δBⱼ`. The donor cap keeps volumes nonnegative while preserving paired transfer amounts. Recalculate pressures and measured flows at the updated state. Modelled MAP is `Psa` and cardiac output is `QLV`. During transients pulmonary flow and left-heart output can differ as blood moves between reservoirs.
+
+### Regional perfusion
+
+For baseline perfusion weight `wᵢ`, `g0ᵢ = wᵢ / (1.8 Σwᵢ)` in L/min/mmHg. Use the existing fraction-dependent recoil reference `Grec,ᵢ` and anatomical gas volume `Gᵢ`.
+
+```text
+sᵢ = min(2, max(0, (Gᵢ − Grec,ᵢ)/(Gbase,ᵢ fᵢ) − 0.20) / 0.30)
+gᵢ = g0ᵢ / [1 + 2.2(1 − fᵢ)² + 3 sᵢ²]
+Qlung,ᵢ = gᵢ max(0, Ppa − Pla)
+PVR = 1 / Σᵢ gᵢ
+```
+
+An isolated gas pathway leaves its blood conductance defined. The vascular factors represent lumped effects of low aeration and excessive regional stretch. The model uses fixed systemic resistances, fixed heart rate and no reflexes, pulsatile blood transfer, oxygen feedback or hypoxic vasoconstriction.
+
+### Arterial line and trend sampling
+
+The pulse is a display reconstruction around the beat-averaged pressure. For phase `φ = (HR × t / 60) mod 1`, the shape is `b(φ) = sin²(πφ/0.30)` before phase 0.15. For the remainder, set `x = (φ − 0.15)/0.85` and `b = (exp(−4x) − exp(−4))/(1 − exp(−4))`. Precompute 128 phase points once and interpolate linearly across them, including across the wrap. Use `A = (QLV/HR)/Csa` and display `max(0, MAP + A[b − mean(b)])`. Systolic and diastolic readouts use the same reconstruction at the peak and trough. The 50 Hz arterial trace retains 10 seconds and the 1 Hz MAP and output trends retain up to 180 seconds. The reconstructed pulse drives no blood transfers or outcome rules.
+
+### Reproduce the Lab comparison
+
+1. Open **PEEP and circulation · more recruitable** with default equipment. Keep the starting settings for 36 simulated seconds.
+2. Raise set PEEP from 5 to 10 cmH₂O and advance another 65 simulated seconds. Repeat with **less recruitable**.
+3. Compare recruited fraction and regional perfusion with the arterial pressure and cardiac output trends. The pumps, circuit, starting blood volume and regional starting fractions match. The non-dependent and dependent opening thresholds are 14 and 15 cmH₂O of transpulmonary pressure in the more recruitable model and 29 and 30 cmH₂O in the less recruitable model.
+
+| Preset | Dependent fraction | PVR (mmHg/(L/min)) | Cardiac output (L/min) | MAP (mmHg) |
+| --- | ---: | ---: | ---: | ---: |
+| More recruitable | 54.8% → 89.4% | 2.21 → 1.83 | 4.94 → 4.80 | 89.41 → 87.07 |
+| Less recruitable | 45.0% → 45.0% | 2.39 → 2.46 | 4.94 → 4.82 | 89.05 → 86.33 |
+
+These readings are samples at the stated simulated times. The circulation tests also compare a controlled pressure and inflation transition at 10 and 5 ms. Cardiac output, MAP and regional flow must agree within 2% at both endpoints. The conservation check uses ten simulated minutes of changing inputs.
+
+## Sprint 11 oxygenation and arterial blood gases
+
+**Low V/Q** and **Recruitable shunt** enable the coupled gas model in the sandbox menu. The presets use the Sprint 10 blood circuit with 12 g/dL haemoglobin, 230 mL/min oxygen demand, 190 mL/min CO₂ production, 30% FiO₂, and 5 cmH₂O PEEP at reset. Low V/Q increases dependent inspiratory and expiratory resistance to 60 and 35 cmH₂O/(L/s), respectively. These are educational model parameters.
+
+### Gas and blood coordinates
+
+- Alveolar, conducting-airway and circuit gas use the existing signed accepted volume transfers and two pressure-volume tracers. The dry gas-pressure budget is `760 − 47 = 713 mmHg` at sea level and 37 °C. Oxygen in fresh source and makeup gas enters at `713 × FiO₂/100` mmHg, with FiO₂ entered in percent. CO₂ in fresh gas is zero. Circuit and ordered dead-space mixing use actual accepted transfers. Equipment fault presets are disabled for coupled gas exchange.
+- Gas tracer amount is represented by `Mgas = Pgas × Vgas` in mmHg·L. The conversion is `ΔMgas = 0.863 × Δm`, where `Δm` is mL of standardized gas. Mechanical volumes remain the fixed-volume mixing geometry for each accepted interval. Untracked inert gas is the remaining dry gas pressure. Exchange enforces a joint O₂ + CO₂ ceiling of 713 mmHg and keeps both tracked gases nonnegative. Changes in total gas volume from non-equimolar exchange are omitted. Both tracked species have separate conserved ledgers.
+- The initial O₂ gas pressures are seeded at `clamp(713 × FiO₂/100 − 55, 0, 713 − PCO₂,seed)`. Reset seeds systemic arterial and pulmonary venous blood at 80/40 mmHg O₂/CO₂, and the other blood reservoirs at 40/46 mmHg. The first few minutes show wash-in and blood redistribution from these initial conditions.
+
+### Exchange and metabolism
+
+Blood content curves use mL gas/L blood. For oxygen, `SaO₂(P) = (P³ + 150P)/(P³ + 150P + 23400)` as a fraction. Oxygen content is `Coxygen(P) = 13.4 × Hb[g/dL] × SaO₂(P) + 0.031 × P`, where the last term is dissolved oxygen.
+
+For carbon dioxide, let `D = 0.03 × PCO₂` in mmol/L and solve the acute buffer relation:
+
+```text
+pH = 6.1 + log10(HCO₃ / D)
+HCO₃ + 15(pH − 7.4) = 24
+Ccarbon(P) = 22.414 × (HCO₃ + D)
+```
+
+Use the zero-pressure limit `HCO₃ = 0, pH = 9.0`. The buffer relation omits renal and metabolic compensation and separate carbamino binding. The oxygen curve uses fixed temperature and does not shift with pH. Both monotone content curves are tabulated in 1 mmHg steps from 0 to 713 mmHg. Interpolate for forward evaluation and binary-search with interpolation for inversion.
+
+The cardiovascular solver supplies each accepted blood transfer, including the pulmonary transfer split by regional conductance. Each region has an explicit shunt fraction `sᵢ = fixedᵢ + sensitivityᵢ × (1 − fᵢ)`. Low V/Q gives the dependent region 2% fixed shunt. Recruitable shunt uses fixed/sensitive fractions of 0.12/0.40 and 0.21/0.78 for the non-dependent and dependent regions. For regional blood volume `ΔBᵢ` transferred in the interval, the perfused exchange volume is `Bex = (1 − sᵢ)ΔBᵢ`. The shunted share bypasses exchange and retains its entering content. For each gas, solve the signed transfer into blood:
+
+```text
+Δm = Bex × [C(Pgas − 0.863 × Δm/Vgas) − Cvenous]
+```
+
+Bracket between zero and the ideal infinite-gas-volume transfer `Bex × (C(Pgas) − Cvenous)`, restricted by gas inventory and the remaining joint pressure capacity. Apply O₂ exchange first, then use the updated gas capacity for CO₂. The same signed amount removed from gas enters blood. Blood mixes by content via the accepted reservoir transfers. Tissue consumes `min(available arterial O₂ transferred, VO₂ × Δt/60)`. Tissue CO₂ production is `VCO₂ × Δt/60` and enters the systemic venous return up to its supported content capacity, with the excess carried in a tissue CO₂ pool. The conservation checks use `O₂ stored + exhaust + tissue uptake − fresh input` and `CO₂ stored + exhaust + pending tissue carbon − tissue production`.
+
+### Readouts and replay
+
+- ABGs use the systemic arterial blood reservoir. Divide each gas amount by arterial blood volume and invert the corresponding content curve. Compute SaO₂ and the acute buffer fields from those pressures. The P/F ratio is `PaO₂ /(FiO₂/100)`. Oxygen delivery is `left-heart output × arterial O₂ content` in mL/min. The sample is immutable and includes active FiO₂, active PEEP, and simulation time.
+- SpO₂ follows SaO₂ using a 2 s exponential display lag. At accepted left-heart flow below 0.1 L/min the monitor shows no signal. Its standalone plot retains a 120 s display window sampled at 1 Hz. EtCO₂ still samples the airway through the same CO₂ transport used for the coupled ABG.
+- For the regional teaching display, estimate alveolar volume by subtracting one configured shared dead-space volume from total positive inspired branch volume, with a floor at zero. Allocate that remainder by inspired shares. Convert ventilation, perfusion and bypass volume totals to L/min over the same completed breath. Estimated V/Q divides these paired ventilation and perfusion rates. This estimate does not drive blood gas exchange.
+
+From Sandbox Simulations, run each preset for 120 simulated seconds, draw an ABG, apply the change, then draw another after 120 seconds. Run the PEEP comparison from a fresh baseline.
+
+| Preset and change | PaO₂ (mmHg) | Cardiac output (L/min) | Oxygen delivery (mL/min) |
+| --- | ---: | ---: | ---: |
+| Low V/Q, FiO₂ 30% → 60% | 95.6 → 171.5 | 4.96 → 4.96 | 792 → 820 |
+| Recruitable shunt, FiO₂ 30% → 60% | 53.6 → 55.0 | 4.96 → 4.96 | 706 → 712 |
+| Recruitable shunt, PEEP 5 → 10 cmH₂O | 53.6 → 59.9 | 4.96 → 4.79 | 706 → 707 |
+
+## Sprint 12 ARDS following pneumonia
+
+This assessed case and its sandbox share the Sprint 9 regional recruitment and recoil equations, the Sprint 10 circulation, and the Sprint 11 two-gas transport and arterial readouts. The case uses a 70 kg predicted body weight, RR 22/min, 590 mL set Vt, 60 L/min square flow with a 50 ms rise, PEEP 6 cmH₂O and FiO₂ 50%. Each region uses 0.020 L/cmH₂O reference compliance and a 0.15 L nonlinear stiffening scale. The starting VCV breath reaches the 45 cmH₂O airway-pressure cutoff about 0.61 s after the simulation starts. The non-dependent and dependent units use opening/closing pressures of 15/5 and 20/10 cmH₂O, with opening/closing time constants of 4/3 s. Their fixed and recruitment-sensitive shunt fractions are 0.15/0.26 and 0.24/0.76, respectively. The resting circulation reference is 4.65 L/min.
+
+### Initial state and hold refinement
+
+`node scripts/sprint12-prehistory.mjs` advances 66 mandatory breaths (180 s) with a 10 ms outer step and the existing controller, lung, gas, and blood solves. A generated checkpoint stores regional volumes and aeration, circuit pressure and actuator state, blood volumes and gas contents, and the ordered airway packets at the next breath boundary. At checkpoint export, bound the packet grid to about 256 cells per tracer by dividing the airway into equal-volume bins. Transfer each overlap at the original packet concentration, conserving dead-space volume and tracer content. Loading this checkpoint reconstructs blood pressure and gas readouts from physical state at time zero. The last prehistory breath delivered 489.7 mL. The baseline P/F ratio is 101.6 mmHg, SpO₂ 85.6%, and MAP 82.4 mmHg. The modelled baseline relaxed plateau of 39.9 cmH₂O is labelled as a model reference in the debrief. The clinician’s plateau measurement still requires a hold.
+
+During a hold, if the start, midpoint and endpoint cross a recruitment threshold within a pressure span `max(Pstart, Pmid, Pend) − min(Pstart, Pmid, Pend) ≤ 0.001 cmH₂O`, use the midpoint regime. Larger pressure-driven crossings still subdivide. When the fraction update itself would cross the threshold at fixed endpoint volume and tissue stress, bound it at the fraction where endpoint recoil plus stress equals that threshold. This avoids repeated subdivisions when opposing changes in lung recoil and recruitment pin pressure near a threshold during equilibration.
+
+### Assessment
+
+- Protective volume uses `VT/PBW = 1000 × measured patient VT[L] / PBW[kg]`. Verify 4–7 mL/kg and a valid measured plateau at or below 30 cmH₂O after the latest applied ventilation change. Let `Pplat,model` be the patient-only relaxed communicating pressure at actual end-inspiratory volume, and `PEEPtotal,model` the same equilibrium pressure at the start of that breath, after expiration. Calculate `ΔPmodel = Pplat,model − PEEPtotal,model`. Both `Pplat,model ≤ 30` and `ΔPmodel ≤ 15 cmH₂O` are required for a qualifying breath. The 40 cmH₂O immediate backstop uses `Pplat,model`. Visible plateau, total PEEP and driving pressure remain hold measurements.
+- Qualifying non-hold segments require valid SpO₂ ≥90%, MAP ≥65 mmHg, and arterial pH ≥7.25. Credit the segment time on completion of a protective breath without pressure cutoff. Reset the credit on an out-of-range ordinary segment, unsuitable breath or applied ventilation change. Holds add zero to the clock. Completion requires 30 s plus an equilibrated inspiratory hold and a recorded ABG with pH ≥7.25 on the current settings. Adjusting only alarm thresholds does not invalidate either measurement.
+- Each sustained failure timer is independent. For an accepted interval ending at time `t`, add `max(0, min(Δt, t − 60))` while arterial saturation is below 75%, MAP is below 50 mmHg, arterial pH is below 7.10, modelled driving pressure exceeds 15 cmH₂O or modelled plateau exceeds 30 cmH₂O. Use the most recent completed inspiratory pressure samples until the next end inspiration. A safe sample clears that timer. Thirty continuous qualifying seconds cause failure. An edit alone does not clear pressure exposure. Alarms remain independent of this calculation.
+- The legacy CO₂ monitor still samples the airway. ARDS assessment uses current arterial gas and pH from the coupled model.
+
+### Replay validation
+
+Run `node scripts/sprint12-validation.mjs`. For each successful strategy, apply the changes before starting, run for 82 s, draw an ABG and let an inspiratory hold run to completion. RR remains 22/min. The tests compare 10 and 5 ms steps and check total blood volume and both gas inventories across each replay.
+
+| Mode and settings | Step | Completion (s) | Delivered Vt (mL) | Hold Pplat (cmH₂O) | Final PaO₂ / PaCO₂ (mmHg) | pH | MAP (mmHg) | CO (L/min) | DO₂ (mL/min) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| VCV · 340 mL, PEEP 10, FiO₂ 70% | 10 ms | 121.82 | 290.8 | 19.67 | 66.45 / 44.46 | 7.365 | 82.96 | 4.54 | 687 |
+| VCV · same settings | 5 ms | 121.82 | 290.8 | 19.67 | 66.46 / 44.40 | 7.365 | 82.96 | 4.54 | 687 |
+| PCV · 14 cmH₂O above PEEP, Ti 0.80 s, rise 0.12 s, PEEP 12, FiO₂ 55% | 10 ms | 94.55 | 348.8 | 25.81 | 75.50 / 38.75 | 7.412 | 78.15 | 4.38 | 679 |
+| PCV · same settings | 5 ms | 94.55 | 348.9 | 25.80 | 75.50 / 38.75 | 7.412 | 78.15 | 4.38 | 679 |
+
+The confirming ABGs at 82 s in the 10 ms runs were pH 7.390, PaO₂ 59.27 and PaCO₂ 41.24 mmHg in VCV, and pH 7.420, PaO₂ 73.64 and PaCO₂ 37.85 mmHg in PCV. The table reports the arterial state at completion. With the starting settings, both pressure timers are active after the grace period and the case ends at 90 s.
+
+In isolated sandbox comparisons at 120 s with 340 mL set Vt, raising FiO₂ from 50% to 75% at PEEP 6 raised PaO₂ from 47.8 to 50.5 mmHg, with the dependent recruited fraction at 26%. Raising PEEP to 10 at FiO₂ 50% increased recruitment to 82% and PaO₂ to 59.5 mmHg. Raising PEEP from 10 to 17 increased PaO₂ to 72.3 mmHg, while cardiac output fell from 4.55 to 4.33 L/min and oxygen delivery fell from 669 to 666 mL/min. Measured Vt was 290 and 282 mL, respectively.
+
 ## Sprint 9.1 residuals, measurements and forecast quality
 
 ### Active circuit residual
@@ -214,7 +350,7 @@ Total exchange conductance is 24 L/min (9 fast, 15 slow). Shared dead space is 0
 
 #### Schedule, pressure target, and commands
 
-- The mandatory cycle is `Tcycle = 60/RR`. VCV's programmed inspiration still uses the VCV profile integral and optional pause. PCV delivers mandatory breaths with a programmed time `Ti` and no programmed pause. At ordinary cycling or after a cutoff, `Te = Tcycle − actualTi − actualPause`. A requested measurement hold extends the schedule by its actual duration. Breath settings, including the pressure cutoff, apply at the breath boundary. The high-pressure alarm limit applies immediately when valid at the active PEEP. Applying a new alarm limit clears the current alarm and its recent waveform highlight while preserving logged events.
+- The mandatory cycle is `Tcycle = 60/RR`. VCV's programmed inspiration still uses the VCV profile integral and optional pause. PCV delivers mandatory breaths with a programmed time `Ti` and no programmed pause. At ordinary cycling or after a cutoff, `Te = Tcycle − actualTi − actualPause`. A requested measurement hold extends the schedule by its actual duration. Mechanical settings apply at the breath boundary. The high airway pressure alarm and its linked cutoff apply immediately when valid with the active PEEP and pressure-control target. Applying a new alarm limit clears the current alarm and its recent waveform highlight while preserving logged events.
 - For PCV, `Ptarget(t) = Pset + Pcontrol × clamp(t/trise, 0, 1)`. At zero rise time, `Ptarget = Pset + Pcontrol` from onset. Time and pressure validation require positive expiration time, a rise no longer than inspiration, and a full target below the configured cutoff. The simulator uses one finite source with a proportional controller and patient-flow feed-forward. At the midpoint of an accepted interval, the command is `u_source = clamp(max(0, Qpatient,old) + Kp × (Ptarget − Paw,old), 0, Qsource,max)`. Here `Kp = 0.45 L/s/cmH₂O`. The proportional design has no integral state or windup. The coupled pressure solve determines actual proximal pressure and patient flow.
 - During VCV, `u_source = clamp(ΔVrequest/Δt, 0, Qsource,max)`. The request comes from the analytical flow profile, including the optional bounded compensation above. During open expiration, the source command is zero, the valve command is one, and `u_makeup = clamp(Kmakeup × (Pset − Paw,old), 0, Qmakeup,max)` with `Kmakeup = 0.20 L/s/cmH₂O`. During inspiration, the valve and makeup commands are zero.
 
@@ -223,12 +359,12 @@ Total exchange conductance is 24 L/min (9 fast, 15 slow). Shared dead space is 0
 - Each actuator obeys `da/dt = (u − a)/τ`. For a constant command across an interval `Δt`, `a_end = u + (a_old − u) × exp(−Δt/τ)` and `a_mean = u + (a_old − u) × (1 − exp(−Δt/τ))/(Δt/τ)`. An ideal actuator with `τ = 0` uses `u` for both. The source, valve and makeup time constants are 0.01, 0.02 and 0.01 s respectively. Default capacities are 3 L/s source and 0.5 L/s makeup. These are synthetic calibration parameters. The programmed pressure or flow rise is a separate setting.
 - The downstream PEEP regulator remains ideal. The one-way valve has outward flow `Qvalve = opening × max(0, Paw − Pset)/Rc`. Integrate it with the stage proximal pressure `P*` and mean opening: `ΔVvalve = Δt × opening_mean × max(0, P* − Pset)/Rc`. Source and makeup volumes are `Δt × a_mean` for their respective actuators. The flow commands are mutually exclusive by phase. Actual flows can overlap briefly at normal transitions because they retain their actuator state.
 - Circuit storage obeys `dS/dt = Qsource + Qmakeup − Qpatient − Qvalve`, with `S = Ccirc × Paw` in the compressed-volume convention above. The active stage residual is `Ccirc(P* − Paw,old)/(θΔt) + Σqᵢ(P*) − Qsource,mean − Qmakeup,mean + opening_mean × max(0,P*−Pset)/Rc`. The residual's valve slope is `opening_mean/Rc` above PEEP and zero below it. The existing implicit tissue and lung solver provides `qᵢ` and its conductance.
-- With the optional common ETT, proximal pressure `Paw` is at the sensor and `Ptrach` is the downstream branch-junction pressure. Each regional gradient is `Dᵢ = Ptrach − Palvᵢ`, with the same directional resistance, tissue stress and outward ceiling. For `Q = Σqᵢ(Ptrach)`, solve `Ptrach + K1ett × Q + K2ett × Q|Q| − Paw = 0`. Bracket between the proximal pressure and the extremes of the regional zero-flow pressures. If `g = dQ/dPtrach` and `m = K1ett + 2K2ett|Q|`, the tube residual derivative is `1 + m × g`, and the effective proximal conductance is `g/(1 + m × g)`. The mechanics lab offers synthetic coefficients `K1ett = 2` cmH₂O/(L/s), `K2ett = 4` cmH₂O/(L/s)². The Severe Asthma default has zero added tube resistance. The shared anatomical airway gas buffer already represents conducting volume.
+- With the optional common ETT, proximal pressure `Paw` is at the sensor and `Ptrach` is the downstream branch-junction pressure. Each regional gradient is `Dᵢ = Ptrach − Palvᵢ`, with the same directional resistance, tissue stress and outward ceiling. For `Q = Σqᵢ(Ptrach)`, solve `Ptrach + K1ett × Q + K2ett × Q|Q| − Paw = 0`. Bracket between the proximal pressure and the extremes of the regional zero-flow pressures. If `g = dQ/dPtrach` and `m = K1ett + 2K2ett|Q|`, the tube residual derivative is `1 + m × g`, and the effective proximal conductance is `g/(1 + m × g)`. The sandbox model configuration offers synthetic coefficients `K1ett = 2` cmH₂O/(L/s), `K2ett = 4` cmH₂O/(L/s)². The Severe Asthma default has zero added tube resistance. The shared anatomical airway gas buffer already represents conducting volume.
 
 #### Pressure cutoff, alarms, and measurement validity
 
-- Severe Asthma starts with a 35 cmH₂O high-pressure alarm and 60 cmH₂O inspiratory cutoff. Pressure cutoff uses proximal pressure and triggers immediately upon an existing or newly detected crossing in VCV or PCV. Active trials use steps of at most 5 ms during inspiration and at most 10 ms otherwise, with further subdivision when a trial fails the physical checks. An endpoint crossing brackets the event. When both endpoints are below the limit and the step starts within 2 cmH₂O, an additional midpoint probe checks for an interior crossing. Bisection narrows the crossing bracket to 10⁻¹⁰ s. Only the accepted state and gas transfers up to the event are committed. The emergency cutoff zeroes the source actuator immediately, cancels further compensation and skips the programmed pause. Expiration commands the valve open from the event, and its actual opening follows the finite response. The interrupted breath records true achieved patient VT and keeps the next mandatory start time. If Paw already reaches the cutoff at onset, expiration occupies the cycle and no inspiratory source volume is accepted. PIP uses the largest proximal pressure over accepted integrations during inspiration, including shorter steps inside the display interval.
-- The high-pressure alarm is immediate by default. The alarm and cutoff thresholds are independently adjustable above set PEEP. When the cutoff is set below the alarm, it can interrupt inspiration before the high-pressure alarm threshold is reached. The other independent equipment checks use measured net inspired or expired VT below 240 mL, expired minute ventilation below 2 L/min, target under-tracking by over 2 cmH₂O after the ramp for 0.25 s, or PEEP under-tracking by over 2 cmH₂O for 1 s. For completed-breath volume alarms, the default 1 s exposure is evaluated over the duration of the qualifying breath. Delays and alarm limits can be configured on scenario equipment. Alarm time accumulates while the test is true and resets when it clears. The educational outcome model still uses the separate equilibrated patient-only plateau limit and established regional, volume and CO₂ rules.
+- Severe Asthma starts with a 35 cmH₂O high-pressure alarm and 45 cmH₂O inspiratory cutoff. Pressure cutoff uses proximal pressure and triggers immediately upon an existing or newly detected crossing in VCV or PCV. Active trials use steps of at most 5 ms during inspiration and at most 10 ms otherwise, with further subdivision when a trial fails the physical checks. An endpoint crossing brackets the event. When both endpoints are below the limit and the step starts within 2 cmH₂O, an additional midpoint probe checks for an interior crossing. Bisection narrows the crossing bracket to 10⁻¹⁰ s. Only the accepted state and gas transfers up to the event are committed. The emergency cutoff zeroes the source actuator immediately, cancels further compensation and skips the programmed pause. Expiration commands the valve open from the event, and its actual opening follows the finite response. The interrupted breath records true achieved patient VT and keeps the next mandatory start time. If Paw already reaches the cutoff at onset, expiration occupies the cycle and no inspiratory source volume is accepted. PIP uses the largest proximal pressure over accepted integrations during inspiration, including shorter steps inside the display interval.
+- The high-pressure alarm is immediate by default. The automatic cutoff is the adjustable high airway pressure alarm limit plus 10 cmH₂O. The other independent equipment checks use measured net inspired VT below 240 mL or expired VT below its adjustable low limit, expired minute ventilation below 2 L/min, target under-tracking by over 2 cmH₂O after the ramp for 0.25 s, or PEEP under-tracking by over 2 cmH₂O for 1 s. For completed-breath volume alarms, the default 1 s exposure is evaluated over the duration of the qualifying breath. Delays and alarm limits can be configured on scenario equipment. Alarm time accumulates while the test is true and resets when it clears. The educational outcome model still uses the separate equilibrated patient-only plateau limit and established regional, volume and CO₂ rules.
 - Established inspiratory or expiratory holds close source, valve and makeup immediately. Internal circuit–patient and regional flow continue. In a sealed connected circuit, gas and CO₂ remain within the occluded system, apart from modeled CO₂ production. The fault paths described below remain open. The proximal pressure at release is usable as a maneuver pressure only with appropriate sensor connectivity and equilibration. The debrief gives assessment credit for a suitable attempt and distinguishes incomplete and equilibrated measurements.
 
 #### Actual volumes, tracer, and periodic forecasts
@@ -251,7 +387,8 @@ Total exchange conductance is 24 L/min (9 fast, 15 slow). Shared dead space is 0
 - The shared conducting-airway packet buffer is distal to the cuff. The capnography sensor samples the ETT stream at the proximal patient connector. For a step, the tracheal node receives outflow from the airway packets, any inflow through the ETT and any atmospheric inflow through the cuff. Its mixed tracer concentration is the sum of incoming content divided by total incoming gas volume. This concentration applies to gas leaving through the ETT, cuff, or back into the airway. Connected ETT outflow returns to the mixed ventilator reservoir. Disconnected ETT outflow goes directly to atmosphere. Circuit gas leaving by the valve, circuit leak or ventilator outlet removes tracer at the circuit concentration. Atmospheric and fresh supply inflows have zero tracer. The identity is `Msys + ΣMregion + Mairway + Mcircuit + Memitted = Minitial + Mproduced`, with separate emissions for the valve, circuit leak, cuff leak, patient outlet and ventilator outlet. Regional exchange and endogenous production continue during disconnection.
 - Effective alveolar clearance is measured internally as current-expiration alveolar gas emerging from the distal packet buffer. The sensor only credits the fraction routed into connected ETT outflow, namely `E_sensor = E_distal × max(0,−ΔVett)/Vtrach,out`. EtCO₂ comes from the last valid proximal sample. Disconnected capnography has a gap and no valid EtCO₂. The clearance estimate does not subtract subsequent circuit rebreathing from that breath’s counted volume; systemic CO₂ and emitted tracer reflect actual modeled recirculation and removal. Missing EtCO₂ never substitutes for systemic CO₂ safety.
 - Fault-enabled clinical waveforms use proximal pressure and patient-connector flow. Once disconnected, that flow is ventilator-side outlet flow. Clinical volume is the signed time integral of the connector flow, relative to the breath start. Inspired and expired connector volumes integrate positive inspiratory flow and negative expiratory flow respectively. Clinical loops pair the same pressure, flow, and integrated volume timestamps, retaining any natural end-to-start difference. Teaching mode distinguishes ETT flow and volumes, true lung flow and volume, compressed-circuit storage change and leak flows. True lung inflation still drives regional overdistension assessment. Disconnection invalidates patient plateau and total PEEP from the proximal sensor. With a connected but leaking circuit, the observed hold can be displayed as incomplete, with assessment credit for the attempt.
-- Equipment alarms use measured conditions. Defaults include peak pressure less than set PEEP + 5 cmH₂O, expired VT above 650 mL, an inspired/expired imbalance or circuit balance residual above 120 mL, and end-expiratory pressure above set PEEP + the pressure tolerance. A peak below set PEEP + 7 cmH₂O together with less than 60 mL returned gas suggests disconnection. The adjustable high EtCO₂ alarm defaults to 60 mmHg and immediately compares the latest valid EtCO₂ at display precision (0.1 mmHg) with the set limit. The capnography card highlights only while that value is strictly above the limit. A missing valid sample has its own equipment alarm. These reports are independent of patient outcome rules. Developer rules can set activation and clearing thresholds, delays and priority for the other measured alarms. Acknowledging an active alarm records that it was seen, and active duration starts at activation. The hardware cutoff follows the ventilator setting and its event is immediate.
+- Equipment alarms use measured conditions. Defaults include peak pressure less than set PEEP + 5 cmH₂O, expired VT above 650 mL, an inspired/expired imbalance or circuit balance residual above 120 mL, and end-expiratory pressure above set PEEP + the pressure tolerance. A peak below set PEEP + 7 cmH₂O together with less than 60 mL returned gas suggests disconnection. The adjustable high EtCO₂ alarm defaults to 60 mmHg and immediately compares the latest valid EtCO₂ at display precision (0.1 mmHg) with the set limit. The capnography card highlights only while that value is strictly above the limit. A missing valid sample has its own equipment alarm. These reports are independent of patient outcome rules. Developer rules can set activation and clearing thresholds, delays and priority for the other measured alarms. Acknowledging an active alarm records that it was seen, and active duration starts at activation. The hardware cutoff follows the high airway pressure limit and its event is immediate.
+- Adjustable low/high defaults are 25/60 mmHg for EtCO₂, 65/110 mmHg for MAP, 90/100% for SpO₂, and 240/650 mL for expired VT. EtCO₂ compares the latest valid end-tidal sample, MAP compares modelled mean arterial pressure, SpO₂ compares the simulated pulse-oximeter signal, and expired VT compares the measured breath return. High alarms use a value strictly above the limit and low alarms use a value strictly below it. Missing signals cannot trigger a high or low reading alarm. Each pair is available where the model supplies its measurement.
 - Possible ETT obstruction defaults to urgent, as do possible disconnection and the inspiratory pressure cutoff. At the end of each breath, the obstruction signal is `max(0, inspired VT, expired VT)` if `PIP − set PEEP ≥ 7 cmH₂O` and any of these apply: the cutoff acted during that breath, `PIP − set PEEP ≥ 20 cmH₂O`, or in pressure control `PIP − set PEEP ≥ target pressure above PEEP − pressure tolerance`. Otherwise the signal is `+∞`. The default alarm activates when this signal is below 120 mL for the configured equipment alarm delay. These are simulator detection thresholds.
 - Fault assessment findings are simplified observations. Suction does not introduce catheter flow, negative suction pressure, procedural oxygenation changes or other procedure models. No new outcome or score is tied to an intervention. In the Mechanics Lab, the five presets can be enabled independently or combined to exercise the same equipment logic in VCV and PCV.
 
@@ -265,7 +402,7 @@ Severe Asthma gives 60 simulated seconds for initial assessment and fails after 
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Sprint 7 reference VCV | 720 | 531 | 357 | 87 | 4 |
 | Active VCV at the previous 45 cmH₂O cutoff | 709 | 490 | 300 | 69 | 4 |
-| Active VCV at the current 60 cmH₂O cutoff | 720 | 540 | 346 | 77 | 4 |
+| Active VCV at the historical 60 cmH₂O cutoff | 720 | 540 | 346 | 77 | 4 |
 | Active PCV | 719 | 293 | 150 | 31 | 3 |
 
 The 257 pre-fault automated tests passed. The recorded VCV default and qualifying PCV reference still give approximately 369 and 452 mL achieved VT, 29.55 and 27.69 cmH₂O PIP, and 66.52 and 72.34 mmHg forecast peak systemic CO₂. No point in the current fault-free VCV sweep reached the 60 cmH₂O cutoff. The preceding 45 cmH₂O sweep recorded 90 interruptions among mechanically converged profiles. The obstructed VCV test reaches the 60 cmH₂O cutoff, and an obstructed PCV test verifies the same crossing logic above its programmed target. Qualifying VCV profiles span all four flow patterns. A representative live VCV completion at RR 10 and 480 mL commanded delivered 428 mL. A representative live PCV completion at RR 9, control pressure 24 cmH₂O, `Ti = 0.85 s` and rise 0.15 s delivered 452 mL. The patient safety and completion criteria were retained. Reproduce the grids with `node scripts/sprint8-validation.mjs legacy`, `vcv`, or `pcv`. The [VCV results](sprint-8-vcv-validation.json) and [PCV results](sprint-8-pcv-validation.json) record unavailable forecast reasons and representative live outcomes.

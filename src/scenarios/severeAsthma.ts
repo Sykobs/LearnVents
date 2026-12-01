@@ -126,7 +126,7 @@ export const sprint8SevereAsthmaScenario: SimulationScenario = {
     maximumUnsafeExposureSeconds: 30,
   },
   ventilatorEquipment: defaultVentilatorEquipment,
-  initialSettings: { ...initialSettings, highPressureAlarmCmH2O: 35, inspiratoryPressureCutoffCmH2O: 60 },
+  initialSettings: { ...initialSettings, highPressureAlarmCmH2O: 35, inspiratoryPressureCutoffCmH2O: 45 },
 };
 
 export const severeAsthmaScenario: SimulationScenario = {
@@ -145,5 +145,3 @@ export const severeAsthmaScenario: SimulationScenario = {
     ...region, complianceLPerCmH2O: region.complianceLPerCmH2O * 1.25, referenceLungRecoilCmH2O: 5,
   })),
 };
-
-export const scenarios: SimulationScenario[] = [severeAsthmaScenario];

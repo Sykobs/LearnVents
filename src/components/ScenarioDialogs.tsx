@@ -1,14 +1,33 @@
-import type { SimulationError, SimulationScenario, SimulationSuccess } from '../domain';
+import { ardsFailureLabels } from '../engine/ardsAssessment';
+import type { ArdsCaseMeasurements, SimulationError, SimulationScenario, SimulationSuccess } from '../domain';
 import { FLOW_PATTERN_LABELS } from '../engine/inspiratoryFlow';
 import { calculatePredictedBodyWeightKg } from '../engine/tidalVolumeSafety';
 
 interface BriefingProps {
   scenario: SimulationScenario;
   onBegin: () => void;
+  onBack?: () => void;
 }
 
-export function ScenarioBriefingModal({ scenario, onBegin }: BriefingProps) {
+export function BriefingPatientProfile({ scenario }: Pick<BriefingProps, 'scenario'>) {
   const predictedBodyWeightKg = calculatePredictedBodyWeightKg(scenario.patientProfile);
+  return (
+    <dl className="briefing-profile">
+      <div>
+        <dt>Patient profile</dt>
+        <dd>{Number(scenario.patientProfile.heightCm.toFixed(1))} cm · {scenario.patientProfile.pbwReferenceEquation} reference</dd>
+      </div>
+      <div>
+        <dt>Predicted Body Weight (PBW)</dt>
+        <dd>{predictedBodyWeightKg.toFixed(1)} kg</dd>
+      </div>
+    </dl>
+  );
+}
+
+export function ScenarioBriefingModal({ scenario, onBegin, onBack }: BriefingProps) {
+  if (scenario.ardsAssessment) return <ArdsBriefing scenario={scenario} onBegin={onBegin} onBack={onBack} />;
+
   const safety = scenario.autoPeepSafetyRules;
   const assessmentSeconds = safety.initialAssessmentSeconds;
   const completion = scenario.gasExchange?.completion;
@@ -21,16 +40,7 @@ export function ScenarioBriefingModal({ scenario, onBegin }: BriefingProps) {
           <p className="dialog-lead">{completion
             ? 'Find ventilator settings that minimise dynamic hyperinflation while maintaining sufficient alveolar ventilation to prevent excessive CO₂ accumulation. Permissive hypercapnia may be necessary.'
             : 'The patient requires mechanical ventilation. Airway obstruction can prevent complete exhalation before the next breath.'}</p>
-          <dl className="briefing-profile">
-            <div>
-              <dt>Patient profile</dt>
-              <dd>{Number(scenario.patientProfile.heightCm.toFixed(1))} cm · {scenario.patientProfile.pbwReferenceEquation} reference</dd>
-            </div>
-            <div>
-              <dt>Predicted Body Weight (PBW)</dt>
-              <dd>{predictedBodyWeightKg.toFixed(1)} kg</dd>
-            </div>
-          </dl>
+          <BriefingPatientProfile scenario={scenario} />
           <div className="scenario-objective">
             <h3>Objective</h3>
             <p>Keep AutoPEEP at or below <strong>{safety.successAutoPeepThresholdCmH2O} cmH₂O</strong> for <strong>{completion?.observationSeconds ?? safety.successDurationSeconds} seconds</strong>.</p>
@@ -54,10 +64,70 @@ export function ScenarioBriefingModal({ scenario, onBegin }: BriefingProps) {
             </ul>
           </div>
         </div>
-        <div className="dialog-footer">
+        <div className="dialog-footer briefing-actions">
           <button className="button button-start" type="button" onClick={onBegin}>Begin simulation</button>
+          {onBack ? <button className="button button-secondary" type="button" onClick={onBack}>Back to scenarios</button> : null}
         </div>
       </section>
+    </div>
+  );
+}
+
+function ArdsBriefing({ scenario, onBegin, onBack }: BriefingProps) {
+  const rules = scenario.ardsAssessment!;
+  const [low, high] = rules.tidalVolumeMlPerKg;
+  return (
+    <div className="dialog-backdrop">
+      <section className="dialog-card briefing-dialog" role="dialog" aria-modal="true" aria-labelledby="briefing-title">
+        <div className="dialog-body">
+          <span className="section-kicker">SCENARIO BRIEFING</span>
+          <h2 id="briefing-title">{scenario.title}</h2>
+          <p className="dialog-lead">{scenario.scriptedObservations[0].text}</p>
+          <BriefingPatientProfile scenario={scenario} />
+          <div className="scenario-objective">
+            <h3>Objective</h3>
+            <p>Maintain lung-protective ventilation and adequate oxygenation and perfusion for <strong>{rules.stabilitySeconds} seconds</strong>.</p>
+            <ul>
+              <li>Deliver <strong>{low}–{high} mL/kg PBW</strong> and confirm <strong>Pplat ≤{rules.plateauLimitCmH2O} cmH₂O</strong> with an inspiratory hold. Let the hold finish if pressure is still settling.</li>
+              <li>Keep <strong>driving pressure ≤{rules.drivingPressureLimitCmH2O} cmH₂O</strong>. Check it with the inspiratory and expiratory holds.</li>
+              <li>Maintain <strong>SpO₂ ≥{rules.minimumSpO2Percent}%</strong> and <strong>MAP ≥{rules.minimumMapMmHg} mmHg</strong>.</li>
+              <li>Draw an ABG on your final settings to confirm <strong>pH ≥{rules.minimumPH.toFixed(2)}</strong>.</li>
+            </ul>
+          </div>
+          <div className="briefing-section">
+            <h3>Failure conditions</h3>
+            <p>After the first {rules.assessmentSeconds} seconds, any of these conditions ends the simulation if it lasts {rules.unsafeSeconds} continuous seconds.</p>
+            <ul>
+              <li>Driving pressure above {rules.drivingPressureLimitCmH2O} cmH₂O.</li>
+              <li>Plateau pressure above {rules.plateauLimitCmH2O} cmH₂O.</li>
+              <li>Arterial saturation below {rules.failureSaO2Percent}%, MAP below {rules.failureMapMmHg} mmHg, or arterial pH below {rules.failurePH.toFixed(2)}.</li>
+            </ul>
+            <p className="briefing-start">A separate severe pressure safety limit applies from the start.</p>
+          </div>
+          <div className="briefing-section">
+            <h3>Learning objectives</h3>
+            <ul>{scenario.learningObjectives.map((objective) => <li key={objective}>{objective}</li>)}</ul>
+          </div>
+        </div>
+        <div className="dialog-footer briefing-actions">
+          <button className="button button-start" type="button" onClick={onBegin}>Begin simulation</button>
+          {onBack ? <button className="button button-secondary" type="button" onClick={onBack}>Back to scenarios</button> : null}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function ArdsFailureDetails({ error }: { error: Extract<SimulationError, { type: 'ards' }> }) {
+  const label = ardsFailureLabels[error.cause];
+  const format = (value: number) => value.toFixed(error.cause === 'acidaemia' ? 2 : 1) + (label.unit ? ' ' + label.unit : '');
+  return (
+    <div className="failure-details">
+      <h3>{label.title}</h3>
+      <p>{label.measurement} remained {error.cause.endsWith('-pressure') ? 'above' : 'below'} {format(error.limit)} for {error.durationSeconds.toFixed(0)} seconds.</p>
+      <dl className="failure-stats">
+        <div><dt>{label.measurement} at failure</dt><dd>{format(error.value)}</dd></div>
+      </dl>
     </div>
   );
 }
@@ -104,7 +174,7 @@ export function SimulationErrorModal({ error, onRetry }: FailureProps) {
                 <div><dt>AutoPEEP at failure</dt><dd>{error.autoPeepCmH2O.toFixed(1)} cmH₂O</dd></div>
               </dl>
             </div>
-          ) : error.type === 'co2' ? <Co2FailureDetails error={error} /> : error.type === 'inflation' ? (
+          ) : error.type === 'ards' ? <ArdsFailureDetails error={error} /> : error.type === 'co2' ? <Co2FailureDetails error={error} /> : error.type === 'inflation' ? (
             <div className="failure-details">
               <h3>Inflation reached the configured limit</h3>
               <p>{error.region ?? 'Lungs'} {error.metric === 'anatomical-gas-volume' ? 'anatomical gas volume' : 'transpulmonary pressure'} reached
@@ -204,6 +274,51 @@ function settingChangeRows(success: SimulationSuccess): { label: string; values:
   return rows;
 }
 
+function ArdsDebrief({ success }: { success: SimulationSuccess }) {
+  const { baseline, final } = success.ards!;
+  const { initialSettings: start, settingsAtSuccess: end } = success;
+  const format = (value: number | null | undefined, digits = 1) => value?.toFixed(digits) ?? '—';
+  const volume = (value: ArdsCaseMeasurements) => value.deliveredVolumeL === null ? '—'
+    : Math.round(value.deliveredVolumeL * 1000) + ' mL · ' + (value.deliveredVolumeL * 1000 / success.ards!.pbwKg).toFixed(1) + ' mL/kg';
+  const modeSetting = (settings: SimulationSuccess['initialSettings']) => settings.ventilation?.mode === 'PCV'
+    ? 'PCV · ' + settings.ventilation.pressureAbovePeepCmH2O + ' cmH₂O above PEEP · Ti ' + settings.ventilation.inspiratoryTimeSeconds + ' s'
+    : 'VCV · ' + Math.round(settings.tidalVolumeL * 1000) + ' mL set · ' + Math.round(settings.inspiratoryFlowLps * 60) + ' L/min';
+  const rows = [
+    ['Ventilation', modeSetting(start), modeSetting(end)],
+    ['RR (/min)', start.respiratoryRateBpm, end.respiratoryRateBpm],
+    ['PEEP (cmH₂O)', start.peepCmH2O, end.peepCmH2O],
+    ['FiO₂ (%)', start.fio2Percent, end.fio2Percent],
+    ['Delivered Vt', volume(baseline), volume(final)],
+    ['Plateau (cmH₂O)', format(baseline.plateauCmH2O) + ' (model)', format(final.plateauCmH2O) + ' (hold)'],
+    ['SpO₂ (%)', format(baseline.spO2Percent), format(final.spO2Percent)],
+    ['PaO₂ (mmHg)', format(baseline.arterial?.paO2MmHg), format(final.arterial?.paO2MmHg)],
+    ['PaCO₂ (mmHg)', format(baseline.arterial?.paCo2MmHg), format(final.arterial?.paCo2MmHg)],
+    ['Arterial pH', format(baseline.arterial?.pH, 2), format(final.arterial?.pH, 2)],
+    ['MAP (mmHg)', format(baseline.meanArterialPressureMmHg), format(final.meanArterialPressureMmHg)],
+    ['Cardiac output (L/min)', format(baseline.cardiacOutputLpm, 2), format(final.cardiacOutputLpm, 2)],
+    ['Oxygen delivery (mL/min)', format(baseline.oxygenDeliveryMlPerMinute, 0), format(final.oxygenDeliveryMlPerMinute, 0)],
+  ];
+  const oxygenImproved = (final.arterial?.paO2MmHg ?? 0) > (baseline.arterial?.paO2MmHg ?? 0);
+  const outputFell = final.cardiacOutputLpm < baseline.cardiacOutputLpm;
+  const deliveryFell = final.oxygenDeliveryMlPerMinute < baseline.oxygenDeliveryMlPerMinute;
+  return (
+    <>
+      <h2 id="success-title">Lung-protective ventilation achieved</h2>
+      <p className="success-summary">Lung protection, oxygenation and perfusion stayed within the case targets for the stability check.</p>
+      <div className="success-debrief ards-debrief">
+        <table><thead><tr><th scope="col">Measurement</th><th scope="col">Starting</th><th scope="col">Final</th></tr></thead>
+          <tbody>{rows.map(([label, initial, last]) => <tr key={label}><th scope="row">{label}</th><td>{initial}</td><td>{last}</td></tr>)}</tbody>
+        </table>
+        <p>{oxygenImproved
+          ? 'PaO₂ increased. Cardiac output ' + (outputFell ? 'fell' : 'was maintained or increased') +
+            ' and oxygen delivery ' + (deliveryFell ? 'fell.' : 'was maintained or increased.')
+          : 'The final measurements show how oxygenation and circulation responded together.'}
+          {' '}The comparison reflects your combined changes. Change one setting at a time in the sandbox to isolate the effect of PEEP or FiO₂.</p>
+      </div>
+    </>
+  );
+}
+
 export function SimulationSuccessModal({
   success,
   hasNextScenario,
@@ -218,6 +333,7 @@ export function SimulationSuccessModal({
       <section className="dialog-card success-dialog" role="dialog" aria-modal="true" aria-labelledby="success-title">
         <div className="dialog-body">
           <div className="dialog-status"><span className="success-symbol" aria-hidden="true">✓</span><span>Scenario complete · {success.timeSeconds.toFixed(1)} s</span></div>
+          {success.ards ? <ArdsDebrief success={success} /> : <>
           <h2 id="success-title">AutoPEEP reduced</h2>
           <p className="success-summary">
             AutoPEEP stayed at or below {success.targetAutoPeepCmH2O} cmH₂O for {success.durationSeconds} seconds, falling from <strong>{success.initialAutoPeepCmH2O.toFixed(1)} to {success.autoPeepCmH2O.toFixed(1)} cmH₂O</strong>.
@@ -258,13 +374,14 @@ export function SimulationSuccessModal({
               ))}</ul>
             </div>
           ) : null}
+          </>}
         </div>
         <div className="dialog-footer success-actions">
           <button className="button button-start" type="button" onClick={onContinueSandbox}>Continue in sandbox mode</button>
           <button className="button button-secondary" type="button" onClick={onReturnToMenu}>Return to scenario menu</button>
-          <button className="button button-secondary" type="button" onClick={onNextScenario} disabled={!hasNextScenario}>
+          {hasNextScenario || !success.ards ? <button className="button button-secondary" type="button" onClick={onNextScenario} disabled={!hasNextScenario}>
             {hasNextScenario ? 'Proceed to next scenario' : 'Next scenario coming soon'}
-          </button>
+          </button> : null}
         </div>
       </section>
     </div>
