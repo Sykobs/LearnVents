@@ -2,16 +2,17 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'vite';
 
 const mode = process.argv[2] ?? 'vcv';
+const thoracic = process.argv[3] === 'thoracic';
 if (!['vcv', 'pcv', 'legacy', 'refinement'].includes(mode)) throw Error('Choose vcv, pcv, legacy, or refinement.');
 const baseline = JSON.parse(await readFile(new URL('../docs/sprint-8-baseline.json', import.meta.url)));
 const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
 try {
-  const { severeAsthmaScenario, sprint7SevereAsthmaScenario } = await server.ssrLoadModule('/src/scenarios/severeAsthma.ts');
+  const { severeAsthmaScenario, sprint8SevereAsthmaScenario, sprint7SevereAsthmaScenario } = await server.ssrLoadModule('/src/scenarios/severeAsthma.ts');
   const { SimulationEngine } = await server.ssrLoadModule('/src/engine/simulationEngine.ts');
   const { RegionalLungModel } = await server.ssrLoadModule('/src/engine/regionalLungModel.ts');
   const { predictRegionalMechanics } = await server.ssrLoadModule('/src/engine/parallelMechanics.ts');
   const { predictRegionalGas } = await server.ssrLoadModule('/src/engine/parallelGas.ts');
-  const scenario = mode === 'legacy' ? sprint7SevereAsthmaScenario : severeAsthmaScenario;
+  const scenario = mode === 'legacy' ? sprint7SevereAsthmaScenario : thoracic ? severeAsthmaScenario : sprint8SevereAsthmaScenario;
   const model = new RegionalLungModel(scenario);
   const initial = scenario.initialSettings;
   const { compartments } = scenario;
@@ -27,7 +28,7 @@ try {
     for (const [name, settings, equipment] of cases) {
       for (const stepSeconds of [0.02, 0.01, 0.005]) {
         const mechanics = predictRegionalMechanics(compartments, model.initialVolumes, settings, {
-          stepSeconds, circuitResistanceCmH2OPerLps: scenario.expiratoryCircuitResistanceCmH2OPerLps,
+          stepSeconds, thoracicMechanics: scenario.thoracicMechanics, circuitResistanceCmH2OPerLps: scenario.expiratoryCircuitResistanceCmH2OPerLps,
           circuitComplianceLPerCmH2O: scenario.circuitComplianceLPerCmH2O, initialState: model.mechanics.dynamics.state(), equipment,
         });
         const gas = predictRegionalGas(model.gas, model.initialVolumes, settings, mechanics, { stepSeconds });
@@ -85,7 +86,7 @@ try {
         const settings = { ...initial, ...change, respiratoryRateBpm };
         counts.tested++;
         const p = predictRegionalMechanics(compartments, model.initialVolumes, settings, {
-          stepSeconds: 0.02, circuitResistanceCmH2OPerLps: scenario.expiratoryCircuitResistanceCmH2OPerLps,
+          stepSeconds: 0.02, thoracicMechanics: scenario.thoracicMechanics, circuitResistanceCmH2OPerLps: scenario.expiratoryCircuitResistanceCmH2OPerLps,
           circuitComplianceLPerCmH2O: scenario.circuitComplianceLPerCmH2O,
           equipment: scenario.ventilatorEquipment, initialState: model.mechanics.dynamics.state(),
         });
@@ -96,8 +97,10 @@ try {
         counts.mechanicsConverged++;
         if (p.pressureLimited) counts.cutoff++;
         if (p.autoPeepCmH2O > rules.successAutoPeepThresholdCmH2O || p.plateauCmH2O >= rules.terminalPplatCmH2O ||
-            model.regionalWorsening(p.endExpiratoryVolumesL) > rules.measurementToleranceCmH2O ||
-            model.regionalOverdistension(p.endInspiratoryVolumesL) > rules.measurementToleranceCmH2O ||
+            model.regionalWorsening(p.endExpiratoryVolumesL, p.dynamicState?.aeration,
+              p.regionalAutoPeepCmH2O.map((value) => value + settings.peepCmH2O), p.totalPeepCmH2O) > rules.measurementToleranceCmH2O ||
+            model.regionalOverdistension(p.endInspiratoryVolumesL, p.inspiratoryAeration,
+              p.regionalEndInspiratoryTranspulmonaryCmH2O) > rules.measurementToleranceCmH2O ||
             p.patientTidalVolumeL < limit.minimumTidalVolumeL || p.patientTidalVolumeL > limit.maximumTidalVolumeL) continue;
         counts.mechanicallyEligible++;
         const g = predictRegionalGas(model.gas, model.initialVolumes, settings, p);
@@ -135,7 +138,7 @@ try {
     if (mode === 'legacy' && (counts.eligible !== baseline.sweep.eligible || counts.mechanicallyEligible !== baseline.sweep.mechanicallyEligible)) {
       throw Error('The zero-feature sweep no longer matches the recorded baseline.');
     }
-    if (mode !== 'legacy') await writeFile(new URL(`../docs/sprint-8-${mode}-validation.json`, import.meta.url), JSON.stringify(result, null, 2) + '\n');
+    if (mode !== 'legacy') await writeFile(new URL(`../docs/sprint-${thoracic ? 9 : 8}-${mode}-validation.json`, import.meta.url), JSON.stringify(result, null, 2) + '\n');
   }
 } finally {
   await server.close();

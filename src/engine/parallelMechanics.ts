@@ -8,6 +8,8 @@ import { normalizedInspiredVolume, normalizedInspiratoryFlow } from './inspirato
 import { calculateBreathTiming } from './volumeControl';
 import { CoupledDynamics, type CircuitTransfer, type CoupledStep, type DynamicOptions } from './coupledDynamics';
 import { nominalSourceVolume, scheduledExpiration, targetPressure } from './ventilatorController';
+import { hasThoracicMechanics, lungVolumeAtRecoil, pleuralOffset, pleuralRoot } from './thoracicMechanics';
+import { tubeClosed } from './equipmentFaults';
 
 export type RegionalPhase = 'inspiration' | 'expiration' | 'inspiratory-hold' | 'expiratory-hold';
 export const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
@@ -71,11 +73,15 @@ export class ParallelMechanics {
     if (!Number.isFinite(circuitResistanceCmH2OPerLps) || circuitResistanceCmH2OPerLps < 0) {
       throw new RangeError('Expiratory circuit resistance must be finite and nonnegative.');
     }
-    if (volumesL.length !== regions.length || volumesL.some((volume) => !Number.isFinite(volume) || volume < 0)) {
-      throw new RangeError('Initial volumes must be finite, nonnegative, and match the compartments.');
+    const advanced = hasThoracicMechanics(regions, options.thoracicMechanics);
+    if (volumesL.length !== regions.length || volumesL.some((volume, i) => !Number.isFinite(volume) ||
+        (advanced ? regions[i].baselineGasVolumeL + volume <= 0 : volume < 0))) {
+      throw new RangeError('Initial volumes must match the compartments and stay within the anatomical gas-volume domain.');
     }
     this.volumesL = [...volumesL];
-    this.referenceComplianceLPerCmH2O = sum(regions.map((region) => region.complianceLPerCmH2O));
+    const lungCompliance = sum(regions.map((region) => region.complianceLPerCmH2O));
+    this.referenceComplianceLPerCmH2O = options.thoracicMechanics?.enabled
+      ? 1 / (1 / lungCompliance + 1 / options.thoracicMechanics.chestWallComplianceLPerCmH2O) : lungCompliance;
     this.inspiratoryR = regions.map((region) => region.inspiratoryResistanceCmH2OPerLps);
     this.expiratoryR = regions.map((region) => region.expiratoryResistanceCmH2OPerLps);
     this.nonlinearExpiration = regions.map((region) => region.nonlinearCompliance?.enabled || hasNonlinearExpiration(region));
@@ -83,28 +89,62 @@ export class ParallelMechanics {
     this.nonlinearElasticity = regions.some((region) => region.nonlinearCompliance?.enabled);
     if ((options.circuitComplianceLPerCmH2O ?? 0) !== 0 || (options.compensationMaxFlowLps ?? 0) !== 0 ||
         options.equipment || options.tube?.linearCmH2OPerLps || options.tube?.quadraticCmH2OPerLpsSquared ||
-        regions.some((region) => region.viscoelasticity?.enabled)) {
+        regions.some((region) => region.viscoelasticity?.enabled) || advanced) {
       this.dynamics = new CoupledDynamics(regions, circuitResistanceCmH2OPerLps, options);
     }
     volumesL.forEach((volume, i) => {
-      elasticPressure(volume, regions[i]);
+      if (this.dynamics?.thoracicEnabled) this.dynamics.recoil(volume, i);
+      else elasticPressure(volume, regions[i]);
       gasVolumeRatio(regions[i], volume);
     });
   }
 
   elasticPressures(volumes = this.volumesL as readonly number[]): number[] {
-    return volumes.map((volume, i) => elasticPressure(volume, this.regions[i]));
+    const dynamics = this.dynamics;
+    return dynamics?.thoracicEnabled ? volumes.map((volume, i) => dynamics.recoil(volume, i))
+      : volumes.map((volume, i) => elasticPressure(volume, this.regions[i]));
+  }
+
+  relaxedPressures(volumes = this.volumesL as readonly number[]): number[] {
+    return this.dynamics?.thoracicEnabled ? this.dynamics.relaxedPressures(volumes) : this.elasticPressures(volumes);
   }
 
   alveolarPressures(volumes = this.volumesL as readonly number[]): number[] {
-    return this.elasticPressures(volumes).map((pressure, i) => pressure + (this.dynamics?.tissue[i] ?? 0));
+    return this.relaxedPressures(volumes).map((pressure, i) => pressure + (this.dynamics?.tissue[i] ?? 0));
   }
 
-  equilibriumVolumes(peep: number): readonly number[] {
+  equilibriumVolumes(peep: number, fixedFractions?: readonly number[]): readonly number[] {
+    if (this.dynamics?.thoracicEnabled) return this.thoracicVolumesAtPressure(peep, this.volumesL, true, fixedFractions).volumes;
     if (this.equilibrium?.peep !== peep) {
       this.equilibrium = { peep, volumes: this.regions.map((region) => volumeAtPressure(peep, region)) };
     }
     return this.equilibrium.volumes;
+  }
+
+  /** The all-patent reference is used for trapping. Measured pressure uses communicating volumes only. */
+  private thoracicVolumesAtPressure(paw: number, initial: readonly number[], allCompartments: boolean, fixedFractions?: readonly number[]) {
+    const dynamics = this.dynamics!;
+    const at = (pleural: number) => {
+      let compliance = 0;
+      const volumes = this.regions.map((region, i) => {
+        const state = dynamics.aeration[i];
+        const fraction = fixedFractions?.[i] ?? state.fraction;
+        if (state.closed && !allCompartments) return initial[i];
+        const floor = dynamics.volumeFloor(i);
+        const volume = Math.max(floor, lungVolumeAtRecoil(paw - pleural - pleuralOffset(region, dynamics.thorax), region, fraction));
+        if (volume > floor) compliance += dynamics.lungCompliance(volume, i, fraction);
+        return volume;
+      });
+      return { volumes, compliance };
+    };
+    const ccw = dynamics.thorax?.enabled ? dynamics.thorax.chestWallComplianceLPerCmH2O : Infinity;
+    const total = sum(initial);
+    const pleural = Number.isFinite(ccw) ? pleuralRoot(dynamics.pleural(initial), ccw, (p) => {
+      const trial = at(p);
+      return { deltaL: sum(trial.volumes) - total, compliance: trial.compliance };
+    }) : 0;
+    const result = at(pleural);
+    return { ...result, compliance: result.compliance / (1 + result.compliance / ccw) };
   }
 
   excessVolumes(peep: number): number[] {
@@ -112,8 +152,29 @@ export class ParallelMechanics {
     return this.volumesL.map((volume, i) => volume - equilibrium[i]);
   }
 
-  equilibratedPressure(volumes = this.volumesL as readonly number[]): number {
+  equilibratedPressure(volumes = this.volumesL as readonly number[], allCompartments = false): number {
     const total = sum(volumes);
+    const dynamics = this.dynamics;
+    if (dynamics?.thoracicEnabled) {
+      const pressures = dynamics.relaxedPressures(volumes).filter((_, i) => allCompartments || !dynamics.aeration[i].closed);
+      if (!pressures.length) return dynamics.pressure;
+      // The total patient volume is fixed, so its pleural pressure is known in this solve.
+      const pleural = dynamics.pleural(volumes);
+      return increasingRoot(Math.min(...pressures), Math.max(...pressures), (pressure) => {
+        let volume = 0;
+        let compliance = 0;
+        for (let i = 0; i < this.regions.length; i++) {
+          const region = this.regions[i];
+          const { closed, fraction } = dynamics.aeration[i];
+          if (closed && !allCompartments) { volume += volumes[i]; continue; }
+          const floor = dynamics.volumeFloor(i);
+          const next = Math.max(floor, lungVolumeAtRecoil(pressure - pleural - pleuralOffset(region, dynamics.thorax), region, fraction));
+          volume += next;
+          if (next > floor) compliance += dynamics.lungCompliance(next, i);
+        }
+        return [volume - total, compliance];
+      }, 1e-12);
+    }
     if (!this.nonlinearElasticity) return total / this.referenceComplianceLPerCmH2O;
     const pressures = this.elasticPressures(volumes);
     return increasingRoot(Math.min(...pressures), Math.max(...pressures), (pressure) => {
@@ -131,6 +192,16 @@ export class ParallelMechanics {
   circuitPatientEquilibriumCmH2O(): number {
     const circuit = this.dynamics;
     if (!circuit?.compliance) return this.equilibratedPressure();
+    if (circuit.thoracicEnabled) {
+      if (circuit.fault?.connected === false || tubeClosed(circuit.fault) || circuit.aeration.every((a) => a.closed)) return circuit.pressure;
+      const total = sum(this.volumesL) + circuit.compliance * circuit.pressure;
+      const pressures = [circuit.pressure, ...circuit.relaxedPressures(this.volumesL).filter((_, i) => !circuit.aeration[i].closed)];
+      const low = Math.max(Math.min(...pressures), -circuit.circuitGasAtAtmosphereL / circuit.compliance);
+      return increasingRoot(low, Math.max(...pressures), (pressure) => {
+        const { volumes, compliance } = this.thoracicVolumesAtPressure(pressure, this.volumesL, false);
+        return [sum(volumes) + circuit.compliance * pressure - total, compliance + circuit.compliance];
+      }, 1e-12);
+    }
     const total = Math.max(0, sum(this.volumesL) + circuit.storage - circuit.circuitGasAtAtmosphereL);
     if (!this.nonlinearElasticity) return total / (this.referenceComplianceLPerCmH2O + circuit.compliance);
     const pressures = [...this.elasticPressures(), Math.max(0, circuit.pressure)];
@@ -183,6 +254,8 @@ export class ParallelMechanics {
     const initial = [...this.volumesL];
     const state = dynamics.state();
     const initialSource = dynamics.lastSourceFlowLps;
+    const initialElapsed = dynamics.elapsedSeconds;
+    const initialEvents = dynamics.patencyEvents.length;
     const pending: Parameters<AcceptedStep>[] = [];
     let advanced = 0;
     let limited = false;
@@ -239,15 +312,12 @@ export class ParallelMechanics {
       limited = cutoff !== undefined && Boolean(dynamics.compliance) && step.circuitPressureCmH2O >= cutoff;
     };
     try {
-      const maxStep = phase === 'inspiration' || dynamics.fault ? 0.005 : SOLVER_STEP_SECONDS;
+      const maxStep = Math.min(dynamics.aerationStepSeconds, phase === 'inspiration' || dynamics.fault ? 0.005 : SOLVER_STEP_SECONDS);
       const subdivisions = Math.max(1, Math.ceil(seconds / maxStep));
       for (let i = 0; i < subdivisions && !limited; i++) advance(seconds * i / subdivisions, seconds / subdivisions);
     } catch (error) {
       for (let i = 0; i < initial.length; i++) this.volumesL[i] = initial[i];
-      dynamics.pressure = state.circuitPressureCmH2O;
-      dynamics.tissue = [...state.tissuePressureCmH2O];
-      dynamics.actuators = { ...state.actuators! };
-      dynamics.lastSourceFlowLps = initialSource;
+      dynamics.restore(state, initialSource, initialElapsed, initialEvents);
       throw error;
     }
     if (limited) dynamics.stopSource();
@@ -256,6 +326,7 @@ export class ParallelMechanics {
   }
 
   expirationDiagnostics(peep?: number): RegionalExpirationState[] {
+    if (this.dynamics?.thoracicEnabled) return this.output('expiration', peep ?? 0).expiration!;
     const equilibrium = peep === undefined ? undefined : this.equilibriumVolumes(peep);
     return this.regions.map((region, i) => {
       const ratio = gasVolumeRatio(region, this.volumesL[i]);
@@ -288,6 +359,8 @@ export class ParallelMechanics {
       const initial = [...this.volumesL];
       const initialState = dynamic.state();
       const initialSourceFlow = dynamic.lastSourceFlowLps;
+      const initialElapsed = dynamic.elapsedSeconds;
+      const initialEvents = dynamic.patencyEvents.length;
       const acceptedSteps: Parameters<AcceptedStep>[] = [];
       const deferTransport: AcceptedStep | undefined = onStep ? (...args) => acceptedSteps.push(args) : undefined;
       const source = phase === 'inspiration' ? sourceVolumeAt ?? ((offset: number) => deliveredL * offset / seconds) : (() => 0);
@@ -304,14 +377,12 @@ export class ParallelMechanics {
         dynamic.accept(accepted, dt);
         this.commit(dt, accepted.changes, deferTransport, accepted.circuit);
       };
-      const steps = Math.ceil(seconds / SOLVER_STEP_SECONDS);
+      const steps = Math.ceil(seconds / Math.min(SOLVER_STEP_SECONDS, dynamic.aerationStepSeconds));
       try {
         for (let n = 1; n <= steps; n++) advance(seconds * (n - 1) / steps, seconds * n / steps);
       } catch (error) {
         for (let i = 0; i < initial.length; i++) this.volumesL[i] = initial[i];
-        dynamic.pressure = initialState.circuitPressureCmH2O;
-        dynamic.tissue = [...initialState.tissuePressureCmH2O];
-        dynamic.lastSourceFlowLps = initialSourceFlow;
+        dynamic.restore(initialState, initialSourceFlow, initialElapsed, initialEvents);
         throw error;
       }
       if (onStep) for (const args of acceptedSteps) onStep(...args);
@@ -597,6 +668,53 @@ export interface RegionalPredictionOptions extends DynamicOptions {
   circuitResistanceCmH2OPerLps?: number;
 }
 
+/** A prolonged sealed hold, with tissue relaxation and aeration allowed to evolve. */
+export function forecastRelaxedHold(lung: ParallelMechanics, settings: VentilatorSettings, maximumSeconds = 120) {
+  if (!Number.isFinite(maximumSeconds) || maximumSeconds <= 0) throw new RangeError('Hold forecast horizon must be finite and positive.');
+  const source = lung.dynamics;
+  const fault = source?.fault;
+  if (fault && (!fault.connected || tubeClosed(fault) || fault.cuffLeakCoefficient || fault.circuitLeakCoefficient)) {
+    return { converged: false, pressureCmH2O: null, simulatedSeconds: 0 };
+  }
+  const copy = new ParallelMechanics(lung.regions, lung.volumesL, lung.circuitResistanceCmH2OPerLps, {
+    circuitComplianceLPerCmH2O: source?.compliance, equipment: source?.equipment, tube: source?.tube,
+    fault, thoracicMechanics: source?.thorax, initialState: source?.state(),
+  });
+  copy.dynamics?.isolate();
+  const phase = 'expiratory-hold';
+  let elapsed = 0;
+  let stableSeconds = 0;
+  while (elapsed < maximumSeconds) {
+    const step = Math.min(0.25, maximumSeconds - elapsed);
+    const before = copy.dynamics?.state();
+    copy.dynamics?.patencyEvents.splice(0);
+    try {
+      if (source?.equipment) copy.stepControlled(phase, step, settings, elapsed, () => 0);
+      else copy.step(phase, step, settings.peepCmH2O);
+    } catch (error) {
+      if (!(error instanceof MechanicsNumericalError)) throw error;
+      break;
+    }
+    elapsed += step;
+    const output = copy.output(phase, settings.peepCmH2O);
+    const dynamic = copy.dynamics;
+    const pendingAeration = dynamic?.aeration.some((a, i) => {
+      const recruitment = lung.regions[i].recruitment;
+      if (a.openingExposure || a.closingExposure || a.closed || !recruitment?.enabled) return !!(a.openingExposure || a.closingExposure);
+      const transpulmonary = dynamic.recoil(copy.volumesL[i], i) + dynamic.tissue[i];
+      return transpulmonary > recruitment.openingPressureCmH2O && 1 - a.fraction > 1e-7 ||
+        transpulmonary < recruitment.closingPressureCmH2O && a.fraction - recruitment.minimumFraction > 1e-7;
+    });
+    const stable = !pendingAeration && !dynamic?.patencyEvents.length &&
+      (!before || Math.abs(dynamic!.pressure - before.circuitPressureCmH2O) <= 1e-6) &&
+      (dynamic?.tissue.every((p) => Math.abs(p) <= 1e-6) ?? true) &&
+      output.regionalFlowsLps.every((flow) => Math.abs(flow) <= 1e-8);
+    stableSeconds = stable ? stableSeconds + step : 0;
+    if (stableSeconds >= 0.5) return { converged: true, pressureCmH2O: output.pressureCmH2O, simulatedSeconds: elapsed };
+  }
+  return { converged: false, pressureCmH2O: null, simulatedSeconds: elapsed };
+}
+
 function runControlledBreath(lung: ParallelMechanics, settings: VentilatorSettings, stepSeconds: number,
   onSegment?: (phase: RegionalPhase, dt: number, before: number[], change: number[], circuit?: CircuitTransfer) => void) {
   const timing = calculateBreathTiming(settings);
@@ -632,12 +750,13 @@ function runControlledBreath(lung: ParallelMechanics, settings: VentilatorSettin
   const plateauCmH2O = lung.equilibratedPressure();
   const closedSystemPlateauCmH2O = lung.circuitPatientEquilibriumCmH2O();
   const endInspiratoryTissueCmH2O = [...lung.dynamics!.tissue];
+  const inspiratoryAeration = lung.dynamics?.state().aeration;
   const pause = limited || pcv ? 0 : settings.inspiratoryPauseSeconds;
   if (pause > 0) run('inspiratory-hold', pause);
   const startExpirationVolumesL = [...lung.volumesL];
   run('expiration', scheduledExpiration(timing, inspiration, pause));
   return { endInspiratoryVolumesL, startExpirationVolumesL, plateauCmH2O, closedSystemPlateauCmH2O,
-    pipCmH2O: pip, endInspiratoryTissueCmH2O, sourceTidalVolumeL, grossPatientInspiredVolumeL,
+    pipCmH2O: pip, endInspiratoryTissueCmH2O, inspiratoryAeration, sourceTidalVolumeL, grossPatientInspiredVolumeL,
     patientTidalVolumeL: sum(endInspiratoryVolumesL) - start, inspiratorySeconds: inspiration, pressureLimited: limited };
 }
 
@@ -685,6 +804,7 @@ export function runRegionalBreath(
   run('inspiration', ti - rise, riseFraction);
   const endInspiratoryVolumesL = [...lung.volumesL];
   const endInspiratoryTissueCmH2O = [...(lung.dynamics?.tissue ?? lung.regions.map(() => 0))];
+  const inspiratoryAeration = lung.dynamics?.state().aeration;
   const plateauCmH2O = lung.equilibratedPressure();
   const closedSystemPlateauCmH2O = lung.circuitPatientEquilibriumCmH2O();
   run('inspiratory-hold', settings.inspiratoryPauseSeconds);
@@ -693,7 +813,7 @@ export function runRegionalBreath(
   if (onSegment || lung.dynamics) run('expiration', timing.expiratoryTimeSeconds);
   else lung.step('expiration', timing.expiratoryTimeSeconds, settings.peepCmH2O);
   return { endInspiratoryVolumesL, startExpirationVolumesL, plateauCmH2O, closedSystemPlateauCmH2O, pipCmH2O: pip,
-    endInspiratoryTissueCmH2O, sourceTidalVolumeL: lung.dynamics?.compliance ? sourceTidalVolumeL : settings.tidalVolumeL,
+    endInspiratoryTissueCmH2O, inspiratoryAeration, sourceTidalVolumeL: lung.dynamics?.compliance ? sourceTidalVolumeL : settings.tidalVolumeL,
     patientTidalVolumeL: sum(endInspiratoryVolumesL) - breathStartVolumeL,
     grossPatientInspiredVolumeL: undefined, inspiratorySeconds: ti, pressureLimited: false };
 }
@@ -715,14 +835,17 @@ export function predictRegionalMechanics(
     endInspiratoryVolumesL: [...initialVolumesL], startExpirationVolumesL: [...initialVolumesL],
     plateauCmH2O: lung.equilibratedPressure(), pipCmH2O: lung.equilibratedPressure(),
     closedSystemPlateauCmH2O: lung.circuitPatientEquilibriumCmH2O(), endInspiratoryTissueCmH2O: regions.map(() => 0),
+    inspiratoryAeration: lung.dynamics?.state().aeration,
     sourceTidalVolumeL: 0, patientTidalVolumeL: 0, grossPatientInspiredVolumeL: undefined as number | undefined,
     inspiratorySeconds: 0, pressureLimited: false,
   };
   let simulatedSeconds = 0;
   let numericalFailure: string | undefined;
+  let previousEvents: { region: number; closed: boolean; time: number }[] | undefined;
   while (simulatedSeconds + cycle <= maximumSeconds) {
     const previous = [...lung.volumesL];
     const previousDynamic = lung.dynamics?.state();
+    const start = lung.dynamics?.elapsedSeconds ?? 0;
     try {
       result = runRegionalBreath(lung, settings, stepSeconds);
     } catch (error) {
@@ -731,28 +854,48 @@ export function predictRegionalMechanics(
       break;
     }
     simulatedSeconds += cycle;
+    const events = lung.dynamics?.patencyEvents.splice(0).map((event) => ({ ...event, time: event.time - start })) ?? [];
+    const currentAeration = lung.dynamics?.aeration;
+    const aerationConverged = !previousDynamic?.aeration || (previousDynamic.aeration.every((a, i) => {
+      const next = currentAeration![i];
+      return a.closed === next.closed && Math.abs(a.fraction - next.fraction) <= 1e-8 &&
+        Math.abs(a.openingExposure - next.openingExposure) <= 1e-5 && Math.abs(a.closingExposure - next.closingExposure) <= 1e-5;
+    }) && (events.length === 0 && !previousEvents || previousEvents?.length === events.length && events.every((e, i) => {
+      const previous = previousEvents![i];
+      return e.region === previous.region && e.closed === previous.closed && Math.abs(e.time - previous.time) <= 2e-5;
+    })));
+    previousEvents = events;
     const pressureTolerance = Math.max(1e-8, volumeToleranceL / lung.referenceComplianceLPerCmH2O);
     const dynamicsConverged = !previousDynamic || (Math.abs(previousDynamic.circuitPressureCmH2O - lung.dynamics!.pressure) <= pressureTolerance &&
+      Math.abs((previousDynamic.trachealPressureCmH2O ?? 0) - (lung.dynamics!.state().trachealPressureCmH2O ?? 0)) <= pressureTolerance &&
       lung.dynamics!.tissue.every((value, i) => Math.abs(value - previousDynamic.tissuePressureCmH2O[i]) <= pressureTolerance) &&
       (!previousDynamic.actuators || (['source', 'valve', 'makeup'] as const).every((key) =>
         Math.abs(previousDynamic.actuators![key] - lung.dynamics!.actuators[key]) <= 1e-7)));
-    if (dynamicsConverged && lung.volumesL.every((value, i) => Math.abs(value - previous[i]) <= volumeToleranceL)) {
+    if (dynamicsConverged && aerationConverged && lung.volumesL.every((value, i) => Math.abs(value - previous[i]) <= volumeToleranceL)) {
       converged = true;
       break;
     }
   }
   const excessVolumesL = lung.excessVolumes(settings.peepCmH2O);
   const totalPeepCmH2O = lung.equilibratedPressure();
+  const dynamic = lung.dynamics;
+  const advanced = dynamic?.thoracicEnabled;
+  const inspiratoryRecoil = advanced ? result.endInspiratoryVolumesL.map((v, i) => dynamic.recoil(v, i, result.inspiratoryAeration?.[i].fraction)) : undefined;
   return {
     ...result, converged, simulatedSeconds, circuitResistanceCmH2OPerLps, endExpiratoryVolumesL: [...lung.volumesL], excessVolumesL,
     dynamicState: lung.dynamics?.state(), circuitComplianceLPerCmH2O: lung.dynamics?.compliance ?? 0,
     compensationMaxFlowLps: lung.dynamics?.compensation ?? 0, numericalFailure,
     equipment: lung.dynamics?.equipment, tube: lung.dynamics?.tube, fault: lung.dynamics?.fault,
+    thoracicMechanics: options.thoracicMechanics, thoracicEnabled: advanced, stepSeconds,
     closedSystemEquilibriumCmH2O: lung.circuitPatientEquilibriumCmH2O(),
     totalPeepCmH2O,
     regionalAutoPeepCmH2O: lung.alveolarPressures().map((pressure) => pressure - settings.peepCmH2O),
-    regionalEndInspiratoryPressuresCmH2O: lung.elasticPressures(result.endInspiratoryVolumesL).map((p, i) => p + result.endInspiratoryTissueCmH2O[i]),
-    regionalEndInspiratoryCompliancesLPerCmH2O: result.endInspiratoryVolumesL.map((volume, i) => instantaneousCompliance(volume, regions[i])),
+    regionalEndInspiratoryPressuresCmH2O: (inspiratoryRecoil?.map((p, i) =>
+      p + dynamic!.pleural(result.endInspiratoryVolumesL) + pleuralOffset(regions[i], dynamic!.thorax)) ??
+      lung.elasticPressures(result.endInspiratoryVolumesL)).map((p, i) => p + result.endInspiratoryTissueCmH2O[i]),
+    regionalEndInspiratoryTranspulmonaryCmH2O: inspiratoryRecoil?.map((p, i) => p + result.endInspiratoryTissueCmH2O[i]),
+    regionalEndInspiratoryCompliancesLPerCmH2O: result.endInspiratoryVolumesL.map((volume, i) => advanced
+      ? dynamic.lungCompliance(volume, i, result.inspiratoryAeration?.[i].fraction) : instantaneousCompliance(volume, regions[i])),
     totalTrappedVolumeL: sum(excessVolumesL), autoPeepCmH2O: totalPeepCmH2O - settings.peepCmH2O,
   };
 }

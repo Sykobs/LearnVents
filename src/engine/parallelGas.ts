@@ -277,20 +277,23 @@ export function predictRegionalGas(
   gas: ParallelGas, currentVolumes: readonly number[], settings: VentilatorSettings,
   mechanics: ReturnType<typeof predictRegionalMechanics>, options: GasPredictionOptions = {},
 ) {
-  const { stepSeconds = mechanics.equipment ? 0.02 : 0.04, pressureToleranceMmHg = 0.001, maximumSeconds = 3_600 } = options;
+  const { stepSeconds = mechanics.thoracicEnabled ? mechanics.stepSeconds : mechanics.equipment ? 0.02 : 0.04,
+    pressureToleranceMmHg = 0.001, maximumSeconds = 3_600 } = options;
   if ([stepSeconds, pressureToleranceMmHg, maximumSeconds].some((value) => !Number.isFinite(value) || value <= 0)) {
     throw new RangeError('Gas prediction settings must be finite and positive.');
   }
-  const periodic = mechanics.converged
+  const periodic = mechanics.converged && (!mechanics.thoracicEnabled || stepSeconds !== mechanics.stepSeconds)
     ? predictRegionalMechanics(gas.regions, mechanics.endExpiratoryVolumesL, settings, {
       stepSeconds, volumeToleranceL: 1e-11, circuitResistanceCmH2OPerLps: mechanics.circuitResistanceCmH2OPerLps,
       circuitComplianceLPerCmH2O: mechanics.circuitComplianceLPerCmH2O, compensationMaxFlowLps: mechanics.compensationMaxFlowLps,
       initialState: mechanics.dynamicState, equipment: mechanics.equipment, tube: mechanics.tube, fault: mechanics.fault,
+      thoracicMechanics: mechanics.thoracicMechanics,
     })
     : mechanics;
   const lung = new ParallelMechanics(gas.regions, periodic.endExpiratoryVolumesL, periodic.circuitResistanceCmH2OPerLps, {
     circuitComplianceLPerCmH2O: periodic.circuitComplianceLPerCmH2O, compensationMaxFlowLps: periodic.compensationMaxFlowLps,
     initialState: periodic.dynamicState, equipment: periodic.equipment, tube: periodic.tube, fault: periodic.fault,
+    thoracicMechanics: periodic.thoracicMechanics,
   });
   const model = gas.copyAtVolumes(currentVolumes, lung.volumesL, lung.dynamics?.storage ?? 0);
   const trace: { phase: RegionalPhase; dt: number; before: number[]; change: number[]; circuit?: CircuitTransfer }[] = [];

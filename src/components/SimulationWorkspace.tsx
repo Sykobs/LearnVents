@@ -3,6 +3,7 @@ import brandIcon from '../assets/learnvents.svg';
 import type { SimulationScenario, SimulationState, VentilatorSettings } from '../domain';
 import { SimulationEngine } from '../engine/simulationEngine';
 import { calculateBreathTiming } from '../engine/volumeControl';
+import { CircuitMechanicsPanel } from './CircuitMechanicsPanel';
 import { Co2Trend } from './Co2Panel';
 import { FlowPatternControl } from './FlowPatternControl';
 import { EquipmentAlarmPanel, getPressureWaveformAlert } from './EquipmentAlarmPanel';
@@ -32,6 +33,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   const [showRegions, setShowRegions] = useState(false);
   const [compareExpiration, setCompareExpiration] = useState(false);
   const [showPhysics, setShowPhysics] = useState(teachingMode);
+  const [showPressureBreakdown, setShowPressureBreakdown] = useState(false);
   const [showLoop, setShowLoop] = useState(true);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [briefingOpen, setBriefingOpen] = useState(!teachingMode);
@@ -47,10 +49,10 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
       if (previousFrameTime !== null) {
         try {
           const samples = engine.advance((timestamp - previousFrameTime) / 1000);
-          if (samples > 0) setSession(engine.getSnapshot(showRegions || showPhysics, showLoop));
+          if (samples > 0) setSession(engine.getSnapshot(showRegions || showPhysics, showLoop, showPressureBreakdown));
         } catch (error) {
           engine.pause();
-          setSession(engine.getSnapshot(showRegions || showPhysics, showLoop));
+          setSession(engine.getSnapshot(showRegions || showPhysics, showLoop, showPressureBreakdown));
           setSettingsError(error instanceof Error ? error.message : 'The mechanics solver could not continue.');
           return;
         }
@@ -60,9 +62,9 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
     };
     frameId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frameId);
-  }, [engine, session.status, showRegions, showPhysics, showLoop]);
+  }, [engine, session.status, showRegions, showPhysics, showLoop, showPressureBreakdown]);
 
-  const refreshSession = () => setSession(engine.getSnapshot(showRegions || showPhysics, showLoop));
+  const refreshSession = () => setSession(engine.getSnapshot(showRegions || showPhysics, showLoop, showPressureBreakdown));
 
   const updateSetting = (changes: Partial<VentilatorSettings>) => {
     try {
@@ -87,7 +89,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
     setCompareExpiration(false);
     setShowPhysics(teachingMode);
     setShowLoop(true);
-    setSession(engine.getSnapshot(teachingMode, true));
+    setSession(engine.getSnapshot(teachingMode, true, showPressureBreakdown));
     setSettingsError(null);
     setBriefingOpen(!teachingMode);
   };
@@ -170,20 +172,30 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
               error={session.error}
               sandboxMode={session.sandboxMode}
               gasExchangeEnabled={Boolean(scenario.gasExchange)}
+              pressureBreakdown={session.regions?.length ? {
+                checked: showPressureBreakdown,
+                regions: session.regions,
+                samples: session.pressureBreakdown ?? [],
+                measurements: session.measurementHistory,
+                onChange: (checked) => {
+                  setShowPressureBreakdown(checked);
+                  setSession(engine.getSnapshot(showRegions || showPhysics, showLoop, checked));
+                },
+              } : undefined}
               regionalOverlay={showRegions ? session.regions : undefined}
               physicsOverlay={showPhysics ? { circuit: session.circuitTraces, regions: session.regions ?? [] } : undefined}
               physicsToggle={(session.sandboxMode || scenario.ventilatorEquipment) && (session.circuit || scenario.compartments?.some((region) => region.viscoelasticity?.enabled)) ? {
                 checked: showPhysics,
                 onChange: (checked) => {
                   setShowPhysics(checked);
-                  setSession(engine.getSnapshot(showRegions || checked, showLoop));
+                  setSession(engine.getSnapshot(showRegions || checked, showLoop, showPressureBreakdown));
                 },
               } : undefined}
               regionalToggle={session.regions ? {
                 checked: showRegions,
                 onChange: (checked) => {
                   setShowRegions(checked);
-                  setSession(engine.getSnapshot(checked || showPhysics, showLoop));
+                  setSession(engine.getSnapshot(checked || showPhysics, showLoop, showPressureBreakdown));
                 },
               } : undefined}
               compareExpiration={showRegions ? { checked: compareExpiration, onChange: setCompareExpiration } : undefined}
@@ -191,7 +203,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
                 checked: showLoop,
                 onChange: (checked) => {
                   setShowLoop(checked);
-                  setSession(engine.getSnapshot(showRegions || showPhysics, checked));
+                  setSession(engine.getSnapshot(showRegions || showPhysics, checked, showPressureBreakdown));
                 },
               } : undefined}
             />
@@ -211,37 +223,18 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
           circuit={session.circuit}
           minuteVentilationLpm={session.minuteVentilationLpm}
         />
+        {showLoop && session.ventilatorLoops && scenario.compartments ? (
+          <VentilatorLoops history={session.ventilatorLoops} compartments={scenario.compartments}
+            onFreeze={() => { engine.freezeLoopReference(); refreshSession(); }}
+            onClear={() => { engine.clearLoopReference(); refreshSession(); }} />
+        ) : null}
         {scenario.equipmentFaults ? (
           <EquipmentAssessment key={session.status === 'ready' ? 'ready' : 'active'}
             assess={(kind) => engine.assessEquipment(kind)}
             intervene={(action) => { engine.interveneOnEquipment(action); refreshSession(); }}
             disabled={session.status === 'failed' || session.status === 'completed'} />
         ) : null}
-        {showPhysics && session.circuit ? (
-          <section className="measurements-panel circuit-readouts" aria-label="Circuit mechanics">
-            <h2>Circuit mechanics</h2>
-            <dl className="circuit-values">
-              <div><dt>{session.circuit.patientConnected === undefined ? 'Compressed gas' : 'Circuit gas reservoir'}</dt><dd>{(1000 * session.circuit.storedVolumeL).toFixed(1)} mL</dd></div>
-              {session.circuit.ettFlowLps !== undefined ? <>
-                <div><dt>ETT flow</dt><dd>{(60 * session.circuit.ettFlowLps).toFixed(1)} L/min</dd></div>
-                <div><dt>True lung flow</dt><dd>{(60 * (session.circuit.lungFlowLps ?? 0)).toFixed(1)} L/min</dd></div>
-                <div><dt>True inspired lung volume</dt><dd>{session.circuit.patientTidalVolumeL == null ? '—' : `${Math.round(1000 * session.circuit.patientTidalVolumeL)} mL`}</dd></div>
-                <div><dt>Circuit leak</dt><dd>{(60 * (session.circuit.circuitLeakFlowLps ?? 0)).toFixed(1)} L/min</dd></div>
-                <div><dt>Cuff leak</dt><dd>{(60 * (session.circuit.cuffLeakFlowLps ?? 0)).toFixed(1)} L/min</dd></div>
-                <div><dt>Ventilator outlet flow</dt><dd>{(60 * (session.circuit.outletFlowLps ?? 0)).toFixed(1)} L/min</dd></div>
-                {([['ETT inspired volume', session.circuit.ettInspiredVolumeL], ['ETT expired volume', session.circuit.ettExpiredVolumeL],
-                  ['True expired lung volume', session.circuit.lungExpiredVolumeL]] as const).map(([label, value]) =>
-                  <div key={label}><dt>{label}</dt><dd>{value == null ? '—' : `${Math.round(value * 1000)} mL`}</dd></div>)}
-              </> : null}
-              {session.circuit.grossPatientInspiredVolumeL != null ? <>
-                <div><dt>Gross inspired patient gas</dt><dd>{(1000 * session.circuit.grossPatientInspiredVolumeL).toFixed(1)} mL</dd></div>
-                <div><dt>Inspiratory storage change</dt><dd>{(1000 * (session.circuit.storageChangeL ?? 0)).toFixed(1)} mL</dd></div>
-              </> : null}
-              <div><dt>Relaxed patient-only pressure</dt><dd>{session.circuit.patientOnlyEquilibriumCmH2O.toFixed(1)} cmH₂O</dd></div>
-              <div><dt>Relaxed circuit–patient pressure</dt><dd>{session.circuit.closedSystemEquilibriumCmH2O.toFixed(1)} cmH₂O</dd></div>
-            </dl>
-          </section>
-        ) : null}
+        {showPhysics && session.circuit ? <CircuitMechanicsPanel circuit={session.circuit} /> : null}
         {session.regionalPredictionLimits ? <p className="forecast-limit" role="status">
           {session.regionalPredictionLimits.reason === 'numerical-failure' ? 'Forecast unavailable because the solver could not resolve this configuration.'
             : session.regionalPredictionLimits.reason === 'no-effective-expiration' ? 'CO₂ forecast unavailable because the predicted breath had no effective expiration.'
@@ -251,11 +244,6 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
         </p> : null}
         {showRegions && session.regions && scenario.compartments ? (
           <RegionalMechanicsPanel regions={session.regions} compartments={scenario.compartments} totalTrappedVolumeL={session.totalTrappedVolumeL ?? 0} />
-        ) : null}
-        {showLoop && session.ventilatorLoops && scenario.compartments ? (
-          <VentilatorLoops history={session.ventilatorLoops} compartments={scenario.compartments}
-            onFreeze={() => { engine.freezeLoopReference(); refreshSession(); }}
-            onClear={() => { engine.clearLoopReference(); refreshSession(); }} />
         ) : null}
       </div>
 

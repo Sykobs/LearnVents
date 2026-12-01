@@ -72,7 +72,7 @@ describe('severe asthma simulation briefing', () => {
 
 describe('pressure waveform alerts', () => {
   it('clears an alarm raised at 35 when the threshold is changed to 40 during expiration', () => {
-    const engine = new SimulationEngine(severeAsthmaScenario);
+    const engine = new SimulationEngine(severeAsthmaScenario, true);
     engine.updateSettings({
       tidalVolumeL: 0.44, respiratoryRateBpm: 11, inspiratoryFlowLps: 1.5, flowPattern: 'half-ramp',
       inspiratoryPressureCutoffCmH2O: 50,

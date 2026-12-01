@@ -1,0 +1,233 @@
+[
+  {
+    "fixture": "linear-thorax",
+    "referenceCrsLPerCmH2O": 0.04,
+    "initialCommunicatingHoldCmH2O": 3.0000000000000018,
+    "initialHypotheticalAllPatentCmH2O": 3.0000000000000018,
+    "forecast": {
+      "converged": true,
+      "simulatedSeconds": 17.142857142857142,
+      "aeration": [
+        {
+          "fraction": 1,
+          "closed": false
+        }
+      ]
+    },
+    "live": [
+      {
+        "id": "linear",
+        "elasticPressureCmH2O": 10.468492111415939,
+        "alveolarPressureCmH2O": 6.835615139269924,
+        "flowLps": -0.25519318191666135,
+        "aeration": {
+          "sharedPleuralCmH2O": -3.632876972146015,
+          "pleuralCmH2O": -3.632876972146015,
+          "transpulmonaryCmH2O": 10.468492111415939,
+          "fraction": 1,
+          "airwayClosed": false,
+          "recruitedCapacityLPerCmH2O": 0.05,
+          "chestWallComplianceLPerCmH2O": 0.2,
+          "trappedVolumeL": 0.15342460557079704,
+          "isolatedGasVolumeL": 0,
+          "lastCycle": {
+            "recruited": 0,
+            "derecruited": 0
+          }
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "stiff-chest-wall",
+    "referenceCrsLPerCmH2O": 0.022222222222222223,
+    "initialCommunicatingHoldCmH2O": 3.000000001376153,
+    "initialHypotheticalAllPatentCmH2O": 3.000000001500004,
+    "forecast": {
+      "converged": true,
+      "simulatedSeconds": 12.857142857142858,
+      "aeration": [
+        {
+          "fraction": 1,
+          "closed": false
+        }
+      ]
+    },
+    "live": [
+      {
+        "id": "linear",
+        "elasticPressureCmH2O": 7.737425659378685,
+        "alveolarPressureCmH2O": 6.159207733602038,
+        "flowLps": -0.20984740158393644,
+        "aeration": {
+          "sharedPleuralCmH2O": -1.5782179257766464,
+          "pleuralCmH2O": -1.5782179257766464,
+          "transpulmonaryCmH2O": 7.737425659378685,
+          "fraction": 1,
+          "airwayClosed": false,
+          "recruitedCapacityLPerCmH2O": 0.05,
+          "chestWallComplianceLPerCmH2O": 0.04,
+          "trappedVolumeL": 0.07020461630226749,
+          "isolatedGasVolumeL": 0,
+          "lastCycle": {
+            "recruited": 0,
+            "derecruited": 0
+          }
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "recruitable-lung",
+    "referenceCrsLPerCmH2O": 0.04615384615384615,
+    "initialCommunicatingHoldCmH2O": 2.8731267462534946,
+    "initialHypotheticalAllPatentCmH2O": 2.8650000000000038,
+    "forecast": {
+      "converged": true,
+      "simulatedSeconds": 175.7142857142857,
+      "aeration": [
+        {
+          "fraction": 1,
+          "closed": false
+        },
+        {
+          "fraction": 0.9999999908488069,
+          "closed": false
+        },
+        {
+          "fraction": 0.1000000000000014,
+          "closed": false
+        }
+      ]
+    },
+    "live": [
+      {
+        "id": "nondependent",
+        "elasticPressureCmH2O": 11.519345463031744,
+        "alveolarPressureCmH2O": 4.780811750733158,
+        "flowLps": -0.10172828713112143,
+        "aeration": {
+          "sharedPleuralCmH2O": -4.738533712298586,
+          "pleuralCmH2O": -6.738533712298586,
+          "transpulmonaryCmH2O": 11.519345463031744,
+          "fraction": 1,
+          "airwayClosed": false,
+          "recruitedCapacityLPerCmH2O": 0.02,
+          "chestWallComplianceLPerCmH2O": 0.2,
+          "trappedVolumeL": 0.030313864118808855,
+          "isolatedGasVolumeL": 0,
+          "lastCycle": {
+            "recruited": 0,
+            "derecruited": 0
+          }
+        }
+      },
+      {
+        "id": "intermediate",
+        "elasticPressureCmH2O": 9.23947945206152,
+        "alveolarPressureCmH2O": 4.500945739762934,
+        "flowLps": -0.07840611955026944,
+        "aeration": {
+          "sharedPleuralCmH2O": -4.738533712298586,
+          "pleuralCmH2O": -4.738533712298586,
+          "transpulmonaryCmH2O": 9.23947945206152,
+          "fraction": 0.8911053868454892,
+          "airwayClosed": false,
+          "recruitedCapacityLPerCmH2O": 0.017822107736909783,
+          "chestWallComplianceLPerCmH2O": 0.2,
+          "trappedVolumeL": 0.022025045412962352,
+          "isolatedGasVolumeL": 0,
+          "lastCycle": {
+            "recruited": 0.09218469971517962,
+            "derecruited": 0
+          }
+        }
+      },
+      {
+        "id": "dependent",
+        "elasticPressureCmH2O": 5.332797576858144,
+        "alveolarPressureCmH2O": 3.594263864559558,
+        "flowLps": -0.002849296616654747,
+        "aeration": {
+          "sharedPleuralCmH2O": -4.738533712298586,
+          "pleuralCmH2O": -1.7385337122985858,
+          "transpulmonaryCmH2O": 5.332797576858144,
+          "fraction": 0.10402691237663322,
+          "airwayClosed": false,
+          "recruitedCapacityLPerCmH2O": 0.0020805382475326643,
+          "chestWallComplianceLPerCmH2O": 0.2,
+          "trappedVolumeL": 0.0006847994267712848,
+          "isolatedGasVolumeL": 0,
+          "lastCycle": {
+            "recruited": 0.0023580223467153105,
+            "derecruited": 0.024390662132230984
+          }
+        }
+      }
+    ]
+  },
+  {
+    "fixture": "airway-closure-asthma",
+    "referenceCrsLPerCmH2O": 0.04,
+    "initialCommunicatingHoldCmH2O": 4.417910447761194,
+    "initialHypotheticalAllPatentCmH2O": 12.249999999999998,
+    "forecast": {
+      "converged": true,
+      "simulatedSeconds": 137.1428571428572,
+      "aeration": [
+        {
+          "fraction": 1,
+          "closed": false
+        },
+        {
+          "fraction": 1,
+          "closed": true
+        }
+      ]
+    },
+    "live": [
+      {
+        "id": "fast",
+        "elasticPressureCmH2O": 15.13135400520269,
+        "alveolarPressureCmH2O": 14.201949356678728,
+        "flowLps": -0.1655812192306413,
+        "aeration": {
+          "sharedPleuralCmH2O": -0.6264939484544971,
+          "pleuralCmH2O": -0.6264939484544971,
+          "transpulmonaryCmH2O": 14.828443305133225,
+          "fraction": 1,
+          "airwayClosed": false,
+          "recruitedCapacityLPerCmH2O": 0.01875,
+          "chestWallComplianceLPerCmH2O": 0.2,
+          "trappedVolumeL": 0.1449628875975504,
+          "isolatedGasVolumeL": 0,
+          "lastCycle": {
+            "recruited": 0,
+            "derecruited": 0
+          }
+        }
+      },
+      {
+        "id": "slow",
+        "elasticPressureCmH2O": 33.067738144088665,
+        "alveolarPressureCmH2O": 32.564706265348285,
+        "flowLps": 0,
+        "aeration": {
+          "sharedPleuralCmH2O": -0.6264939484544971,
+          "pleuralCmH2O": -0.6264939484544971,
+          "transpulmonaryCmH2O": 33.19120021380278,
+          "fraction": 1,
+          "airwayClosed": true,
+          "recruitedCapacityLPerCmH2O": 0.03125,
+          "chestWallComplianceLPerCmH2O": 0.2,
+          "trappedVolumeL": 0.6097383227115503,
+          "isolatedGasVolumeL": 2.18473832271155,
+          "lastCycle": {
+            "recruited": 0,
+            "derecruited": 0
+          }
+        }
+      }
+    ]
+  }
+]

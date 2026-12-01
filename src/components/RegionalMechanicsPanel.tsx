@@ -22,6 +22,13 @@ export function RegionalMechanicsPanel({ regions, compartments, totalTrappedVolu
   totalTrappedVolumeL: number;
 }) {
   const [showCurves, setShowCurves] = useState(false);
+  const [showAeration, setShowAeration] = useState(false);
+  const thorax = regions[0]?.aeration;
+  const lungCompliance = regions.reduce((total, region) => total + region.elastic.instantaneousComplianceLPerCmH2O, 0);
+  const wall = thorax?.chestWallComplianceLPerCmH2O;
+  const size = compartments.reduce((total, region) => total + region.baselineGasVolumeL, 0);
+  const cycleAmount = (key: 'recruited' | 'derecruited') => regions.reduce((total, region, i) =>
+    total + (region.aeration?.lastCycle?.[key] ?? 0) * compartments[i].baselineGasVolumeL / size, 0);
   return (
     <section className="measurements-panel" aria-labelledby="regional-mechanics-title">
       <div className="section-heading measure-heading">
@@ -29,6 +36,18 @@ export function RegionalMechanicsPanel({ regions, compartments, totalTrappedVolu
         <span>Total trapped volume <strong>{volume(totalTrappedVolumeL)} mL</strong></span>
       </div>
       <label className="regional-toggle"><input type="checkbox" checked={showCurves} onChange={(event) => setShowCurves(event.currentTarget.checked)} /> Show regional pressure–volume curves</label>
+      {thorax ? <label className="regional-toggle"><input type="checkbox" checked={showAeration}
+        onChange={(event) => setShowAeration(event.currentTarget.checked)} /> Show thoracic mechanics and regional aeration</label> : null}
+      {showAeration && thorax ? (
+        <p className="regional-note">
+          Shared pleural pressure <strong>{thorax.sharedPleuralCmH2O.toFixed(1)} cmH₂O</strong>
+          {' · '}Combined lung tissue compliance <strong>{compliance(lungCompliance)}</strong>
+          {wall ? <> · Chest wall compliance <strong>{compliance(wall)}</strong></> : null}
+          {thorax.lastCycle ? <> · Last breath, volume-weighted recruitment / derecruitment <strong>
+            {(100 * cycleAmount('recruited')).toFixed(1)} / {(100 * cycleAmount('derecruited')).toFixed(1)} percentage points
+          </strong></> : null}
+        </p>
+      ) : null}
       <div className="regional-grid">
         {regions.map((region, index) => (
           <article className="regional-card" key={region.id}>
@@ -39,6 +58,18 @@ export function RegionalMechanicsPanel({ regions, compartments, totalTrappedVolu
               <div><dt>End expiration</dt><dd>{volume(region.endExpiratoryVolumeL)} mL</dd></div>
               <div><dt>Inspired / expired VT</dt><dd>{volume(region.inspiredVolumeL)} / {volume(region.expiredVolumeL)} mL</dd></div>
               <div><dt>Alveolar pressure</dt><dd>{region.alveolarPressureCmH2O.toFixed(1)} cmH₂O</dd></div>
+              {showAeration && region.aeration ? <>
+                <div><dt>Regional pleural pressure</dt><dd>{region.aeration.pleuralCmH2O.toFixed(1)} cmH₂O</dd></div>
+                <div><dt>Transpulmonary pressure</dt><dd>{region.aeration.transpulmonaryCmH2O.toFixed(1)} cmH₂O</dd></div>
+                <div><dt>Elastic lung recoil</dt><dd>{region.elasticPressureCmH2O.toFixed(1)} cmH₂O</dd></div>
+                <div><dt>Recruited fraction</dt><dd>{(100 * region.aeration.fraction).toFixed(1)}%</dd></div>
+                <div><dt>Regional airway</dt><dd>{region.aeration.airwayClosed ? 'Closed' : 'Open'}</dd></div>
+                <div><dt>Recruited mechanical capacity</dt><dd>{compliance(region.aeration.recruitedCapacityLPerCmH2O)}</dd></div>
+                <div><dt>Trapped / isolated gas volume</dt><dd>{volume(region.aeration.trappedVolumeL)} / {volume(region.aeration.isolatedGasVolumeL)} mL</dd></div>
+                {region.aeration.lastCycle ? <div><dt>Last breath recruitment / derecruitment</dt>
+                  <dd>{(100 * region.aeration.lastCycle.recruited).toFixed(1)} / {(100 * region.aeration.lastCycle.derecruited).toFixed(1)} pp</dd>
+                </div> : null}
+              </> : null}
               {compartments[index].viscoelasticity?.enabled ? (
                 <>
                   <div><dt>Elastic pressure</dt><dd>{region.elasticPressureCmH2O.toFixed(1)} cmH₂O</dd></div>
@@ -65,6 +96,17 @@ export function RegionalMechanicsPanel({ regions, compartments, totalTrappedVolu
               </dd></div>
               <div><dt>Alveolar CO₂</dt><dd>{region.alveolarCo2MmHg === null ? '—' : `${region.alveolarCo2MmHg.toFixed(1)} mmHg`}</dd></div>
             </dl>
+            {showAeration && compartments[index].recruitment?.enabled && region.traces.recruitmentFraction?.length ? (
+              <figure className="recruitment-trend">
+                <figcaption>Recruited fraction · last 10 seconds</figcaption>
+                <svg viewBox="0 0 240 48" width="100%" role="img" aria-label={`${region.name} recruitment trend, zero to one hundred percent`}>
+                  <path d="M0 1H240M0 24H240M0 47H240" stroke="#334558" fill="none"/>
+                  <polyline points={region.traces.recruitmentFraction.map(({ timeSeconds, value }, _index, points) =>
+                    `${240 * (1 - (points.at(-1)!.timeSeconds - timeSeconds) / 10)},${47 - 46 * value}`).join(' ')}
+                    stroke={regionalColor(index)} strokeWidth="2" fill="none"/>
+                </svg>
+              </figure>
+            ) : null}
             {showCurves ? <RegionalElasticCurve region={region} mechanics={compartments[index]} color={regionalColor(index)} /> : null}
           </article>
         ))}

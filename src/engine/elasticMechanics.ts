@@ -59,11 +59,11 @@ export function volumeAtPressure(pressureCmH2O: number, mechanics: ElasticMechan
 }
 
 /** Bracketed Newton iteration. Bisect whenever the proposed step leaves the bracket. */
-export function increasingRoot(low: number, high: number, evaluate: (value: number) => readonly [number, number]): number {
+export function increasingRoot(low: number, high: number, evaluate: (value: number) => readonly [number, number], tolerance = 0): number {
   let value = high;
   for (let i = 0; i < 64 && high > low; i++) {
     const [residual, derivative] = evaluate(value);
-    if (residual === 0) return value;
+    if (Math.abs(residual) <= tolerance) return value;
     if (residual > 0) high = value;
     else low = value;
     const next = value - residual / derivative;

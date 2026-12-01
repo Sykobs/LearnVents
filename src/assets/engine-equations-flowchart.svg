@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1250 454" fill="none" role="img" aria-labelledby="title description">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1250 695" fill="none" role="img" aria-labelledby="title description">
   <title id="title">Mechanical ventilation and respiratory mechanics</title>
-  <desc id="description">Breath timing and mode determine gas delivery. Circuit pressure and endotracheal tube resistance affect regional flow. Airflow changes regional volume, recoil and tissue stress, which feed back into alveolar pressure and flow.</desc>
+  <desc id="description">Breath delivery and circuit pressure determine regional flow. Regional volumes share a chest wall. Lung recoil, recruitment, tissue stress and airway patency feed back into the implicit junction solve. Holds equilibrate communicating gas reservoirs.</desc>
   <defs>
     <linearGradient id="panel" x2="0" y2="1" gradientUnits="objectBoundingBox">
       <stop stop-color="#183244" stop-opacity=".82"/>
@@ -124,6 +124,39 @@
     <text class="eq" x="866" y="352">C<tspan class="sub">i</tspan> = dV<tspan class="sub">i</tspan>/dP<tspan class="sub">el,i</tspan></text>
     <text class="note" x="866" y="369">At high volumes, compliance can fall.</text>
     <text class="eq" x="866" y="389">dP<tspan class="sub">ve,i</tspan>/dt = K<tspan class="sub">ve,i</tspan> q<tspan class="sub">i</tspan> − P<tspan class="sub">ve,i</tspan>/τ<tspan class="sub">ve,i</tspan></text>
-    <text class="eq" x="866" y="409">P<tspan class="sub">alv,i</tspan> = P<tspan class="sub">el,i</tspan> + P<tspan class="sub">ve,i</tspan></text>
+    <text class="eq" x="866" y="409">P<tspan class="sub">alv,i</tspan> = P<tspan class="sub">pl,i</tspan> + P<tspan class="sub">lung,i</tspan> + P<tspan class="sub">ve,i</tspan></text>
   </g>
+
+  <rect class="panel" x="12" y="463" width="1226" height="220" rx="15"/>
+  <text class="section" x="28" y="484">THORACIC COUPLING &amp; REGIONAL AERATION</text>
+  <path class="divider" d="M27 493H1223"/>
+  <path class="route" d="M852 247H816V446H208V508"/>
+  <path class="route" d="M1031 428V508"/>
+  <path class="route feedback" d="M208 508V456H1190V428"/>
+  <path class="route feedback" d="M619 508V451H634V428"/>
+  <path class="route feedback" d="M852 600H800"/>
+
+  <rect class="card" x="28" y="508" width="358" height="153" rx="10"/>
+  <text class="label" x="42" y="530">SHARED CHEST WALL</text>
+  <text class="eq" x="42" y="553">Ppl = Ppl,ref + (ΣVi − Vtotal,ref)/Ccw</text>
+  <text class="eq" x="42" y="577">Ppl,i = Ppl + offseti;  PLi = Palv,i − Ppl,i</text>
+  <text class="eq" x="42" y="601">Vstage,i = Vold,i + θ Δt qi</text>
+  <text class="note" x="42" y="626">Solve pleural pressure inside the tracheal root.</text>
+  <text class="note" x="42" y="644">All regions share the chest wall, including isolated gas.</text>
+
+  <rect class="card" x="440" y="508" width="358" height="153" rx="10"/>
+  <text class="label" x="454" y="530">AIRWAY PATENCY &amp; EQUILIBRIUM</text>
+  <text class="eq" x="454" y="553">Ptm,i = Ptrach − Ppl,i</text>
+  <text class="eq" x="454" y="577">Airway closed: qi = 0, ∂qi/∂Ptrach = 0</text>
+  <text class="eq" x="454" y="601">Σ Vi(P) + Ccirc P = conserved volume</text>
+  <text class="note" x="454" y="626">Exposure clocks resolve closing and reopening.</text>
+  <text class="note" x="454" y="644">A hold shares pressure only across communicating gas.</text>
+
+  <rect class="card" x="852" y="508" width="358" height="153" rx="10"/>
+  <text class="label" x="866" y="530">RECRUITMENT &amp; LUNG RECOIL</text>
+  <text class="eq" x="866" y="553">Gref = Gclosed + f (Gopen − Gclosed)</text>
+  <text class="eq" x="866" y="577">u = (G − Gref)/f; Clung = f Cfull(u)</text>
+  <text class="eq" x="866" y="601">fnext = ftarget + (f − ftarget) e<tspan class="sup">−Δt/τ</tspan></text>
+  <text class="note" x="866" y="626">Transpulmonary pressure sets the kinetic regime.</text>
+  <text class="note" x="866" y="644">Flow changes gas volume. Recruitment changes recoil.</text>
 </svg>

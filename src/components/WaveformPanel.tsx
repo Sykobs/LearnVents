@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type {
   AutoPeepSafetyState,
   HoldMode,
@@ -9,7 +10,10 @@ import type {
 } from '../domain';
 import { WAVEFORM_WINDOW_SECONDS } from '../engine/waveformGenerator';
 import type { PressureWaveformAlert } from './EquipmentAlarmPanel';
+import { PressureComponents, PressureHoldLabels, PressureLegend, PressureTrackPath,
+  pressureHoldMarkers, pressureOverview, type PressureBreakdownOptions } from './PressureBreakdown';
 import { regionalColor } from './RegionalMechanicsPanel';
+import { chartBounds, formatScale, pathFor, type TracePoint } from './waveformChart';
 
 interface Props {
   holdActive: HoldMode | null;
@@ -29,9 +33,8 @@ interface Props {
   loopToggle?: { checked: boolean; onChange: (checked: boolean) => void };
   physicsToggle?: { checked: boolean; onChange: (checked: boolean) => void };
   physicsOverlay?: { circuit: SimulationState['circuitTraces']; regions: readonly RegionalMechanicsState[] };
+  pressureBreakdown?: PressureBreakdownOptions;
 }
-
-type TracePoint = { timeSeconds: number; value: number | null };
 
 interface WaveDefinition {
   key: keyof WaveformSeries;
@@ -55,70 +58,10 @@ const definitions: WaveDefinition[] = [
   { key: 'capnographyMmHg', title: 'Capnography', unit: 'mmHg', referenceLabel: 'EtCO₂', referenceName: 'End-tidal CO₂', referenceMeasurementKey: 'endTidalCo2MmHg', color: '#68d8ec', display: (value) => value, min: 0, initialMax: 65 },
 ];
 
-function formatScale(value: number): string {
-  return Math.abs(value) >= 10 ? String(Math.round(value)) : value.toFixed(1);
-}
-
 function formatWaveValue(wave: WaveDefinition, sourceValue: number | null | undefined): string {
   if (sourceValue == null) return '—';
   const value = wave.display(sourceValue);
   return wave.unit === 'mL' ? String(Math.round(value)) : value.toFixed(1);
-}
-
-function scaleStep(value: number): number {
-  if (value >= 1000) return 100;
-  if (value >= 100) return 10;
-  if (value >= 20) return 5;
-  if (value >= 5) return 1;
-  if (value >= 1) return 0.5;
-  return 0.1;
-}
-
-function chartBounds(
-  points: TracePoint[],
-  display: (value: number) => number,
-  min: number,
-  initialMax: number,
-  tightVolumeScale = false,
-) {
-  if (points.length === 0) return { min, max: initialMax };
-  const peak = points.reduce((highest, point) => point.value === null ? highest : Math.max(highest, display(point.value)), 0);
-  const trough = points.reduce((lowest, point) => point.value === null ? lowest : Math.min(lowest, display(point.value)), 0);
-  if (tightVolumeScale) {
-    const tightMin = Math.min(min, Math.floor(trough / 100) * 100);
-    const max = peak > 0 ? (Math.floor(peak / 100) + 1) * 100 : trough >= 0 ? initialMax : 0;
-    return { min: tightMin, max: Math.max(tightMin + 100, max) };
-  }
-  const paddedTrough = trough * 1.12;
-  const lowerStep = scaleStep(-paddedTrough);
-  const paddedPeak = peak * 1.12;
-  const step = scaleStep(paddedPeak);
-  const dynamicMax = Math.ceil(paddedPeak / step) * step;
-  return { min: Math.min(min, Math.floor(paddedTrough / lowerStep) * lowerStep), max: Math.max(initialMax, dynamicMax) };
-}
-
-function pathFor(
-  points: readonly TracePoint[],
-  display: (value: number) => number,
-  min: number,
-  max: number,
-  windowEndSeconds: number,
-  preserveZeroTransitions = false,
-): string {
-  if (points.length === 0) return '';
-  const windowStartSeconds = windowEndSeconds - WAVEFORM_WINDOW_SECONDS;
-  const valueSpan = Math.max(0.01, max - min);
-  return points.map((point, index) => {
-    if (point.value === null) return '';
-    const x = ((point.timeSeconds - windowStartSeconds) / WAVEFORM_WINDOW_SECONDS) * 540;
-    const y = 110 - ((display(point.value) - min) / valueSpan) * 110;
-    const previous = points[index - 1]?.value;
-    const hasPrevious = previous !== undefined && previous !== null;
-    const transition = preserveZeroTransitions && hasPrevious && ((previous === 0) !== (point.value === 0));
-    const previousY = transition ? 110 - ((display(previous) - min) / valueSpan) * 110 : 0;
-    const step = transition ? `L ${x.toFixed(2)} ${previousY.toFixed(2)} ` : '';
-    return `${step}${hasPrevious ? 'L' : 'M'} ${x.toFixed(2)} ${y.toFixed(2)}`;
-  }).join(' ');
 }
 
 export function WaveformPanel({
@@ -139,7 +82,12 @@ export function WaveformPanel({
   loopToggle,
   physicsToggle,
   physicsOverlay,
+  pressureBreakdown,
 }: Props) {
+  const [selectedPressureRegion, setSelectedPressureRegion] = useState('');
+  const shownBreakdown = pressureBreakdown?.checked ? pressureBreakdown : undefined;
+  const selectedPressureIndex = shownBreakdown?.regions.findIndex((region) => region.id === selectedPressureRegion) ?? -1;
+  const overviewTracks = shownBreakdown ? pressureOverview(shownBreakdown, selectedPressureIndex) : [];
   const visibleWaves = gasExchangeEnabled ? definitions : definitions.slice(0, 3);
   const safetyClass = !sandboxMode && autoPeepSafety.hyperinflationStatus === 'critical'
     ? 'safety-critical'
@@ -203,7 +151,10 @@ export function WaveformPanel({
           const isCapnography = wave.key === 'capnographyMmHg';
           const points = waveforms[wave.key];
           const key = wave.key;
-          const overlays = key === 'capnographyMmHg' ? [] : (regionalOverlay ?? []).map((region) => region.traces[key]);
+          const isPressure = key === 'pressureCmH2O';
+          const breakdown = isPressure ? shownBreakdown : undefined;
+          const pressureTracks = breakdown ? overviewTracks : [];
+          const overlays = key === 'capnographyMmHg' || breakdown ? [] : (regionalOverlay ?? []).map((region) => region.traces[key]);
           const compareFlows = key === 'flowLps' && compareExpiration?.checked;
           const potentialFlows = compareFlows ? regionalOverlay?.map((region) => region.traces.unrestrictedExpirationLps) ?? [] : [];
           const extra: { label: string; samples: readonly TracePoint[]; color: string; dash?: string }[] = [];
@@ -220,10 +171,10 @@ export function WaveformPanel({
             if (circuit?.targetPressureCmH2O?.some((point) => point.value !== null)) extra.push({
               label: 'Target airway pressure', samples: circuit.targetPressureCmH2O, color: '#c0a6fb', dash: '7 4',
             });
-            if (circuit?.trachealPressureCmH2O) extra.push({
+            if (!breakdown && circuit?.trachealPressureCmH2O) extra.push({
               label: 'Tracheal pressure', samples: circuit.trachealPressureCmH2O, color: '#9fe3ff', dash: '3 4',
             });
-            physicsOverlay.regions.forEach((region, i) => {
+            if (!breakdown) physicsOverlay.regions.forEach((region, i) => {
               const color = regionalColor(i);
               if (!regionalOverlay) extra.push({ label: `${region.name} alveolar`, samples: region.traces.pressureCmH2O, color });
               if (region.traces.elasticPressureCmH2O) extra.push({
@@ -237,16 +188,18 @@ export function WaveformPanel({
           const initialMax = wave.tightVolumeScale
             ? (Math.floor(activeTidalVolumeL * 1000 / 100) + 1) * 100
             : key === 'pressureCmH2O' && regionalToggle ? 40 : wave.initialMax;
-          const bounds = chartBounds(overlays.length || extra.length ? [...points, ...overlays.flat(), ...potentialFlows.flat(),
-            ...extra.flatMap((track) => track.samples)] : points,
-            wave.display, wave.min, initialMax, wave.tightVolumeScale);
           const currentPoint = points.at(-1);
           const windowEndSeconds = currentPoint?.timeSeconds ?? 0;
-          const path = pathFor(points, wave.display, bounds.min, bounds.max, windowEndSeconds, isCapnography);
+          const holdMarkers = breakdown ? pressureHoldMarkers(breakdown.measurements, windowEndSeconds) : [];
+          const bounds = chartBounds(overlays.length || extra.length || pressureTracks.length ? [
+            ...points, ...overlays.flat(), ...potentialFlows.flat(), ...extra.flatMap((track) => track.samples),
+            ...pressureTracks.flatMap((track) => track.samples),
+            ...holdMarkers.map((marker) => ({ timeSeconds: marker.timestampSeconds, value: marker.value })),
+          ] : points, wave.display, wave.min, initialMax, wave.tightVolumeScale);
+          const path = pathFor(points, wave.display, bounds.min, bounds.max, windowEndSeconds, isCapnography ? 'zero-step' : 'linear');
           const zeroPosition = (bounds.max / (bounds.max - bounds.min)) * 100;
-          const showZeroLine = wave.showZeroLine && bounds.min < 0;
+          const showZeroLine = (wave.showZeroLine || breakdown) && bounds.min < 0;
           const isVolume = wave.key === 'lungVolumeL';
-          const isPressure = key === 'pressureCmH2O';
           const alert = isPressure ? pressureAlert : undefined;
           const capnographyAlert = isCapnography && highEtCo2Alarm;
           const windowStartSeconds = windowEndSeconds - WAVEFORM_WINDOW_SECONDS;
@@ -271,6 +224,26 @@ export function WaveformPanel({
                   </div>
                 </div>
               </div>
+              {isPressure && pressureBreakdown ? (
+                <div className="pressure-controls">
+                  <label className="regional-toggle">
+                    <input type="checkbox" checked={pressureBreakdown.checked}
+                      onChange={(event) => pressureBreakdown.onChange(event.currentTarget.checked)} />
+                    Show pressure breakdown
+                  </label>
+                  {breakdown ? (
+                    <label className="pressure-view">
+                      <span>Pressure view</span>
+                      <select value={selectedPressureIndex < 0 ? '' : selectedPressureRegion}
+                        onChange={(event) => setSelectedPressureRegion(event.currentTarget.value)}>
+                        <option value="">All regions</option>
+                        {breakdown.regions.map((region) => <option key={region.id} value={region.id}>{region.name}</option>)}
+                      </select>
+                    </label>
+                  ) : null}
+                </div>
+              ) : null}
+              {breakdown ? <PressureLegend tracks={pressureTracks} proximal={currentPoint?.value ?? null} /> : null}
               {compareFlows ? <div className="flow-comparison-key">Regional actual flow <span>Unrestricted expiratory flow</span></div> : null}
               {extra.length ? <div className="wave-physics-key">
                 {extra.map(({ label, color, dash }) => <span key={label} style={{ color }}>
@@ -296,10 +269,15 @@ export function WaveformPanel({
                           d={pathFor(samples, wave.display, bounds.min, bounds.max, windowEndSeconds)} stroke={regionalColor(index)} />
                       ))}
                       {extra.map(({ label, samples, color, dash }) => <path key={label} className="regional-overlay"
-                        d={pathFor(samples, wave.display, bounds.min, bounds.max, windowEndSeconds)} stroke={color} strokeDasharray={dash} />)}
+                        d={pathFor(samples, wave.display, bounds.min, bounds.max, windowEndSeconds)} stroke={color}
+                        style={{ strokeDasharray: dash ?? 'none' }} />)}
+                      {pressureTracks.map((track) => <PressureTrackPath track={track} key={track.label}
+                        min={bounds.min} max={bounds.max} end={windowEndSeconds} />)}
                       <path d={path} stroke={wave.color} />
                     </svg>
                   ) : null}
+                  {holdMarkers.map((marker) => <span className={`pressure-hold-dot${marker.incompleteEquilibration ? ' hold-reading-incomplete' : ''}`}
+                    key={marker.key} style={{ left: `${marker.position}%`, top: `${100 * (bounds.max - marker.value) / (bounds.max - bounds.min)}%` }} />)}
                   {error && error.type !== 'co2' && isVolume ? <div className="failure-marker" style={{ left: errorPosition }}><span>Simulation Failed · {error.timeSeconds.toFixed(2)} s</span></div> : null}
                   {!path ? <div className="chart-empty"><span className="empty-wave-icon">∿</span><span>Start simulation to generate this trace</span></div> : null}
                 </div>
@@ -318,6 +296,8 @@ export function WaveformPanel({
                 </span>
                 <span>now</span>
               </div>
+              <PressureHoldLabels markers={holdMarkers} />
+              {breakdown ? <PressureComponents breakdown={breakdown} index={selectedPressureIndex} end={windowEndSeconds} /> : null}
             </article>
           );
         })}

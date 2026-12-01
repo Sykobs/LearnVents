@@ -88,6 +88,35 @@ export interface PatientMechanics {
   notes: string;
 }
 
+export interface ThoracicMechanics {
+  enabled: boolean;
+  chestWallComplianceLPerCmH2O: number;
+  referencePleuralPressureCmH2O: number;
+  referenceTotalDistendingVolumeL: number;
+  regionalPleuralOffsetsCmH2O?: Readonly<Record<string, number>>;
+}
+
+export interface RegionalRecruitment {
+  enabled: boolean;
+  initialFraction: number;
+  minimumFraction: number;
+  openingPressureCmH2O: number;
+  closingPressureCmH2O: number;
+  openingTimeSeconds: number;
+  closingTimeSeconds: number;
+  openReferenceGasVolumeL: number;
+  closedReferenceGasVolumeL: number;
+}
+
+export interface RegionalAirwayClosure {
+  enabled: boolean;
+  initiallyClosed?: boolean;
+  openingPressureCmH2O: number;
+  closingPressureCmH2O: number;
+  openingExposureSeconds: number;
+  closingExposureSeconds: number;
+}
+
 export interface LungCompartment {
   id: string;
   name: string;
@@ -100,6 +129,9 @@ export interface LungCompartment {
   nonlinearExpiration?: NonlinearExpiration;
   baselineGasVolumeL: number;
   perfusionWeight: number;
+  referenceLungRecoilCmH2O?: number;
+  recruitment?: RegionalRecruitment;
+  airwayClosure?: RegionalAirwayClosure;
 }
 
 export interface NonlinearCompliance {
@@ -145,6 +177,18 @@ export interface RegionalMechanicsState {
   inspiredVolumeL: number | null;
   expiredVolumeL: number | null;
   autoPeepCmH2O: number;
+  aeration?: {
+    sharedPleuralCmH2O: number;
+    pleuralCmH2O: number;
+    transpulmonaryCmH2O: number;
+    fraction: number;
+    airwayClosed: boolean;
+    recruitedCapacityLPerCmH2O: number;
+    chestWallComplianceLPerCmH2O?: number;
+    trappedVolumeL: number;
+    isolatedGasVolumeL: number;
+    lastCycle?: { recruited: number; derecruited: number };
+  };
   elastic: {
     referenceComplianceLPerCmH2O: number;
     instantaneousComplianceLPerCmH2O: number;
@@ -159,6 +203,7 @@ export interface RegionalMechanicsState {
     unrestrictedExpirationLps: { timeSeconds: number; value: number | null }[];
     elasticPressureCmH2O?: WaveformPoint[];
     viscoelasticPressureCmH2O?: WaveformPoint[];
+    recruitmentFraction?: WaveformPoint[];
   };
 }
 
@@ -297,6 +342,21 @@ export interface WaveformPoint {
   value: number;
 }
 
+export interface PressureBreakdownSample {
+  readonly timeSeconds: number;
+  readonly proximalPressureCmH2O: number;
+  readonly setPeepCmH2O: number;
+  readonly trachealPressureCmH2O: number;
+  readonly ettState: 'patent' | 'occluded' | 'disconnected';
+  readonly regions: readonly {
+    readonly alveolarPressureCmH2O: number;
+    readonly elasticRecoilCmH2O: number;
+    readonly tissueStressCmH2O: number;
+    readonly pleuralPressureCmH2O?: number;
+    readonly isolated: boolean;
+  }[];
+}
+
 export interface VentilatorLoopPosition {
   volumeL: number;
   flowLps: number;
@@ -309,7 +369,7 @@ export interface VentilatorLoopSample extends VentilatorLoopPosition {
   timeSeconds: number;
   sequence: number;
   phase: Exclude<RespiratoryPhase, 'ready'>;
-  regions: readonly VentilatorLoopPosition[];
+  regions: readonly (VentilatorLoopPosition & { transpulmonaryPressureCmH2O?: number })[];
 }
 
 export interface VentilatorLoopBreath {
@@ -389,6 +449,9 @@ export interface SimulationScenario {
   autoPeepSafetyRules: AutoPeepSafetyRules;
   gasExchange?: GasExchangeConfiguration;
   compartments?: readonly LungCompartment[];
+  thoracicMechanics?: ThoracicMechanics;
+  initialRegionalDistendingVolumesL?: readonly number[];
+  regionalForecastHorizonSeconds?: number;
   /** Common patient-side to pressure-regulator resistance during open expiration. */
   expiratoryCircuitResistanceCmH2OPerLps?: number;
   circuitComplianceLPerCmH2O?: number;
@@ -494,6 +557,7 @@ export interface SimulationState {
     makeupFlowLps?: WaveformPoint[]; valveOpening?: WaveformPoint[]; trachealPressureCmH2O?: WaveformPoint[];
     targetPressureCmH2O?: { timeSeconds: number; value: number | null }[];
   };
+  pressureBreakdown?: readonly PressureBreakdownSample[];
   ventilatorLoops?: VentilatorLoopHistory;
   regionalPredictionLimits?: { mechanicsSeconds?: number; co2Seconds?: number; reason?: string };
   equipmentAlarms?: EquipmentAlarmEvent[];

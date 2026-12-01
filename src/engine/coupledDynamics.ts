@@ -1,4 +1,4 @@
-import type { ActiveVentilatorEquipment, EndotrachealTube, LungCompartment, VentilatorSettings } from '../domain';
+import type { ActiveVentilatorEquipment, EndotrachealTube, LungCompartment, ThoracicMechanics, VentilatorSettings } from '../domain';
 import { elasticPressure, increasingRoot, instantaneousCompliance } from './elasticMechanics';
 import { effectiveExpiratoryResistance, gasVolumeRatio, maximumExpiratoryFlow, rohrerFlow } from './expiratoryMechanics';
 import type { JunctionOutput, RegionalPhase } from './parallelMechanics';
@@ -6,11 +6,15 @@ import { atmosphereLeak, isFaulted, leakSlope, obstructionMultiplier, syntheticT
   type EquipmentFaultState } from './equipmentFaults';
 import { closedActuators, ettPressureDrop, peepValveFlow, planActuation, targetPressure,
   validateEquipment, type ActuatorState } from './ventilatorController';
+import { approachRecruitment, hasThoracicMechanics, initialAeration, lungCompliance, lungRecoil, minimumAnatomicalGasL,
+  pleuralOffset, pleuralRoot, sharedPleural, validateThorax, type AerationState } from './thoracicMechanics';
 
 export interface DynamicState {
   circuitPressureCmH2O: number;
   tissuePressureCmH2O: readonly number[];
   actuators?: ActuatorState;
+  aeration?: readonly AerationState[];
+  trachealPressureCmH2O?: number;
 }
 
 export interface CircuitTransfer {
@@ -29,6 +33,7 @@ export interface DynamicOptions {
   equipment?: ActiveVentilatorEquipment;
   tube?: EndotrachealTube;
   fault?: EquipmentFaultState;
+  thoracicMechanics?: ThoracicMechanics;
 }
 
 type Branch = { linear: number; quadratic: number; cap: number | null };
@@ -49,6 +54,7 @@ export function relaxTissue(pressure: number, stiffness: number, tau: number, fl
 /** Implicit scalar junction solve with a monotone regional solve at each trial pressure. */
 export class CoupledDynamics {
   pressure: number;
+  private trachealPressure: number;
   tissue: number[];
   lastSourceFlowLps = 0;
   readonly compliance: number;
@@ -58,8 +64,28 @@ export class CoupledDynamics {
   fault?: EquipmentFaultState;
   readonly circuitGasAtAtmosphereL: number;
   actuators: ActuatorState;
+  readonly thorax?: ThoracicMechanics;
+  readonly thoracicEnabled: boolean;
+  readonly aerationStepSeconds: number;
+  aeration: AerationState[];
+  elapsedSeconds = 0;
+  readonly patencyEvents: { region: number; closed: boolean; time: number }[] = [];
 
   constructor(readonly regions: readonly LungCompartment[], readonly resistance: number, options: DynamicOptions) {
+    this.thorax = options.thoracicMechanics;
+    this.thoracicEnabled = hasThoracicMechanics(regions, this.thorax);
+    validateThorax(regions, this.thorax);
+    this.aeration = regions.map((r, i) => ({ ...(options.initialState?.aeration?.[i] ?? initialAeration(r)) }));
+    if (options.initialState?.aeration && options.initialState.aeration.length !== regions.length ||
+        this.aeration.some((a, i) => {
+          const r = regions[i].recruitment;
+          const closure = regions[i].airwayClosure;
+          return !Number.isFinite(a.fraction) || (r?.enabled ? a.fraction < r.minimumFraction || a.fraction > 1 : a.fraction !== 1) ||
+            (!closure?.enabled && a.closed) || [a.openingExposure, a.closingExposure, a.recruited, a.derecruited].some((n) => !Number.isFinite(n) || n < 0);
+        })) throw new RangeError('Invalid persisted regional aeration state.');
+    this.aerationStepSeconds = Math.max(1e-5, Math.min(Infinity, ...regions.map(({ recruitment: r, airwayClosure: a }) => Math.min(
+      r?.enabled ? Math.min(r.openingTimeSeconds, r.closingTimeSeconds) / 10 : Infinity,
+      a?.enabled ? Math.min(a.openingExposureSeconds, a.closingExposureSeconds) : Infinity))));
     this.compliance = options.circuitComplianceLPerCmH2O ?? 0;
     this.compensation = options.compensationMaxFlowLps ?? 0;
     this.equipment = options.equipment;
@@ -77,9 +103,10 @@ export class CoupledDynamics {
     }
     this.actuators = { ...(options.initialState?.actuators ?? closedActuators) };
     this.pressure = options.initialState?.circuitPressureCmH2O ?? 0;
+    this.trachealPressure = options.initialState?.trachealPressureCmH2O ?? this.pressure;
     this.tissue = [...(options.initialState?.tissuePressureCmH2O ?? regions.map(() => 0))];
     if ([this.compliance, this.compensation].some((v) => !Number.isFinite(v) || v < 0) ||
-        !Number.isFinite(this.pressure) || !Number.isFinite(this.storage) || this.storage < 0 ||
+        !Number.isFinite(this.pressure) || !Number.isFinite(this.trachealPressure) || !Number.isFinite(this.storage) || this.storage < 0 ||
         (this.compliance > 0 && resistance <= 0) || (this.compensation > 0 && this.compliance === 0) ||
         this.tissue.length !== regions.length || !this.tissue.every(Number.isFinite)) {
       throw new RangeError('Circuit storage requires finite nonnegative parameters and positive expiratory resistance. Compensation requires storage.');
@@ -99,7 +126,29 @@ export class CoupledDynamics {
 
   state(): DynamicState {
     return { circuitPressureCmH2O: this.pressure, tissuePressureCmH2O: [...this.tissue],
+      ...(this.thoracicEnabled ? { aeration: this.aeration.map((a) => ({ ...a })), trachealPressureCmH2O: this.trachealPressure } : {}),
       ...(this.equipment ? { actuators: { ...this.actuators } } : {}) };
+  }
+
+  pleural(volumes: readonly number[]): number {
+    return sharedPleural(sum(volumes), this.thorax);
+  }
+
+  recoil(volume: number, i: number, fraction = this.aeration[i].fraction): number {
+    return this.thoracicEnabled ? lungRecoil(volume, this.regions[i], fraction) : elasticPressure(volume, this.regions[i]);
+  }
+
+  lungCompliance(volume: number, i: number, fraction = this.aeration[i].fraction): number {
+    return this.thoracicEnabled ? lungCompliance(volume, this.regions[i], fraction) : instantaneousCompliance(volume, this.regions[i]);
+  }
+
+  relaxedPressures(volumes: readonly number[]): number[] {
+    const pleural = this.pleural(volumes);
+    return volumes.map((volume, i) => pleural + pleuralOffset(this.regions[i], this.thorax) + this.recoil(volume, i));
+  }
+
+  volumeFloor(i: number): number {
+    return this.thoracicEnabled ? -this.regions[i].baselineGasVolumeL + minimumAnatomicalGasL : 0;
   }
 
   get storage(): number { return this.circuitGasAtAtmosphereL + this.compliance * this.pressure; }
@@ -131,7 +180,8 @@ export class CoupledDynamics {
     const low = Math.min(upstream, ...equilibriumPressures, coefficient ? 0 : upstream);
     const high = Math.max(upstream, ...equilibriumPressures, coefficient ? 0 : upstream);
     if (closed) {
-      const ptrach = increasingRoot(low, high, (p) => { const f = at(p); return [f.ett, f.slope]; });
+      const ptrach = !coefficient && this.aeration.every((a) => a.closed) ? this.trachealPressure
+        : increasingRoot(low, high, (p) => { const f = at(p); return [f.ett, f.slope]; });
       return { ...at(ptrach), trachealPressureCmH2O: ptrach, ett: 0, circuitPatient: 0, slope: 0 };
     }
     if (!tube || (!tube.linearCmH2OPerLps && !tube.quadraticCmH2OPerLpsSquared)) {
@@ -175,10 +225,12 @@ export class CoupledDynamics {
     };
   }
 
-  private atPressure(phase: RegionalPhase, pressure: number, volumes: readonly number[], stress: readonly number[]) {
+  private atPressure(phase: RegionalPhase, pressure: number, volumes: readonly number[], stress: readonly number[],
+    relaxed = this.relaxedPressures(volumes)) {
     const branches = this.regions.map((region, i) => {
-      const gradient = pressure - elasticPressure(volumes[i], region) - stress[i];
+      const gradient = pressure - relaxed[i] - stress[i];
       const { linear, quadratic, cap } = this.outwardBranch(region, volumes[i], usesOutwardCeiling(phase));
+      if (this.aeration[i].closed) return { linear, cap: null, raw: 0, flow: 0, slope: 0 };
       if (gradient >= 0) {
         const slope = 1 / region.inspiratoryResistanceCmH2OPerLps;
         const flow = gradient * slope;
@@ -193,16 +245,19 @@ export class CoupledDynamics {
     return { branches, flows, patient: sum(flows), slope: sum(branches.map((b) => b.slope)) };
   }
 
-  output(phase: RegionalPhase, peep: number, volumes: readonly number[], nominalFlow: number, target: number | null = null): JunctionOutput {
+  output(phase: RegionalPhase, peep: number, volumes: readonly number[], nominalFlow: number, target: number | null = null,
+    tissue = this.tissue as readonly number[]): JunctionOutput {
     const source = phase === 'inspiration' ? nominalFlow : 0;
     const open = phase === 'expiration';
     let pressure = this.pressure;
-    const alv = volumes.map((volume, i) => elasticPressure(volume, this.regions[i]) + this.tissue[i]);
-    const at = (paw: number) => this.throughTube(paw, alv, (ptrach) => this.atPressure(phase, ptrach, volumes, this.tissue));
+    const relaxed = this.relaxedPressures(volumes);
+    const alv = relaxed.map((p, i) => p + tissue[i]);
+    const at = (paw: number) => this.throughTube(paw, alv, (ptrach) => this.atPressure(phase, ptrach, volumes, tissue, relaxed));
     if (this.compliance === 0) {
       const high = Math.max(peep, ...alv) + source * Math.max(...this.regions.map((r) => r.inspiratoryResistanceCmH2OPerLps)) +
         (this.tube ? ettPressureDrop(source, this.tube) : 0);
       pressure = this.equipment?.idealPressureRegulation && target !== null && phase === 'inspiration' ? target
+        : this.aeration.every((a) => a.closed) ? peep
         : open && this.resistance === 0 ? peep : increasingRoot(Math.min(peep, ...alv), high, (paw) => {
         const { patient, slope } = at(paw);
         return open ? [paw - peep + this.resistance * patient, 1 + this.resistance * slope] : [patient - source, slope];
@@ -233,12 +288,14 @@ export class CoupledDynamics {
     const open = phase === 'expiration';
     const valveConductance = open && this.compliance > 0 ? 1 / this.resistance : 0;
     const branches = this.regions.map((r, i) => this.outwardBranch(r, volumes[i], usesOutwardCeiling(phase)));
-    const conductance = sum(this.regions.map((r, i) => 1 / Math.min(r.inspiratoryResistanceCmH2OPerLps, branches[i].linear)));
+    const conductance = sum(this.regions.map((r, i) => this.aeration[i].closed ? 0 :
+      1 / Math.min(r.inspiratoryResistanceCmH2OPerLps, branches[i].linear)));
     const extraSlope = this.outletConductance + this.circuitLeakSlope(this.pressure) +
       (this.fault?.cuffLeakCoefficient ? leakSlope(this.pressure, this.fault.cuffLeakCoefficient) : 0);
     const stiffCircuit = this.compliance > 0 && dt * (conductance + valveConductance + extraSlope) / this.compliance > 1.95;
     const theta = stiffCircuit ? 1 : 0.5;
     const h = theta * dt;
+    const pleuralBefore = this.pleural(volumes);
     const parameters = this.regions.map((region, i) => {
       const volume = volumes[i];
       const outward = branches[i];
@@ -246,9 +303,11 @@ export class CoupledDynamics {
       const volumeExponent = region.nonlinearExpiration?.resistanceVolumeExponent ?? 0;
       const stress = ve?.enabled ? relaxTissue(this.tissue[i], 0, ve.relaxationTimeSeconds, 0, h) : 0;
       const gain = ve?.enabled ? relaxTissue(0, ve.stiffnessCmH2OPerL, ve.relaxationTimeSeconds, 1, h) : 0;
-      const staticPressure = elasticPressure(volume, region) + stress;
-      const low = -volume / dt;
-      const stageVolume = (flow: number) => flow <= 0 ? (1 - theta) * volume + h * (flow - low) : volume + h * flow;
+      const offset = pleuralOffset(region, this.thorax);
+      const staticPressure = this.recoil(volume, i) + stress + offset;
+      const bound = this.volumeFloor(i);
+      const low = (bound - volume) / dt;
+      const stageVolume = (flow: number) => flow <= 0 ? (1 - theta) * volume + theta * bound + h * (flow - low) : volume + h * flow;
       const ceiling = (flow: number) => maximumExpiratoryFlow(region, gasVolumeRatio(region, stageVolume(flow)));
       let cap = -Infinity;
       if (outward.cap !== null) {
@@ -261,13 +320,15 @@ export class CoupledDynamics {
           });
         }
       }
-      return { outward, gain, staticPressure, stress, low, cap, stageVolume, volumeExponent };
+      return { outward, gain, staticPressure, stress, offset, low, cap, stageVolume, volumeExponent };
     });
-    const regionalAt = (paw: number) => {
+    const atFixedPleural = (ptrach: number, pleural: number) => {
+      const paw = ptrach - pleural;
       let patient = 0;
       let slope = 0;
       let valid = true;
-      const flows = parameters.map(({ outward, gain, staticPressure, stress, low, cap, stageVolume, volumeExponent }, i) => {
+      const flows = parameters.map(({ outward, gain, staticPressure, stress, offset, low, cap, stageVolume, volumeExponent }, i) => {
+        if (this.aeration[i].closed) return 0;
         const region = this.regions[i];
         // At q = 0 the stage volume is unchanged and the old tissue stress has only relaxed.
         // The residual's sign there brackets the root on one side of the directional kink.
@@ -278,14 +339,14 @@ export class CoupledDynamics {
         const high = inward ? (paw - staticPressure) / (linear + gain) : 0;
         const floor = inward ? 0 : Math.max(low, cap);
         const residual = (flow: number): readonly [number, number] => {
-          if (flow === 0) return [staticPressure - paw, h / instantaneousCompliance(volumes[i], region) + linear + gain];
+          if (flow === 0) return [staticPressure - paw, h / this.lungCompliance(volumes[i], i) + linear + gain];
           const atVolume = stageVolume(flow);
           const resistance = exponent ? effectiveExpiratoryResistance(region, gasVolumeRatio(region, atVolume)) : linear;
           const scale = resistance / region.expiratoryResistanceCmH2OPerLps;
           const derivative = exponent && scale > 0.4 && scale < 4
             ? -exponent * resistance / (region.baselineGasVolumeL + atVolume) : 0;
-          return [elasticPressure(atVolume, region) + stress + (resistance + gain + quadratic * Math.abs(flow)) * flow - paw,
-            h / instantaneousCompliance(atVolume, region) + resistance + gain + 2 * quadratic * Math.abs(flow) + h * flow * derivative];
+          return [this.recoil(atVolume, i) + stress + offset + (resistance + gain + quadratic * Math.abs(flow)) * flow - paw,
+            h / this.lungCompliance(atVolume, i) + resistance + gain + 2 * quadratic * Math.abs(flow) + h * flow * derivative];
         };
         const floorResidual = inward ? 0 : residual(floor)[0];
         if (!inward && floorResidual >= 0) {
@@ -294,7 +355,7 @@ export class CoupledDynamics {
           return floor;
         }
         const q = !exponent && !region.nonlinearCompliance?.enabled && quadratic === 0
-          ? (paw - staticPressure) / (linear + gain + h / region.complianceLPerCmH2O)
+          ? (paw - staticPressure) / (linear + gain + h / this.lungCompliance(volumes[i], i))
           : increasingRoot(floor, high, residual);
         const [difference, derivative] = residual(q);
         if (Math.abs(difference) > 1e-8 || derivative <= 0) valid = false;
@@ -304,12 +365,23 @@ export class CoupledDynamics {
       });
       return { patient, flows, slope, valid };
     };
-    const fixed = parameters.map((part) => part.staticPressure);
+    const regionalAt = (ptrach: number) => {
+      if (!this.thorax?.enabled) return atFixedPleural(ptrach, 0);
+      const ccw = this.thorax.chestWallComplianceLPerCmH2O;
+      const pleural = pleuralRoot(pleuralBefore, ccw, (p) => {
+        const { patient, slope } = atFixedPleural(ptrach, p);
+        return { deltaL: h * patient, compliance: h * slope };
+      });
+      const result = atFixedPleural(ptrach, pleural);
+      return { ...result, slope: result.slope / (1 + h * result.slope / ccw) };
+    };
+    const fixed = parameters.map((part) => part.staticPressure + pleuralBefore);
     const at = (paw: number) => this.throughTube(paw, fixed, regionalAt);
     const zeroLow = Math.min(peep, ...fixed);
     const requestedFlow = nominalL / dt;
     const zeroHigh = Math.max(peep, ...parameters.map((p, i) =>
-      elasticPressure(volumes[i] + h * requestedFlow, this.regions[i]) + p.stress +
+      this.recoil(volumes[i] + h * requestedFlow, i) + p.stress + p.offset + pleuralBefore +
+      (this.thorax?.enabled ? h * requestedFlow / this.thorax.chestWallComplianceLPerCmH2O : 0) +
       requestedFlow * (this.regions[i].inspiratoryResistanceCmH2OPerLps + p.gain))) +
       (this.tube ? ettPressureDrop(requestedFlow, this.tube) : 0);
     const prescribed = () => increasingRoot(zeroLow, zeroHigh, (paw) => {
@@ -324,13 +396,13 @@ export class CoupledDynamics {
     const ideal = control && this.equipment?.idealPressureRegulation && this.compliance === 0 && phase === 'inspiration'
       ? targetPressure(control.settings, control.elapsed + h) : null;
     if (this.compliance === 0) {
-      stage = ideal ?? (open ? this.resistance === 0 ? peep : increasingRoot(zeroLow, zeroHigh, (paw) => {
+      stage = ideal ?? (this.aeration.every((a) => a.closed) ? peep : open ? this.resistance === 0 ? peep : increasingRoot(zeroLow, zeroHigh, (paw) => {
         const { patient, slope } = at(paw);
         return [paw - peep + this.resistance * patient, 1 + this.resistance * slope];
       }) : prescribed());
     } else {
       if (phase === 'inspiration' && this.compensation > 0 && control?.settings.ventilation?.mode !== 'PCV' &&
-          this.fault?.connected !== false && !tubeClosed(this.fault)) {
+          this.fault?.connected !== false && !tubeClosed(this.fault) && this.aeration.some((a) => !a.closed)) {
         const target = prescribed();
         const requested = nominalL + this.compliance * (target - this.pressure) / theta;
         sourceL = Math.max(0, Math.min(nominalL + dt * this.compensation, requested));
@@ -371,7 +443,7 @@ export class CoupledDynamics {
     const storedAfterL = this.circuitGasAtAtmosphereL + this.compliance * circuitPressureCmH2O;
     if (!tissuePressureCmH2O.every(Number.isFinite) || !Number.isFinite(circuitPressureCmH2O) ||
         !Number.isFinite(storedAfterL) || storedAfterL < 0 || (!this.compliance && circuitPressureCmH2O < 0) ||
-        changes.some((change, i) => volumes[i] + change < 0)) return null;
+        changes.some((change, i) => volumes[i] + change < this.volumeFloor(i) - (this.thoracicEnabled ? 1e-14 : 0))) return null;
     const circuit = this.compliance > 0 ? {
       sourceL, ...(actuators ? { makeupL } : {}), valveL: open || actuators ? dt * valve(stage) : 0, storedBeforeL: this.storage,
       storedAfterL,
@@ -381,13 +453,94 @@ export class CoupledDynamics {
     if (!circuit && !open && Math.abs(sum(changes) - sourceL) > 1e-10) return null;
     if (circuit && dt > MIN_STEP_SECONDS && this.reverses(phase, peep, dt, volumes, changes, stage, circuitPressureCmH2O, tissuePressureCmH2O,
       'faultPaths' in circuit ? circuit.faultPaths : undefined)) return null;
-    return { changes, circuit, circuitPressureCmH2O, tissuePressureCmH2O, sourceL, actuators };
+    const aeration = Number.isFinite(this.aerationStepSeconds)
+      ? this.advanceAeration(phase, dt, peep, volumes, changes, tissuePressureCmH2O, circuitPressureCmH2O,
+        solution.trachealPressureCmH2O, theta, nominalL / dt, control) : undefined;
+    if (aeration === null) return null;
+    return { changes, circuit, circuitPressureCmH2O, tissuePressureCmH2O, sourceL, actuators, aeration,
+      trachealPressureCmH2O: this.thoracicEnabled ? solution.trachealPressureCmH2O : undefined };
+  }
+
+  private advanceAeration(phase: RegionalPhase, dt: number, peep: number, before: readonly number[], changes: readonly number[],
+    endStress: readonly number[], endPaw: number, stageTrach: number, theta: number, nominalFlow: number,
+    control?: ControlInterval): AerationState[] | null {
+    const after = before.map((v, i) => v + changes[i]);
+    const stage = before.map((v, i) => v + theta * changes[i]);
+    const tracheal = (paw: number, volumes: readonly number[], stress: readonly number[]) => {
+      const relaxed = this.relaxedPressures(volumes);
+      return this.throughTube(paw, relaxed.map((p, i) => p + stress[i]),
+        (ptrach) => this.atPressure(phase, ptrach, volumes, stress, relaxed)).trachealPressureCmH2O;
+    };
+    const trachAt = (paw: number, volumes: readonly number[], stress: readonly number[], offset: number) => {
+      if (this.compliance) return tracheal(paw, volumes, stress);
+      const target = control ? targetPressure(control.settings, control.elapsed + offset) : null;
+      return this.output(phase, peep, volumes, nominalFlow, target, stress).trachealPressureCmH2O!;
+    };
+    const pressureBefore = trachAt(this.pressure, before, this.tissue, 0);
+    const pressureAfter = trachAt(endPaw, after, endStress, dt);
+    const plBefore = this.pleural(before);
+    const plAfter = this.pleural(after);
+    const plStage = this.pleural(stage);
+    const resolveToSeconds = 1e-5;
+    let refine = false;
+    const next = this.aeration.map((a, i) => {
+      const region = this.regions[i];
+      const { airwayClosure: closure, recruitment, viscoelasticity: ve } = region;
+      const state = { ...a };
+      if (closure?.enabled) {
+        const offset = pleuralOffset(region, this.thorax);
+        const exposed = (tm: number) => a.closed ? tm > closure.openingPressureCmH2O : tm < closure.closingPressureCmH2O;
+        const start = exposed(pressureBefore - plBefore - offset);
+        const middle = exposed(stageTrach - plStage - offset);
+        const end = exposed(pressureAfter - plAfter - offset);
+        if (start !== middle || middle !== end) refine = true;
+        const required = a.closed ? closure.openingExposureSeconds : closure.closingExposureSeconds;
+        const prior = a.closed ? a.openingExposure : a.closingExposure;
+        const exposure = middle ? prior + dt : 0;
+        if (exposure >= required - 1e-12) {
+          if (exposure > required + resolveToSeconds) refine = true;
+          state.closed = !a.closed;
+          state.openingExposure = state.closingExposure = 0;
+        } else if (a.closed) state.openingExposure = end ? exposure : 0;
+        else state.closingExposure = end ? exposure : 0;
+      }
+      if (recruitment?.enabled && !a.closed && !tubeClosed(this.fault)) {
+        const classify = (p: number) => p > recruitment.openingPressureCmH2O ? 1
+          : p < recruitment.closingPressureCmH2O ? -1 : 0;
+        const stress = ve?.enabled ? relaxTissue(this.tissue[i], ve.stiffnessCmH2OPerL,
+          ve.relaxationTimeSeconds, changes[i] / dt, theta * dt) : 0;
+        const start = classify(this.recoil(before[i], i) + this.tissue[i]);
+        const middle = classify(this.recoil(stage[i], i) + stress);
+        const end = classify(this.recoil(after[i], i) + endStress[i]);
+        if (start !== middle || middle !== end) refine = true;
+        if (middle) {
+          state.fraction = approachRecruitment(a.fraction, middle > 0 ? 1 : recruitment.minimumFraction, dt,
+            middle > 0 ? recruitment.openingTimeSeconds : recruitment.closingTimeSeconds);
+          const delta = state.fraction - a.fraction;
+          state.recruited += Math.max(0, delta);
+          state.derecruited += Math.max(0, -delta);
+        }
+      }
+      return state;
+    });
+    return refine && dt > resolveToSeconds ? null : next;
+  }
+
+  restore(state: DynamicState, sourceFlow: number, elapsed: number, eventCount: number): void {
+    this.pressure = state.circuitPressureCmH2O;
+    this.tissue = [...state.tissuePressureCmH2O];
+    if (state.actuators) this.actuators = { ...state.actuators };
+    if (state.aeration) this.aeration = state.aeration.map((a) => ({ ...a }));
+    if (state.trachealPressureCmH2O !== undefined) this.trachealPressure = state.trachealPressureCmH2O;
+    this.lastSourceFlowLps = sourceFlow;
+    this.elapsedSeconds = elapsed;
+    this.patencyEvents.length = eventCount;
   }
 
   private reverses(phase: RegionalPhase, peep: number, dt: number, volumes: readonly number[], changes: readonly number[],
     stagePressure: number, endPressure: number, endStress: readonly number[], paths?: CircuitTransfer['faultPaths']): boolean {
     const at = (paw: number, volume: readonly number[], stress: readonly number[]) => this.throughTube(
-      paw, volume.map((v, i) => elasticPressure(v, this.regions[i]) + stress[i]),
+      paw, this.relaxedPressures(volume).map((p, i) => p + stress[i]),
       (ptrach) => this.atPressure(phase, ptrach, volume, stress));
     const before = at(this.pressure, volumes, this.tissue);
     const after = at(endPressure, volumes.map((v, i) => v + changes[i]), endStress);
@@ -408,5 +561,11 @@ export class CoupledDynamics {
     this.tissue = [...step.tissuePressureCmH2O];
     this.lastSourceFlowLps = step.sourceL / dt;
     if (step.actuators) this.actuators = { ...step.actuators };
+    if (step.trachealPressureCmH2O !== undefined) this.trachealPressure = step.trachealPressureCmH2O;
+    if (this.thoracicEnabled) this.elapsedSeconds += dt;
+    if (step.aeration) this.aeration = step.aeration.map((a, i) => {
+      if (a.closed !== this.aeration[i].closed) this.patencyEvents.push({ region: i, closed: a.closed, time: this.elapsedSeconds });
+      return { ...a };
+    });
   }
 }

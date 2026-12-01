@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SimulationState, VentilatorSettings } from '../domain';
-import { severeAsthmaScenario } from '../scenarios/severeAsthma';
+import { sprint8SevereAsthmaScenario as severeAsthmaScenario } from '../scenarios/severeAsthma';
 import { atmosphereLeak, EquipmentFaultTimeline, equipmentFaultPresets, normalEquipment, obstructionMultiplier,
   syntheticTube, type EquipmentFaultState } from './equipmentFaults';
 import { ParallelMechanics, runRegionalBreath } from './parallelMechanics';

@@ -118,7 +118,7 @@ export const sprint7SevereAsthmaScenario: SimulationScenario = {
   ],
 };
 
-export const severeAsthmaScenario: SimulationScenario = {
+export const sprint8SevereAsthmaScenario: SimulationScenario = {
   ...sprint7SevereAsthmaScenario,
   autoPeepSafetyRules: {
     ...sprint7SevereAsthmaScenario.autoPeepSafetyRules,
@@ -127,6 +127,15 @@ export const severeAsthmaScenario: SimulationScenario = {
   },
   ventilatorEquipment: defaultVentilatorEquipment,
   initialSettings: { ...initialSettings, highPressureAlarmCmH2O: 35, inspiratoryPressureCutoffCmH2O: 60 },
+};
+
+export const severeAsthmaScenario: SimulationScenario = {
+  ...sprint8SevereAsthmaScenario,
+  thoracicMechanics: { enabled: true, chestWallComplianceLPerCmH2O: 0.20,
+    referencePleuralPressureCmH2O: -5, referenceTotalDistendingVolumeL: 0 },
+  compartments: severeAsthmaCompartments.map((region) => ({
+    ...region, complianceLPerCmH2O: region.complianceLPerCmH2O * 1.25, referenceLungRecoilCmH2O: 5,
+  })),
 };
 
 export const scenarios: SimulationScenario[] = [severeAsthmaScenario];

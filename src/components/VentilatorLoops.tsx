@@ -13,17 +13,20 @@ type Point = { sequence: number; phase: VentilatorLoopSample['phase']; volume: n
 type PlotLayer = { id: string; points: Point[]; color: string; dash?: string };
 type Axis = { min: number; max: number; label: string };
 
-function pointsFor(breath: VentilatorLoopBreath, absolute: boolean, region?: number): Point[] {
+function pointsFor(breath: VentilatorLoopBreath, absolute: boolean, region?: number, transpulmonary = false): Point[] {
   const samples = breath.entry ? [breath.entry, ...breath.samples] : breath.samples;
   return samples.flatMap((sample) => {
     const position = region === undefined ? sample : sample.regions[region];
     if (!position) return [];
+    const pressure = transpulmonary && region !== undefined
+      ? sample.regions[region].transpulmonaryPressureCmH2O : position.pressureCmH2O;
+    if (pressure === undefined) return [];
     return [{
       sequence: sample.sequence, phase: sample.phase,
       volume: 1000 * (region === undefined && !absolute && sample.sensorVolumeL !== undefined
         ? sample.sensorVolumeL : displayLoopVolume(position, breath.startVolumeL, absolute)),
       flow: 60 * (region === undefined && absolute ? sample.lungFlowLps ?? position.flowLps : position.flowLps),
-      pressure: position.pressureCmH2O,
+      pressure,
     }];
   });
 }
@@ -189,6 +192,11 @@ export function VentilatorLoops({ history, compartments, onFreeze, onClear }: {
   })) : [];
   const regionalAxes = regional ? axesFor(current, previous, [...scaleHistory, ...regionHistory], true, true) : axes;
   const alveolarAxes = { ...regionalAxes, pressure: { ...regionalAxes.pressure, label: 'Alveolar pressure (cmH₂O)' } };
+  const transpulmonaryLayers = regional && current ? compartments.map((region, i) => ({
+    id: region.id, points: pointsFor(current, true, i, true), color: regionalColor(i),
+  })).filter(({ points }) => points.length) : [];
+  const transpulmonaryAxes = axesFor(null, null, transpulmonaryLayers, true, true);
+  transpulmonaryAxes.pressure.label = 'Transpulmonary pressure (cmH₂O)';
 
   return (
     <section className="ventilator-loop-section" aria-label="Ventilator loops">
@@ -218,6 +226,8 @@ export function VentilatorLoops({ history, compartments, onFreeze, onClear }: {
       </div>
       {regional ? <LoopChart metric="pressure" chartId="alveolar" title="Regional alveolar pressure–volume loops"
         traceColor="var(--pressure-color, #f2c94c)" axes={alveolarAxes} current={[]} layers={regionalLayers} /> : null}
+      {transpulmonaryLayers.length ? <LoopChart metric="pressure" chartId="transpulmonary" title="Regional transpulmonary pressure–volume loops"
+        traceColor="var(--pressure-color, #f2c94c)" axes={transpulmonaryAxes} current={[]} layers={transpulmonaryLayers} /> : null}
       <p className="regional-note">{absolute ? 'Volume is relative to the fixed zero-pressure reference.' : 'Volume is relative to the start of each breath.'} The dot marks the latest patient-side sample.</p>
     </section>
   );

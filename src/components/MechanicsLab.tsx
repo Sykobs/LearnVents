@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { SimulationScenario } from '../domain';
 import { equipmentFaultPresets, syntheticTube } from '../engine/equipmentFaults';
+import { thoracicFixtures } from '../scenarios/thoracicFixtures';
+import { sprint8SevereAsthmaScenario } from '../scenarios/severeAsthma';
 
 export function MechanicsLab({ scenario, onStart, onBack }: {
   scenario: SimulationScenario;
@@ -13,21 +15,24 @@ export function MechanicsLab({ scenario, onStart, onBack }: {
   const [tissue, setTissue] = useState(true);
   const [tube, setTube] = useState(false);
   const [faults, setFaults] = useState<(keyof typeof equipmentFaultPresets)[]>([]);
+  const [fixture, setFixture] = useState('asthma');
   const activeCircuit = resistance && compliance;
   const start = () => {
+    const base = fixture === 'legacy' ? sprint8SevereAsthmaScenario : fixture in thoracicFixtures
+      ? thoracicFixtures[fixture as keyof typeof thoracicFixtures] : scenario;
     onStart({
-      ...scenario,
-      expiratoryCircuitResistanceCmH2OPerLps: resistance ? scenario.expiratoryCircuitResistanceCmH2OPerLps : 0,
-      circuitComplianceLPerCmH2O: resistance && compliance ? scenario.circuitComplianceLPerCmH2O : 0,
-      ventilatorEquipment: resistance && compliance ? scenario.ventilatorEquipment : undefined,
+      ...base,
+      expiratoryCircuitResistanceCmH2OPerLps: resistance ? base.expiratoryCircuitResistanceCmH2OPerLps : 0,
+      circuitComplianceLPerCmH2O: resistance && compliance ? base.circuitComplianceLPerCmH2O : 0,
+      ventilatorEquipment: resistance && compliance ? base.ventilatorEquipment : undefined,
       endotrachealTube: tube || (activeCircuit && faults.some((fault) => fault === 'secretions' || fault === 'kink'))
         ? syntheticTube : undefined,
       equipmentFaults: activeCircuit ? {
-        ...scenario.equipmentFaults,
-        initial: Object.assign({}, scenario.equipmentFaults?.initial, ...faults.map((fault) => equipmentFaultPresets[fault])),
+        ...base.equipmentFaults,
+        initial: Object.assign({}, base.equipmentFaults?.initial, ...faults.map((fault) => equipmentFaultPresets[fault])),
       } : undefined,
       complianceCompensationMaxFlowLps: resistance && compliance && compensation ? 2 : 0,
-      compartments: scenario.compartments?.map((region) => ({
+      compartments: base.compartments?.map((region) => ({
         ...region, viscoelasticity: region.viscoelasticity ? { ...region.viscoelasticity, enabled: tissue } : undefined,
       })),
     });
@@ -36,9 +41,17 @@ export function MechanicsLab({ scenario, onStart, onBack }: {
     <main className="selection-shell">
       <section className="selection-content">
         <h1>Mechanics lab</h1>
-        <p>Compare how the circuit and lung tissue affect the Severe Asthma traces. Scenario outcomes are off.</p>
+        <p>Compare how the circuit, chest wall and lung tissue affect ventilation. Scenario outcomes are off.</p>
         <fieldset className="measurements-panel mechanics-lab-options">
           <legend>Model configuration</legend>
+          <label className="ventilator-number">
+            <span>Patient model</span>
+            <select value={fixture} onChange={(event) => setFixture(event.currentTarget.value)}>
+              <option value="asthma">Severe Asthma</option>
+              <option value="legacy">Severe Asthma · legacy model</option>
+              {Object.entries(thoracicFixtures).map(([id, model]) => <option value={id} key={id}>{model.title}</option>)}
+            </select>
+          </label>
           <label className="regional-toggle">
             <input type="checkbox" checked={resistance} onChange={(event) => setResistance(event.currentTarget.checked)} />
             Expiratory circuit resistance
