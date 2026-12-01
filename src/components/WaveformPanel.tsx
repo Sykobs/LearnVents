@@ -1,0 +1,338 @@
+import type {
+  AutoPeepSafetyState,
+  HoldMode,
+  RegionalMechanicsState,
+  SimulationError,
+  SimulationMeasurements,
+  SimulationState,
+  WaveformSeries,
+} from '../domain';
+import { WAVEFORM_WINDOW_SECONDS } from '../engine/waveformGenerator';
+import type { PressureWaveformAlert } from './EquipmentAlarmPanel';
+import { regionalColor } from './RegionalMechanicsPanel';
+
+interface Props {
+  holdActive: HoldMode | null;
+  holdRequest: HoldMode | null;
+  waveforms: WaveformSeries;
+  measurements: SimulationMeasurements;
+  pressureAlert?: PressureWaveformAlert;
+  highEtCo2Alarm?: boolean;
+  autoPeepSafety: AutoPeepSafetyState;
+  activeTidalVolumeL: number;
+  error: SimulationError | null;
+  sandboxMode: boolean;
+  gasExchangeEnabled: boolean;
+  regionalOverlay?: readonly RegionalMechanicsState[];
+  regionalToggle?: { checked: boolean; onChange: (checked: boolean) => void };
+  compareExpiration?: { checked: boolean; onChange: (checked: boolean) => void };
+  loopToggle?: { checked: boolean; onChange: (checked: boolean) => void };
+  physicsToggle?: { checked: boolean; onChange: (checked: boolean) => void };
+  physicsOverlay?: { circuit: SimulationState['circuitTraces']; regions: readonly RegionalMechanicsState[] };
+}
+
+type TracePoint = { timeSeconds: number; value: number | null };
+
+interface WaveDefinition {
+  key: keyof WaveformSeries;
+  title: string;
+  unit: string;
+  referenceLabel: string;
+  referenceName: string;
+  referenceMeasurementKey: keyof SimulationMeasurements;
+  color: string;
+  display: (value: number) => number;
+  min: number;
+  initialMax: number;
+  showZeroLine?: boolean;
+  tightVolumeScale?: boolean;
+}
+
+const definitions: WaveDefinition[] = [
+  { key: 'pressureCmH2O', title: 'Pressure', unit: 'cmH₂O', referenceLabel: 'PIP', referenceName: 'Peak inspiratory pressure', referenceMeasurementKey: 'peakInspiratoryPressureCmH2O', color: 'var(--pressure-color)', display: (value) => value, min: 0, initialMax: 110 },
+  { key: 'flowLps', title: 'Flow', unit: 'L/min', referenceLabel: 'Peak flow', referenceName: 'Peak inspiratory flow', referenceMeasurementKey: 'peakInspiratoryFlowLps', color: 'var(--flow-color)', display: (value) => value * 60, min: -30, initialMax: 70, showZeroLine: true },
+  { key: 'lungVolumeL', title: 'Volume', unit: 'mL', referenceLabel: 'Vt', referenceName: 'Exhaled tidal volume', referenceMeasurementKey: 'exhaledTidalVolumeL', color: '#8fe3a2', display: (value) => value * 1000, min: 0, initialMax: 500, tightVolumeScale: true, showZeroLine: true },
+  { key: 'capnographyMmHg', title: 'Capnography', unit: 'mmHg', referenceLabel: 'EtCO₂', referenceName: 'End-tidal CO₂', referenceMeasurementKey: 'endTidalCo2MmHg', color: '#68d8ec', display: (value) => value, min: 0, initialMax: 65 },
+];
+
+function formatScale(value: number): string {
+  return Math.abs(value) >= 10 ? String(Math.round(value)) : value.toFixed(1);
+}
+
+function formatWaveValue(wave: WaveDefinition, sourceValue: number | null | undefined): string {
+  if (sourceValue == null) return '—';
+  const value = wave.display(sourceValue);
+  return wave.unit === 'mL' ? String(Math.round(value)) : value.toFixed(1);
+}
+
+function scaleStep(value: number): number {
+  if (value >= 1000) return 100;
+  if (value >= 100) return 10;
+  if (value >= 20) return 5;
+  if (value >= 5) return 1;
+  if (value >= 1) return 0.5;
+  return 0.1;
+}
+
+function chartBounds(
+  points: TracePoint[],
+  display: (value: number) => number,
+  min: number,
+  initialMax: number,
+  tightVolumeScale = false,
+) {
+  if (points.length === 0) return { min, max: initialMax };
+  const peak = points.reduce((highest, point) => point.value === null ? highest : Math.max(highest, display(point.value)), 0);
+  const trough = points.reduce((lowest, point) => point.value === null ? lowest : Math.min(lowest, display(point.value)), 0);
+  if (tightVolumeScale) {
+    const tightMin = Math.min(min, Math.floor(trough / 100) * 100);
+    const max = peak > 0 ? (Math.floor(peak / 100) + 1) * 100 : trough >= 0 ? initialMax : 0;
+    return { min: tightMin, max: Math.max(tightMin + 100, max) };
+  }
+  const paddedTrough = trough * 1.12;
+  const lowerStep = scaleStep(-paddedTrough);
+  const paddedPeak = peak * 1.12;
+  const step = scaleStep(paddedPeak);
+  const dynamicMax = Math.ceil(paddedPeak / step) * step;
+  return { min: Math.min(min, Math.floor(paddedTrough / lowerStep) * lowerStep), max: Math.max(initialMax, dynamicMax) };
+}
+
+function pathFor(
+  points: readonly TracePoint[],
+  display: (value: number) => number,
+  min: number,
+  max: number,
+  windowEndSeconds: number,
+  preserveZeroTransitions = false,
+): string {
+  if (points.length === 0) return '';
+  const windowStartSeconds = windowEndSeconds - WAVEFORM_WINDOW_SECONDS;
+  const valueSpan = Math.max(0.01, max - min);
+  return points.map((point, index) => {
+    if (point.value === null) return '';
+    const x = ((point.timeSeconds - windowStartSeconds) / WAVEFORM_WINDOW_SECONDS) * 540;
+    const y = 110 - ((display(point.value) - min) / valueSpan) * 110;
+    const previous = points[index - 1]?.value;
+    const hasPrevious = previous !== undefined && previous !== null;
+    const transition = preserveZeroTransitions && hasPrevious && ((previous === 0) !== (point.value === 0));
+    const previousY = transition ? 110 - ((display(previous) - min) / valueSpan) * 110 : 0;
+    const step = transition ? `L ${x.toFixed(2)} ${previousY.toFixed(2)} ` : '';
+    return `${step}${hasPrevious ? 'L' : 'M'} ${x.toFixed(2)} ${y.toFixed(2)}`;
+  }).join(' ');
+}
+
+export function WaveformPanel({
+  holdActive,
+  holdRequest,
+  waveforms,
+  measurements,
+  pressureAlert,
+  highEtCo2Alarm,
+  autoPeepSafety,
+  activeTidalVolumeL,
+  error,
+  sandboxMode,
+  gasExchangeEnabled,
+  regionalOverlay,
+  regionalToggle,
+  compareExpiration,
+  loopToggle,
+  physicsToggle,
+  physicsOverlay,
+}: Props) {
+  const visibleWaves = gasExchangeEnabled ? definitions : definitions.slice(0, 3);
+  const safetyClass = !sandboxMode && autoPeepSafety.hyperinflationStatus === 'critical'
+    ? 'safety-critical'
+    : !sandboxMode && autoPeepSafety.hyperinflationStatus === 'recovering'
+      ? 'safety-success'
+      : !sandboxMode && autoPeepSafety.criticalErrorActive
+        ? 'safety-excessive'
+        : '';
+  const hasWaveformData = Object.values(waveforms).some((series) => series.length > 0);
+  const monitorStatus = error
+    ? 'Simulation Failed'
+    : holdActive
+      ? `${holdActive.toUpperCase()} HOLD`
+      : holdRequest
+        ? `${holdRequest.toUpperCase()} HOLD QUEUED`
+        : hasWaveformData
+          ? 'LIVE TRACE'
+          : 'AWAITING DATA';
+
+  return (
+    <section className="waveforms-panel" aria-label="Waveforms">
+      <div className="section-heading wave-heading">
+        <h2>Waveforms</h2>
+        <span className="monitor-status"><span /> {monitorStatus}</span>
+      </div>
+      {regionalToggle ? (
+        <label className="regional-toggle">
+          <input type="checkbox" checked={regionalToggle.checked} onChange={(event) => regionalToggle.onChange(event.currentTarget.checked)} />
+          Show regional lung mechanics
+        </label>
+      ) : null}
+      {regionalOverlay ? (
+        <div className="regional-legend">
+          {regionalOverlay.map((region, index) => <span key={region.id} style={{ color: regionalColor(index) }}>{region.name}</span>)}
+        </div>
+      ) : null}
+      {compareExpiration || loopToggle || physicsToggle ? (
+        <div className="diagnostic-toggles">
+          {compareExpiration ? (
+            <label className="regional-toggle">
+              <input type="checkbox" checked={compareExpiration.checked} onChange={(event) => compareExpiration.onChange(event.currentTarget.checked)} />
+              Compare expiratory flows
+            </label>
+          ) : null}
+          {loopToggle ? (
+            <label className="regional-toggle">
+              <input type="checkbox" checked={loopToggle.checked} onChange={(event) => loopToggle.onChange(event.currentTarget.checked)} />
+              Show ventilator loops
+            </label>
+          ) : null}
+          {physicsToggle ? (
+            <label className="regional-toggle">
+              <input type="checkbox" checked={physicsToggle.checked} onChange={(event) => physicsToggle.onChange(event.currentTarget.checked)} />
+              Show circuit and tissue traces
+            </label>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="waveform-stack">
+        {visibleWaves.map((wave) => {
+          const isCapnography = wave.key === 'capnographyMmHg';
+          const points = waveforms[wave.key];
+          const key = wave.key;
+          const overlays = key === 'capnographyMmHg' ? [] : (regionalOverlay ?? []).map((region) => region.traces[key]);
+          const compareFlows = key === 'flowLps' && compareExpiration?.checked;
+          const potentialFlows = compareFlows ? regionalOverlay?.map((region) => region.traces.unrestrictedExpirationLps) ?? [] : [];
+          const extra: { label: string; samples: readonly TracePoint[]; color: string; dash?: string }[] = [];
+          const circuit = physicsOverlay?.circuit;
+          if (key === 'flowLps' && circuit) {
+            extra.push({ label: 'Source', samples: circuit.sourceFlowLps, color: '#9fe3ff', dash: '6 3' },
+              { label: 'Valve • outward positive', samples: circuit.valveFlowLps, color: '#ffc38e', dash: '2 4' });
+            if (circuit.makeupFlowLps) extra.push({ label: 'Makeup gas', samples: circuit.makeupFlowLps, color: '#a7edc8', dash: '7 5' });
+          }
+          if (key === 'lungVolumeL' && circuit) {
+            extra.push({ label: 'Compressed gas', samples: circuit.storedVolumeL, color: '#9fe3ff', dash: '6 3' });
+          }
+          if (key === 'pressureCmH2O' && physicsOverlay) {
+            if (circuit?.targetPressureCmH2O?.some((point) => point.value !== null)) extra.push({
+              label: 'Target airway pressure', samples: circuit.targetPressureCmH2O, color: '#c0a6fb', dash: '7 4',
+            });
+            if (circuit?.trachealPressureCmH2O) extra.push({
+              label: 'Tracheal pressure', samples: circuit.trachealPressureCmH2O, color: '#9fe3ff', dash: '3 4',
+            });
+            physicsOverlay.regions.forEach((region, i) => {
+              const color = regionalColor(i);
+              if (!regionalOverlay) extra.push({ label: `${region.name} alveolar`, samples: region.traces.pressureCmH2O, color });
+              if (region.traces.elasticPressureCmH2O) extra.push({
+                label: `${region.name} elastic`, samples: region.traces.elasticPressureCmH2O, color, dash: '6 3',
+              });
+              if (region.traces.viscoelasticPressureCmH2O) extra.push({
+                label: `${region.name} tissue stress`, samples: region.traces.viscoelasticPressureCmH2O, color, dash: '2 4',
+              });
+            });
+          }
+          const initialMax = wave.tightVolumeScale
+            ? (Math.floor(activeTidalVolumeL * 1000 / 100) + 1) * 100
+            : key === 'pressureCmH2O' && regionalToggle ? 40 : wave.initialMax;
+          const bounds = chartBounds(overlays.length || extra.length ? [...points, ...overlays.flat(), ...potentialFlows.flat(),
+            ...extra.flatMap((track) => track.samples)] : points,
+            wave.display, wave.min, initialMax, wave.tightVolumeScale);
+          const currentPoint = points.at(-1);
+          const windowEndSeconds = currentPoint?.timeSeconds ?? 0;
+          const path = pathFor(points, wave.display, bounds.min, bounds.max, windowEndSeconds, isCapnography);
+          const zeroPosition = (bounds.max / (bounds.max - bounds.min)) * 100;
+          const showZeroLine = wave.showZeroLine && bounds.min < 0;
+          const isVolume = wave.key === 'lungVolumeL';
+          const isPressure = key === 'pressureCmH2O';
+          const alert = isPressure ? pressureAlert : undefined;
+          const capnographyAlert = isCapnography && highEtCo2Alarm;
+          const windowStartSeconds = windowEndSeconds - WAVEFORM_WINDOW_SECONDS;
+          const errorPosition = error
+            ? `${Math.max(0, Math.min(100, ((error.timeSeconds - windowStartSeconds) / WAVEFORM_WINDOW_SECONDS) * 100))}%`
+            : '0%';
+          return (
+            <article className={`wave-card${isVolume && safetyClass ? ` ${safetyClass}` : ''}${alert ? ` pressure-alert--${alert}` : ''}${capnographyAlert ? ' etco2-alert' : ''}`}
+              key={wave.key} aria-label={`${wave.title} waveform`}>
+              <div className="wave-card-head">
+                <div className="wave-name"><span className="wave-legend" style={{ background: wave.color }} /><strong>{wave.title}</strong><span>{wave.unit}</span></div>
+                <div className="wave-meta">
+                  <div className="wave-readouts">
+                    <output className="wave-readout wave-readout-current" aria-label={`Current ${wave.title.toLowerCase()}`}>
+                      <span className="wave-readout-label">Current</span>
+                      <strong className="wave-current-value" style={{ color: wave.color }}>{formatWaveValue(wave, currentPoint?.value)}</strong>
+                    </output>
+                    <output className="wave-readout wave-readout-reference" aria-label={wave.referenceName}>
+                      <span className="wave-readout-label">{wave.referenceLabel}</span>
+                      <strong className="wave-reference-value">{formatWaveValue(wave, measurements[wave.referenceMeasurementKey]?.value)}</strong>
+                    </output>
+                  </div>
+                </div>
+              </div>
+              {compareFlows ? <div className="flow-comparison-key">Regional actual flow <span>Unrestricted expiratory flow</span></div> : null}
+              {extra.length ? <div className="wave-physics-key">
+                {extra.map(({ label, color, dash }) => <span key={label} style={{ color }}>
+                  <svg viewBox="0 0 20 6" aria-hidden="true"><line x2="20" y1="3" y2="3" stroke="currentColor" strokeDasharray={dash} /></svg>{label}
+                </span>)}
+              </div> : null}
+              <div className="wave-chart">
+                <div className={`y-labels ${showZeroLine ? 'y-labels-with-zero' : ''}`}>
+                  <span>{formatScale(bounds.max)}</span>
+                  {showZeroLine ? <span className="zero-label" style={{ top: `${zeroPosition}%` }}>0</span> : null}
+                  <span>{formatScale(bounds.min)}</span>
+                </div>
+                <div className="chart-grid" aria-hidden="true">
+                  {showZeroLine ? <div className="zero-baseline" style={{ top: `${zeroPosition}%` }} /> : null}
+                  {path ? (
+                    <svg viewBox="0 0 540 110" preserveAspectRatio="none">
+                      {potentialFlows.map((samples, index) => (
+                        <path key={regionalOverlay![index].id} className="regional-overlay potential-flow"
+                          d={pathFor(samples, wave.display, bounds.min, bounds.max, windowEndSeconds)} stroke={regionalColor(index)} />
+                      ))}
+                      {overlays.map((samples, index) => (
+                        <path key={regionalOverlay![index].id} className={compareFlows ? 'regional-overlay actual-flow' : 'regional-overlay'}
+                          d={pathFor(samples, wave.display, bounds.min, bounds.max, windowEndSeconds)} stroke={regionalColor(index)} />
+                      ))}
+                      {extra.map(({ label, samples, color, dash }) => <path key={label} className="regional-overlay"
+                        d={pathFor(samples, wave.display, bounds.min, bounds.max, windowEndSeconds)} stroke={color} strokeDasharray={dash} />)}
+                      <path d={path} stroke={wave.color} />
+                    </svg>
+                  ) : null}
+                  {error && error.type !== 'co2' && isVolume ? <div className="failure-marker" style={{ left: errorPosition }}><span>Simulation Failed · {error.timeSeconds.toFixed(2)} s</span></div> : null}
+                  {!path ? <div className="chart-empty"><span className="empty-wave-icon">∿</span><span>Start simulation to generate this trace</span></div> : null}
+                </div>
+              </div>
+              {isCapnography && !measurements.endTidalCo2MmHg ? (
+                <p className="capnography-note">EtCO₂ unavailable until a valid alveolar expiration is detected.</p>
+              ) : null}
+              <div className="x-labels">
+                <span>oldest</span>
+                <span>
+                  {isPressure ? <span className="pressure-alert-status" role="status">
+                    {alert === 'cutoff' ? 'Pressure cutoff' : alert === 'alarm' ? 'High airway pressure' : null}
+                  </span> : null}
+                  {isCapnography ? <span className="etco2-alert-status" role="status">{capnographyAlert ? 'High EtCO₂' : null}</span> : null}
+                  {!alert && !capnographyAlert ? '10 s rolling window' : null}
+                </span>
+                <span>now</span>
+              </div>
+            </article>
+          );
+        })}
+        {physicsOverlay?.circuit?.valveOpening ? (
+          <article className="wave-card" aria-label="Expiratory valve opening">
+            <div className="wave-card-head"><div className="wave-name"><strong>Expiratory valve opening</strong><span>%</span></div>
+              <strong>{Math.round(100 * (physicsOverlay.circuit.valveOpening.at(-1)?.value ?? 0))}%</strong></div>
+            <div className="wave-chart"><div className="y-labels"><span>100</span><span>0</span></div>
+              <div className="chart-grid" aria-hidden="true"><svg viewBox="0 0 540 110" preserveAspectRatio="none">
+                <path stroke="#ffc38e" d={pathFor(physicsOverlay.circuit.valveOpening, (value) => value * 100, 0, 100,
+                  physicsOverlay.circuit.valveOpening.at(-1)?.timeSeconds ?? 0)} />
+              </svg></div></div>
+          </article>
+        ) : null}
+      </div>
+    </section>
+  );
+}

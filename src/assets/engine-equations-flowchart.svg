@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1250 454" fill="none" role="img" aria-labelledby="title description">
+  <title id="title">Mechanical ventilation and respiratory mechanics</title>
+  <desc id="description">Breath timing and mode determine gas delivery. Circuit pressure and endotracheal tube resistance affect regional flow. Airflow changes regional volume, recoil and tissue stress, which feed back into alveolar pressure and flow.</desc>
+  <defs>
+    <linearGradient id="panel" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#183244" stop-opacity=".82"/>
+      <stop offset="1" stop-color="#0c1d2b" stop-opacity=".64"/>
+    </linearGradient>
+    <linearGradient id="card" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#173640"/>
+      <stop offset="1" stop-color="#102831"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M1 1l6 3-6 3" stroke="#a7e4de" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <style>
+      .panel{fill:url(#panel);stroke:#49767e;stroke-width:1;stroke-dasharray:5 5}
+      .card{fill:url(#card);stroke:#649a9e;stroke-width:1}
+      .route{stroke:#a7e4de;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;marker-end:url(#arrow)}
+      .feedback{stroke:#80c4b7;stroke-dasharray:4 4}
+      .divider{stroke:#88c6c4;stroke-opacity:.44}
+      .section,.label{font:700 12px 'Segoe UI',system-ui,sans-serif;letter-spacing:1.55px;fill:#a7dcd7}
+      .label{font-size:10.5px;letter-spacing:.95px}
+      .eq{font:italic 15px 'Cambria Math','STIX Two Math','Times New Roman',serif;fill:#e4f5f4}
+      .small{font-size:13px}
+      .note{font:500 12px 'Segoe UI',system-ui,sans-serif;fill:#b9dbda}
+      .sub,.sup{font-size:70%}
+      .sub{baseline-shift:-.22em}
+      .sup{baseline-shift:.48em}
+      .roman,.sub{font-style:normal}
+      .fraction{stroke:#d4ecec;stroke-width:.8;stroke-linecap:round;stroke-linejoin:round}
+    </style>
+  </defs>
+
+  <rect class="panel" x="12" y="12" width="402" height="430" rx="15"/>
+  <rect class="panel" x="424" y="12" width="402" height="430" rx="15"/>
+  <rect class="panel" x="836" y="12" width="402" height="430" rx="15"/>
+  <path class="divider" d="M27 43H399 M439 43H811 M851 43H1223"/>
+  <text class="section" x="28" y="34">BREATH DELIVERY</text>
+  <text class="section" x="440" y="34">CIRCUIT &amp; AIRWAY</text>
+  <text class="section" x="852" y="34">REGIONAL LUNG MECHANICS</text>
+
+  <!-- Follow the solid arrows through delivery and mechanics. Dashed arrows return pressure and flow. -->
+  <path class="route" d="M207 152V173"/>
+  <path class="route" d="M207 288V309"/>
+  <path class="route" d="M386 359H399V102H440"/>
+  <path class="route" d="M619 152V173"/>
+  <path class="route" d="M619 288V309"/>
+  <path class="route" d="M798 362H842V111H852"/>
+  <path class="route" d="M1031 152V173"/>
+  <path class="route" d="M1031 288V309"/>
+  <path class="route feedback" d="M440 251H430V128H440"/>
+  <path class="route feedback" d="M852 131H809V248H798"/>
+  <path class="route feedback" d="M1210 393H1225V126H1210"/>
+
+  <g>
+    <rect class="card" x="28" y="54" width="358" height="98" rx="10"/>
+    <text class="label" x="42" y="75">SETTINGS &amp; BREATH TIMING</text>
+    <text class="eq" x="42" y="97">RR, V<tspan class="sub">T</tspan>, Q<tspan class="sub">peak</tspan>, PEEP, T<tspan class="sub">i</tspan>, T<tspan class="sub">pause</tspan>, ΔP<tspan class="sub">ctrl</tspan>, t<tspan class="sub">rise</tspan></text>
+    <text class="eq" x="42" y="117">T<tspan class="sub">b</tspan> = 60/RR; T<tspan class="sub">e</tspan> = T<tspan class="sub">b</tspan> − T<tspan class="sub">i</tspan> − T<tspan class="sub">pause</tspan></text>
+    <text class="note" x="42" y="137">Higher rate or a longer pause reduces time to exhale.</text>
+  </g>
+  <g>
+    <rect class="card" x="28" y="173" width="358" height="115" rx="10"/>
+    <text class="label" x="42" y="194">VOLUME CONTROL &amp; PRESSURE CONTROL</text>
+    <text class="eq" x="42" y="216"><tspan class="roman">VCV</tspan>   V<tspan class="sub">T</tspan> = ∫ Q<tspan class="sub">insp</tspan> dt = Q̄<tspan class="sub">insp</tspan> T<tspan class="sub">i</tspan></text>
+    <text class="note" x="42" y="233">The set flow profile determines delivery time.</text>
+    <text class="eq" x="42" y="252"><tspan class="roman">PCV</tspan>   P<tspan class="sub">target</tspan> = PEEP + ΔP<tspan class="sub">ctrl</tspan> <tspan class="roman">after the pressure rise</tspan></text>
+    <text class="note" x="42" y="270">Delivered volume depends on lung mechanics.</text>
+  </g>
+  <g>
+    <rect class="card" x="28" y="309" width="358" height="119" rx="10"/>
+    <text class="label" x="42" y="330">INSPIRATION &amp; PASSIVE EXPIRATION</text>
+    <text class="note" x="42" y="353">During inspiration, the ventilator supplies gas.</text>
+    <text class="note" x="42" y="374">During passive expiration, the expiratory valve opens</text>
+    <text class="note" x="42" y="391">and elastic recoil drives gas out of the lungs.</text>
+  </g>
+
+  <g>
+    <rect class="card" x="440" y="54" width="358" height="98" rx="10"/>
+    <text class="label" x="454" y="75">EXPIRATORY VALVE &amp; PEEP</text>
+    <text class="eq" x="454" y="100">Q<tspan class="sub">v</tspan> = a<tspan class="sub">v</tspan> <tspan class="roman">max</tspan>(0, P<tspan class="sub">aw</tspan> − PEEP)/R<tspan class="sub">circ</tspan></text>
+    <text class="note" x="454" y="120">The open valve allows outflow when airway</text>
+    <text class="note" x="454" y="137">pressure exceeds set PEEP.</text>
+  </g>
+  <g>
+    <rect class="card" x="440" y="173" width="358" height="115" rx="10"/>
+    <text class="label" x="454" y="194">CIRCUIT PRESSURE &amp; STORAGE</text>
+    <text class="eq" x="454" y="217">ΔS = C<tspan class="sub">circ</tspan> ΔP<tspan class="sub">aw</tspan></text>
+    <text class="eq" x="454" y="238">dS/dt = Q<tspan class="sub">in</tspan> − Q<tspan class="sub">p</tspan> − Q<tspan class="sub">v</tspan></text>
+    <text class="note" x="454" y="260">As pressure rises, some gas compresses in the circuit.</text>
+  </g>
+  <g>
+    <rect class="card" x="440" y="309" width="358" height="119" rx="10"/>
+    <text class="label" x="454" y="330">ENDOTRACHEAL TUBE &amp; PRESSURE DROP</text>
+    <text class="eq" x="454" y="353">P<tspan class="sub">aw</tspan> − P<tspan class="sub">trach</tspan> = K<tspan class="sub">1,ett</tspan> Q<tspan class="sub">p</tspan> + K<tspan class="sub">2,ett</tspan> Q<tspan class="sub">p</tspan> |Q<tspan class="sub">p</tspan>|</text>
+    <text class="eq" x="454" y="374">Q<tspan class="sub">p</tspan> = ∑<tspan class="sub">i</tspan> q<tspan class="sub">i</tspan>; D<tspan class="sub">i</tspan> = P<tspan class="sub">trach</tspan> − P<tspan class="sub">alv,i</tspan></text>
+    <text class="note" x="454" y="396">Resistance across the tube separates proximal</text>
+    <text class="note" x="454" y="412">airway pressure from tracheal pressure during flow.</text>
+  </g>
+
+  <g>
+    <rect class="card" x="852" y="54" width="358" height="98" rx="10"/>
+    <text class="label" x="866" y="75">REGIONAL FLOW &amp; EXPIRATORY FLOW LIMITATION</text>
+    <text class="eq small" x="866" y="93">D<tspan class="sub">i</tspan> ≥ 0: q<tspan class="sub">i</tspan> = D<tspan class="sub">i</tspan>/R<tspan class="sub">insp,i</tspan> <tspan class="roman">for linear inflow</tspan></text>
+    <text class="eq small" x="866" y="115">D<tspan class="sub">i</tspan> &lt; 0: q<tspan class="sub">free,i</tspan> =</text>
+    <text class="eq small" x="1035" y="104" text-anchor="middle">2D<tspan class="sub">i</tspan></text>
+    <path class="fraction" d="M951 109H1125 M1008 119l3 -2 4 7 5 -13H1124"/>
+    <text class="eq small" x="954" y="123">K<tspan class="sub">1,i</tspan>(G<tspan class="sub">i</tspan>) +</text>
+    <text class="eq small" x="1022" y="123">K<tspan class="sub">1,i</tspan>(G<tspan class="sub">i</tspan>)<tspan class="sup">2</tspan> + 4K<tspan class="sub">2,i</tspan>|D<tspan class="sub">i</tspan>|</text>
+    <text class="eq small" x="866" y="142">q<tspan class="sub">i</tspan> = <tspan class="roman">max</tspan>(q<tspan class="sub">free,i</tspan>, −q<tspan class="sub">max,i</tspan>) <tspan class="roman">when outward flow is limited</tspan></text>
+  </g>
+  <g>
+    <rect class="card" x="852" y="173" width="358" height="115" rx="10"/>
+    <text class="label" x="866" y="194">REGIONAL VOLUME &amp; GAS TRAPPING</text>
+    <text class="eq" x="866" y="216">dV<tspan class="sub">i</tspan>/dt = q<tspan class="sub">i</tspan>; G<tspan class="sub">i</tspan> = G<tspan class="sub">0,i</tspan> + V<tspan class="sub">i</tspan></text>
+    <text class="eq" x="866" y="235">V<tspan class="sub">trap</tspan> = ∑<tspan class="sub">i</tspan> (V<tspan class="sub">EE,i</tspan> − V<tspan class="sub">eq,i</tspan>)</text>
+    <text class="eq" x="866" y="254">τ<tspan class="sub">exp,i</tspan> = R<tspan class="sub">exp,i</tspan> C<tspan class="sub">i</tspan> <tspan class="roman">for a linear compartment</tspan></text>
+    <text class="note" x="866" y="272">Incomplete expiration leaves volume above equilibrium.</text>
+  </g>
+  <g>
+    <rect class="card" x="852" y="309" width="358" height="119" rx="10"/>
+    <text class="label" x="866" y="330">RECOIL, TISSUE STRESS &amp; ALVEOLAR PRESSURE</text>
+    <text class="eq" x="866" y="352">C<tspan class="sub">i</tspan> = dV<tspan class="sub">i</tspan>/dP<tspan class="sub">el,i</tspan></text>
+    <text class="note" x="866" y="369">At high volumes, compliance can fall.</text>
+    <text class="eq" x="866" y="389">dP<tspan class="sub">ve,i</tspan>/dt = K<tspan class="sub">ve,i</tspan> q<tspan class="sub">i</tspan> − P<tspan class="sub">ve,i</tspan>/τ<tspan class="sub">ve,i</tspan></text>
+    <text class="eq" x="866" y="409">P<tspan class="sub">alv,i</tspan> = P<tspan class="sub">el,i</tspan> + P<tspan class="sub">ve,i</tspan></text>
+  </g>
+</svg>

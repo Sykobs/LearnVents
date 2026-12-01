@@ -1,0 +1,86 @@
+{
+  "mode": "vcv",
+  "counts": {
+    "tested": 720,
+    "mechanicsConverged": 720,
+    "mechanicallyEligible": 540,
+    "gasConverged": 346,
+    "eligible": 77,
+    "cutoff": 0,
+    "unavailable": {
+      "not-yet-converged": 194
+    },
+    "byPattern": {
+      "full-ramp": 24,
+      "sine": 23,
+      "square": 12,
+      "half-ramp": 18
+    }
+  },
+  "live": [
+    {
+      "change": {
+        "tidalVolumeL": 0.48,
+        "inspiratoryFlowLps": 1.3333333333333333,
+        "flowPattern": "full-ramp",
+        "respiratoryRateBpm": 10
+      },
+      "key": "full-ramp",
+      "autoPeep": 4.882525091561181,
+      "patientVt": 0.42824177512632366,
+      "predictedCo2": 71.39393344661352,
+      "pressureLimited": false,
+      "timeSeconds": 52.29,
+      "actualAutoPeep": 4.8964653281754735,
+      "actualVt": 0.4281708770553051
+    },
+    {
+      "change": {
+        "tidalVolumeL": 0.48,
+        "inspiratoryFlowLps": 1.3333333333333333,
+        "flowPattern": "sine",
+        "respiratoryRateBpm": 10
+      },
+      "key": "sine",
+      "autoPeep": 4.782452742053195,
+      "patientVt": 0.4267905322403307,
+      "predictedCo2": 71.49762795450313,
+      "pressureLimited": false,
+      "timeSeconds": 52.29,
+      "actualAutoPeep": 4.801100772590237,
+      "actualVt": 0.42671074405817316
+    },
+    {
+      "change": {
+        "tidalVolumeL": 0.48,
+        "inspiratoryFlowLps": 0.6666666666666666,
+        "flowPattern": "square",
+        "respiratoryRateBpm": 10
+      },
+      "key": "square",
+      "autoPeep": 4.560753680310971,
+      "patientVt": 0.4076762899013841,
+      "predictedCo2": 75.61732466589925,
+      "pressureLimited": false,
+      "timeSeconds": 40.29,
+      "actualAutoPeep": 4.6086486731976395,
+      "actualVt": 0.4074614848975031
+    },
+    {
+      "change": {
+        "tidalVolumeL": 0.48,
+        "inspiratoryFlowLps": 1.6666666666666667,
+        "flowPattern": "half-ramp",
+        "respiratoryRateBpm": 11
+      },
+      "key": "half-ramp",
+      "autoPeep": 4.893068464361942,
+      "patientVt": 0.3856454668529695,
+      "predictedCo2": 74.18549867998493,
+      "pressureLimited": false,
+      "timeSeconds": 58.84,
+      "actualAutoPeep": 4.908949107791085,
+      "actualVt": 0.3855915507676265
+    }
+  ]
+}

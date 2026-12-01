@@ -1,0 +1,514 @@
+import type { EquipmentFaultConfiguration } from './engine/equipmentFaults';
+
+export type VentilatorMode = 'VC-CMV';
+export type FlowPattern = 'square' | 'full-ramp' | 'half-ramp' | 'sine';
+
+/** Internal settings use litres and litres per second; the UI converts from mL and L/min. */
+export type VentilationModeSettings =
+  | { mode: 'VCV' }
+  | { mode: 'PCV'; pressureAbovePeepCmH2O: number; inspiratoryTimeSeconds: number; pressureRiseTimeSeconds: number };
+
+export interface ActiveVentilatorEquipment {
+  sourceResponseSeconds: number;
+  valveResponseSeconds: number;
+  makeupResponseSeconds: number;
+  maximumSourceFlowLps: number;
+  maximumMakeupFlowLps: number;
+  pressureGainLpsPerCmH2O: number;
+  makeupGainLpsPerCmH2O: number;
+  /** Analytical limiting fixture for pressure regulation without circuit storage. */
+  idealPressureRegulation?: boolean;
+  alarmRules?: Partial<Record<EquipmentAlarmKind, EquipmentAlarmRule>>;
+  alarms: { minimumInspiredVtL: number; minimumExpiredVtL: number; minimumMinuteVentilationLpm: number;
+    pressureToleranceCmH2O: number; delaySeconds: number; targetDelaySeconds?: number; highPressureDelaySeconds?: number };
+}
+
+export interface EndotrachealTube {
+  linearCmH2OPerLps: number;
+  quadraticCmH2OPerLpsSquared: number;
+}
+
+export type EquipmentAlarmKind = 'high-pressure' | 'pressure-limit' | 'low-inspired-volume' |
+  'low-expired-volume' | 'high-expired-volume' | 'low-minute-ventilation' | 'low-target-pressure' | 'low-peep' |
+  'high-peep' | 'low-airway-pressure' | 'excessive-leak' | 'possible-disconnection' | 'possible-ett-obstruction' |
+  'high-etco2' | 'invalid-etco2';
+
+export type EquipmentAlarmPriority = 'advisory' | 'warning' | 'urgent';
+export interface EquipmentAlarmRule {
+  activationThreshold?: number;
+  clearingThreshold?: number;
+  delaySeconds?: number;
+  priority?: EquipmentAlarmPriority;
+}
+
+export interface ActiveEquipmentAlarm {
+  kind: EquipmentAlarmKind;
+  priority: EquipmentAlarmPriority;
+  acknowledged: boolean;
+  activeSeconds: number;
+}
+
+export interface ClearedEquipmentAlarm {
+  readonly kind: EquipmentAlarmKind;
+  readonly priority: EquipmentAlarmPriority;
+  readonly timeSeconds: number;
+}
+
+export interface EquipmentAlarmEvent {
+  kind: EquipmentAlarmKind;
+  breathNumber: number;
+  timeSeconds: number;
+  actual: number;
+  limit: number;
+}
+
+export interface VentilatorSettings {
+  tidalVolumeL: number;
+  respiratoryRateBpm: number;
+  peepCmH2O: number;
+  fio2Percent: number;
+  /** Set peak inspiratory flow, including for variable flow patterns. */
+  inspiratoryFlowLps: number;
+  flowPattern?: FlowPattern;
+  /** Linear rise to peak on square and ramp profiles. The sine profile has its own rise. */
+  inspiratoryRiseTimeSeconds?: number;
+  inspiratoryPauseSeconds: number;
+  ventilation?: VentilationModeSettings;
+  highPressureAlarmCmH2O?: number;
+  inspiratoryPressureCutoffCmH2O?: number;
+  highEtCo2AlarmMmHg?: number;
+}
+
+/** Fixed scenario properties for the passive patient model. */
+export interface PatientMechanics {
+  complianceLPerCmH2O: number;
+  /** Inspiratory resistance, also used for expiration unless an override is supplied. */
+  airwayResistanceCmH2OPerLps: number;
+  expiratoryResistanceCmH2OPerLps?: number;
+  notes: string;
+}
+
+export interface LungCompartment {
+  id: string;
+  name: string;
+  /** Reference compliance C0 at and below the stiffening threshold. */
+  complianceLPerCmH2O: number;
+  nonlinearCompliance?: NonlinearCompliance;
+  viscoelasticity?: { enabled: boolean; stiffnessCmH2OPerL: number; relaxationTimeSeconds: number };
+  inspiratoryResistanceCmH2OPerLps: number;
+  expiratoryResistanceCmH2OPerLps: number;
+  nonlinearExpiration?: NonlinearExpiration;
+  baselineGasVolumeL: number;
+  perfusionWeight: number;
+}
+
+export interface NonlinearCompliance {
+  enabled: boolean;
+  stiffeningThresholdL: number;
+  stiffeningScaleL: number;
+}
+
+export interface NonlinearExpiration {
+  quadraticResistanceCmH2OPerLpsSquared: number;
+  referenceGasVolumeL: number;
+  resistanceVolumeExponent: number;
+  flowLimitationEnabled: boolean;
+  referenceMaxFlowLps: number;
+  flowLimitVolumeExponent: number;
+}
+
+export interface RegionalExpirationState {
+  effectiveResistanceCmH2OPerLps: number;
+  referenceResistanceCmH2OPerLps: number;
+  maximumFlowLps: number | null;
+  unrestrictedFlowLps: number | null;
+  actualFlowLps: number | null;
+  flowLimited: boolean;
+}
+
+export interface RegionalMechanicsState {
+  id: string;
+  name: string;
+  volumeL: number;
+  flowLps: number;
+  alveolarPressureCmH2O: number;
+  elasticPressureCmH2O: number;
+  viscoelasticPressureCmH2O: number;
+  endExpiratoryAlveolarPressureCmH2O: number;
+  endExpiratoryElasticPressureCmH2O: number;
+  alveolarCo2MmHg: number | null;
+  expiratoryTimeConstantSeconds: number;
+  expiration: RegionalExpirationState;
+  endInspiratoryVolumeL: number | null;
+  endExpiratoryVolumeL: number;
+  endExpiratoryExcessVolumeL: number;
+  inspiredVolumeL: number | null;
+  expiredVolumeL: number | null;
+  autoPeepCmH2O: number;
+  elastic: {
+    referenceComplianceLPerCmH2O: number;
+    instantaneousComplianceLPerCmH2O: number;
+    endExpiratoryComplianceLPerCmH2O: number;
+    endInspiratoryComplianceLPerCmH2O: number | null;
+    tidalComplianceLPerCmH2O: number | null;
+    stiffnessRatio: number;
+    complianceFraction: number;
+    tidalStartVolumeL: number;
+  };
+  traces: Pick<WaveformSeries, 'pressureCmH2O' | 'flowLps' | 'lungVolumeL'> & {
+    unrestrictedExpirationLps: { timeSeconds: number; value: number | null }[];
+    elasticPressureCmH2O?: WaveformPoint[];
+    viscoelasticPressureCmH2O?: WaveformPoint[];
+  };
+}
+
+export type PBWReferenceEquation = 'male' | 'female';
+
+export interface PatientProfile {
+  heightCm: number;
+  pbwReferenceEquation: PBWReferenceEquation;
+}
+
+export interface AutoPeepSafetyRules {
+  acceptableAutoPeepCmH2O: number;
+  excessiveAutoPeepCmH2O: number;
+  terminalPplatCmH2O: number;
+  minimumMeaningfulImprovementCmH2O: number;
+  measurementToleranceCmH2O: number;
+  maximumUnsafeExposureSeconds: number;
+  /** Initial simulated time before sustained AutoPEEP exposure starts accumulating. */
+  initialAssessmentSeconds?: number;
+  maximumRecoveryEvaluationSeconds: number;
+  successAutoPeepThresholdCmH2O: number;
+  successDurationSeconds: number;
+}
+
+export type HyperinflationStatus = 'stable' | 'worsening' | 'persistently-elevated' | 'recovering' | 'critical';
+
+export interface AutoPeepSafetyState {
+  autoPeepCmH2O: number;
+  hyperinflationStatus: HyperinflationStatus;
+  criticalErrorElapsedSeconds: number;
+  criticalErrorActive: boolean;
+  recoveryEvaluationActive: boolean;
+  recoveryEvaluationElapsedSeconds: number;
+  recoveryCycleElapsedSeconds: number;
+  recoveryStartAutoPeepCmH2O: number | null;
+  recoveryLastAutoPeepCmH2O: number | null;
+  recoveryHasConfirmedImprovement: boolean;
+  successConditionElapsedSeconds: number;
+  successConditionActive: boolean;
+  regionalTrappingActive?: boolean;
+  regionalWorseningCmH2O?: number;
+  regionalOverdistensionActive?: boolean;
+  regionalOverdistensionCmH2O?: number;
+  lastEndExpiratoryAutoPeepCmH2O: number;
+  lastEndExpiratorySafetyAutoPeepCmH2O: number;
+}
+
+export type SimulationErrorType = 'critical' | 'terminal';
+
+export type Co2FailureReason = 'sustained-hypercapnia' | 'critical-hypercapnia' | 'no-effective-ventilation';
+
+export interface GasExchangeConfiguration {
+  deadSpaceL: number;
+  co2ProductionMlPerMin: number;
+  initialAlveolarCo2MmHg: number;
+  co2DistributionVolumeL: number;
+  safety: {
+    warningMmHg: number;
+    sustainedMmHg: number;
+    sustainedDurationSeconds: number;
+    criticalMmHg: number;
+    criticalDurationSeconds: number;
+    noVentilationWarningSeconds: number;
+    noVentilationFailureSeconds: number;
+    maximumRecoveryEvaluationSeconds: number;
+    minimumRecoveryDropMmHg: number;
+  };
+  completion: {
+    minimumTidalVolumeL: number;
+    maximumTidalVolumeL: number;
+    minimumAlveolarVentilationLpm: number;
+    maximumCo2MmHg: number;
+    observationSeconds: number;
+  };
+}
+
+export interface GasExchangeState {
+  alveolarCo2MmHg: number;
+  systemicCo2MmHg?: number;
+  lastBreathAlveolarVentilationLpm: number | null;
+  trend: WaveformPoint[];
+  warningActive: boolean;
+  noVentilationAlarm: boolean;
+  secondsWithoutEffectiveVentilation: number;
+  sustainedExposureSeconds: number;
+  criticalExposureSeconds: number;
+  recoveryActive: boolean;
+}
+
+export type SimulationError =
+  | {
+      type: 'critical';
+      timeSeconds: number;
+      autoPeepCmH2O: number;
+      durationSeconds: number;
+      thresholdCmH2O: number;
+      regionalTrapping?: boolean;
+      regionalOverdistension?: boolean;
+    }
+  | {
+      type: 'terminal';
+      timeSeconds: number;
+      plateauPressureCmH2O: number;
+      thresholdCmH2O: number;
+    }
+  | {
+      type: 'co2';
+      reason: Co2FailureReason;
+      timeSeconds: number;
+      alveolarCo2MmHg: number;
+      durationSeconds: number;
+      thresholdMmHg: number | null;
+    };
+
+export interface SimulationSuccess {
+  incompletePressureAssessmentCmH2O?: number;
+  timeSeconds: number;
+  initialAutoPeepCmH2O: number;
+  autoPeepCmH2O: number;
+  targetAutoPeepCmH2O: number;
+  durationSeconds: number;
+  initialSettings: VentilatorSettings;
+  settingsAtSuccess: VentilatorSettings;
+  unassessedPeakPressureAbovePeepCmH2O?: number;
+  gasExchange?: {
+    initialAlveolarCo2MmHg: number;
+    alveolarCo2MmHg: number;
+    alveolarVentilationLpm: number;
+    systemic?: boolean;
+  };
+  regionalChanges?: { id: string; name: string; initialAutoPeepCmH2O: number; finalAutoPeepCmH2O: number }[];
+}
+
+export interface WaveformPoint {
+  timeSeconds: number;
+  value: number;
+}
+
+export interface VentilatorLoopPosition {
+  volumeL: number;
+  flowLps: number;
+  pressureCmH2O: number;
+}
+
+export interface VentilatorLoopSample extends VentilatorLoopPosition {
+  sensorVolumeL?: number;
+  lungFlowLps?: number;
+  timeSeconds: number;
+  sequence: number;
+  phase: Exclude<RespiratoryPhase, 'ready'>;
+  regions: readonly VentilatorLoopPosition[];
+}
+
+export interface VentilatorLoopBreath {
+  breathNumber: number;
+  startVolumeL: number;
+  equilibriumVolumeL: number;
+  tidalVolumeL: number;
+  peakFlowLps: number;
+  pressureScaleHintCmH2O: number;
+  /** Actual last expiratory state at the same timestamp as this breath's first sample. */
+  entry?: VentilatorLoopSample;
+  samples: readonly VentilatorLoopSample[];
+}
+
+export interface VentilatorLoopHistory {
+  current: VentilatorLoopBreath | null;
+  previous: VentilatorLoopBreath | null;
+  reference: VentilatorLoopBreath | null;
+}
+
+export interface WaveformSeries {
+  pressureCmH2O: WaveformPoint[];
+  flowLps: WaveformPoint[];
+  lungVolumeL: WaveformPoint[];
+  capnographyMmHg: { timeSeconds: number; value: number | null }[];
+}
+
+export interface MeasurementRecord {
+  value: number;
+  breathNumber: number;
+  timestampSeconds: number;
+  incompleteEquilibration?: boolean;
+}
+
+/** Values generated from model mechanics or completed measurement holds; never scripted observations. */
+export interface SimulationMeasurements {
+  expiratoryTimeConstantSeconds: MeasurementRecord | null;
+  inspiratoryExpiratoryRatio: MeasurementRecord | null;
+  autoPeepCmH2O: MeasurementRecord | null;
+  deliveredMinusExpiredTidalVolumeL: MeasurementRecord | null;
+  deliveredTidalVolumeL: MeasurementRecord | null;
+  peakInspiratoryPressureCmH2O: MeasurementRecord | null;
+  plateauPressureCmH2O: MeasurementRecord | null;
+  peakInspiratoryFlowLps: MeasurementRecord | null;
+  totalPeepCmH2O: MeasurementRecord | null;
+  exhaledTidalVolumeL: MeasurementRecord | null;
+  airwayResistanceCmH2OPerLps: MeasurementRecord | null;
+  staticComplianceLPerCmH2O: MeasurementRecord | null;
+  dynamicComplianceLPerCmH2O: MeasurementRecord | null;
+  drivingPressureCmH2O: MeasurementRecord | null;
+  endTidalCo2MmHg: MeasurementRecord | null;
+}
+
+export interface MeasurementHistoryEntry {
+  metric: keyof SimulationMeasurements;
+  record: MeasurementRecord;
+}
+
+export interface ScriptedObservation {
+  id: string;
+  label: string;
+  text: string;
+}
+
+export interface SimulationScenario {
+  id: string;
+  title: string;
+  subtitle: string;
+  level: string;
+  durationLabel: string;
+  mode: VentilatorMode;
+  initialSettings: VentilatorSettings;
+  /** Initial volume above the passive equilibrium at initial set PEEP. Defaults to zero. */
+  initialLungVolumeAbovePeepL?: number;
+  patientMechanics: PatientMechanics;
+  patientProfile: PatientProfile;
+  autoPeepSafetyRules: AutoPeepSafetyRules;
+  gasExchange?: GasExchangeConfiguration;
+  compartments?: readonly LungCompartment[];
+  /** Common patient-side to pressure-regulator resistance during open expiration. */
+  expiratoryCircuitResistanceCmH2OPerLps?: number;
+  circuitComplianceLPerCmH2O?: number;
+  ventilatorEquipment?: ActiveVentilatorEquipment;
+  equipmentFaults?: EquipmentFaultConfiguration;
+  endotrachealTube?: EndotrachealTube;
+  /** Optional maximum additional source flow above the nominal profile. */
+  complianceCompensationMaxFlowLps?: number;
+  regionalExchangeConductanceLpm?: number;
+  learningObjectives: string[];
+  scriptedObservations: ScriptedObservation[];
+}
+
+export type SimulationStatus = 'ready' | 'running' | 'paused' | 'failed' | 'completed';
+export type ScenarioCompletionBlocker =
+  | 'end-expiratory-autopeep'
+  | 'absolute-distension'
+  | 'regional-trapping'
+  | 'regional-overdistension'
+  | 'mechanics-forecast-unavailable'
+  | 'projected-autopeep'
+  | 'projected-regional-trapping'
+  | 'projected-regional-overdistension'
+  | 'projected-plateau'
+  | 'invalid-expiration'
+  | 'tidal-volume'
+  | 'alveolar-ventilation'
+  | 'current-co2'
+  | 'co2-forecast-unavailable'
+  | 'projected-co2';
+
+export type HoldMode = 'inspiratory' | 'expiratory';
+export type RespiratoryPhase =
+  | 'ready'
+  | 'inspiration'
+  | 'inspiratory-pause'
+  | 'inspiratory-hold'
+  | 'expiration'
+  | 'expiratory-hold';
+
+export interface ManeuverEvent {
+  mode: HoldMode;
+  breathNumber: number;
+  startedAtSeconds: number;
+  endedAtSeconds: number;
+  durationSeconds: number;
+  extendedBreath: true;
+}
+
+export interface SimulationState {
+  scenarioId: string;
+  status: SimulationStatus;
+  phase: RespiratoryPhase;
+  settings: VentilatorSettings;
+  activeSettings: VentilatorSettings;
+  pendingSettings: VentilatorSettings | null;
+  holdRequest: HoldMode | null;
+  holdActive: HoldMode | null;
+  simulationTimeSeconds: number;
+  breathNumber: number;
+  phaseElapsedSeconds: number;
+  /** Persistent volume above the passive equilibrium at active set PEEP. */
+  lungVolumeL: number;
+  breathExtendedSeconds: number;
+  waveforms: WaveformSeries;
+  measurements: SimulationMeasurements;
+  autoPeepSafety: AutoPeepSafetyState;
+  gasExchange: GasExchangeState | null;
+  regions?: RegionalMechanicsState[];
+  totalTrappedVolumeL?: number;
+  regionalGasInventory?: { systemic: number; regional: number[]; deadSpace: number; circuit: number; eliminated: number; produced: number;
+    emittedByPath?: { valve: number; circuitLeak: number; cuff: number; ventilatorOutlet: number; patientOutlet: number } };
+  circuit?: {
+    pressureCmH2O: number;
+    storedVolumeL: number;
+    sourceFlowLps: number;
+    patientFlowLps: number;
+    valveFlowLps: number;
+    patientOnlyEquilibriumCmH2O: number;
+    closedSystemEquilibriumCmH2O: number;
+    commandedTidalVolumeL: number | null;
+    sourceTidalVolumeL: number | null;
+    patientTidalVolumeL: number | null;
+    grossPatientInspiredVolumeL?: number | null;
+    storageChangeL?: number | null;
+    postInspiratorySourceL?: number;
+    trachealPressureCmH2O?: number;
+    targetPressureCmH2O?: number | null;
+    makeupFlowLps?: number;
+    valveOpening?: number;
+    patientConnected?: boolean;
+    lungFlowLps?: number;
+    ettFlowLps?: number;
+    circuitLeakFlowLps?: number;
+    cuffLeakFlowLps?: number;
+    outletFlowLps?: number;
+    ettInspiredVolumeL?: number | null;
+    ettExpiredVolumeL?: number | null;
+    lungExpiredVolumeL?: number | null;
+  };
+  circuitTraces?: {
+    sourceFlowLps: WaveformPoint[]; valveFlowLps: WaveformPoint[]; storedVolumeL: WaveformPoint[];
+    makeupFlowLps?: WaveformPoint[]; valveOpening?: WaveformPoint[]; trachealPressureCmH2O?: WaveformPoint[];
+    targetPressureCmH2O?: { timeSeconds: number; value: number | null }[];
+  };
+  ventilatorLoops?: VentilatorLoopHistory;
+  regionalPredictionLimits?: { mechanicsSeconds?: number; co2Seconds?: number; reason?: string };
+  equipmentAlarms?: EquipmentAlarmEvent[];
+  activeEquipmentAlarms?: EquipmentAlarmKind[];
+  equipmentAlarmDetails?: ActiveEquipmentAlarm[];
+  clearedEquipmentAlarms?: ClearedEquipmentAlarm[];
+  lastHighPressureAlarmAtSeconds?: number | null;
+  pressureLimitedBreath?: { breathNumber: number; timeSeconds: number; patientVolumeL: number } | null;
+  minuteVentilationLpm?: number | null;
+  error: SimulationError | null;
+  success: SimulationSuccess | null;
+  /** Null until the first breath under the active settings has been assessed. */
+  completionBlockers: ScenarioCompletionBlocker[] | null;
+  sandboxMode: boolean;
+  measurementHistory: MeasurementHistoryEntry[];
+  maneuverEvents: ManeuverEvent[];
+}
+
