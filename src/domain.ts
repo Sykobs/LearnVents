@@ -5,9 +5,55 @@ export type VentilatorMode = 'VC-CMV';
 export type FlowPattern = 'square' | 'full-ramp' | 'half-ramp' | 'sine';
 
 /** Internal settings use litres and litres per second; the UI converts from mL and L/min. */
-export type VentilationModeSettings =
+export type MandatoryVentilationMode =
   | { mode: 'VCV' }
   | { mode: 'PCV'; pressureAbovePeepCmH2O: number; inspiratoryTimeSeconds: number; pressureRiseTimeSeconds: number };
+
+export type PatientTrigger =
+  | { kind: 'flow'; thresholdLps: number }
+  | { kind: 'pressure'; dropCmH2O: number };
+
+export interface PressureSupportSettings {
+  mode: 'PSV';
+  pressureSupportCmH2O: number;
+  pressureRiseTimeSeconds: number;
+  trigger: PatientTrigger;
+  expiratoryTriggerPercent: number;
+  maximumInspiratorySeconds: number;
+  apneaDelaySeconds: number;
+  backup: MandatoryVentilationMode;
+}
+
+export type VentilationModeSettings = MandatoryVentilationMode | PressureSupportSettings;
+
+export interface SpontaneousBreathingSettings {
+  respiratoryRateBpm: number;
+  inspiratoryEffortCmH2O: number;
+  effortDurationSeconds: number;
+  cardiacAmplitudeCmH2O: number;
+  heartRateBpm: number;
+}
+
+export type PressureSupportCycle = 'ets' | 'time-limit' | 'pressure-cutoff';
+
+export interface BreathingEvent {
+  timeSeconds: number;
+  kind: 'heartbeat' | 'effort' | 'patient-trigger' | 'auto-trigger' | 'backup' | 'cycle';
+  cycle?: PressureSupportCycle;
+}
+
+export interface SpontaneousBreathingState {
+  settings: SpontaneousBreathingSettings;
+  heartRateFromCirculation: boolean;
+  musclePressureCmH2O: number;
+  cardiacPressureCmH2O: number;
+  awaitingTrigger: boolean;
+  hasBreath: boolean;
+  backupActive: boolean;
+  apneaRemainingSeconds: number | null;
+  lastCycle: PressureSupportCycle | null;
+  events: readonly BreathingEvent[];
+}
 
 export interface ActiveVentilatorEquipment {
   sourceResponseSeconds: number;
@@ -569,6 +615,7 @@ export interface SimulationScenario {
   gasExchange?: GasExchangeConfiguration;
   compartments?: readonly LungCompartment[];
   thoracicMechanics?: ThoracicMechanics;
+  spontaneousBreathing?: SpontaneousBreathingSettings;
   initialRegionalDistendingVolumesL?: readonly number[];
   regionalForecastHorizonSeconds?: number;
   cardiovascular?: CardiovascularConfiguration;
@@ -629,10 +676,12 @@ export interface ManeuverEvent {
   endedAtSeconds: number;
   durationSeconds: number;
   extendedBreath: true;
+  interruptedByEffort?: true;
 }
 
 export interface SimulationState {
   ardsAssessment?: ArdsAssessmentState;
+  spontaneousBreathing?: SpontaneousBreathingState;
   scenarioId: string;
   status: SimulationStatus;
   phase: RespiratoryPhase;

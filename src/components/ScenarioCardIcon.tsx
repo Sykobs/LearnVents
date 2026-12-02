@@ -1,6 +1,11 @@
 import type { ReactNode } from 'react';
 
 const icons: Record<string, ReactNode> = {
+  'cardiac-auto-trigger': <>
+    <path className="scenario-glyph-muted" d="M5 33h82" />
+    <path className="scenario-glyph-rose" d="M5 33h10l4-5 4 11 5-23 5 17h10l4-5 4 11 5-23 5 17h10l4-5 4 11 5-23 3 17" />
+    <path className="scenario-glyph-mint" d="M5 43h24V8h13v35h14V8h13v35h18" />
+  </>,
   'severe-asthma': <>
     <path d="M4 28h84" className="scenario-trace-axis scenario-trace-baseline" />
     <path className="scenario-trace-line" d="M4 32h12C20 31 21 9 28 9s15 8 25 19c2 3 1 14 4 14 9-4 19-8 31-9" />

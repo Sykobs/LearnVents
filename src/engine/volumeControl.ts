@@ -1,5 +1,6 @@
 import type { VentilatorSettings } from '../domain';
 import { FLOW_PATTERNS, MEAN_TO_PEAK_RATIO } from './inspiratoryFlow';
+import { backupSettings, validatePressureSupport } from './pressureSupport';
 
 export interface BreathTiming {
   cycleTimeSeconds: number;
@@ -41,6 +42,10 @@ export function validateVentilatorSettings(settings: VentilatorSettings): string
   if ([alarm, cutoff].some((value) => value !== undefined && (!Number.isFinite(value) || value <= settings.peepCmH2O))) {
     return 'The pressure alarm and cutoff must be above set PEEP.';
   }
+  if (settings.ventilation?.mode === 'PSV') {
+    const error = validatePressureSupport(settings, settings.ventilation);
+    return error ?? validateVentilatorSettings(backupSettings(settings, settings.ventilation));
+  }
   if (settings.ventilation?.mode === 'PCV') {
     const { pressureAbovePeepCmH2O: pressure, inspiratoryTimeSeconds: ti, pressureRiseTimeSeconds: rise } = settings.ventilation;
     if (![pressure, ti, rise].every(Number.isFinite) || pressure <= 0 || ti <= 0 || rise < 0 || rise > ti) {
@@ -76,6 +81,7 @@ export function calculateBreathTiming(settings: VentilatorSettings): BreathTimin
 }
 
 function breathTiming(settings: VentilatorSettings): BreathTiming {
+  if (settings.ventilation?.mode === 'PSV') return breathTiming(backupSettings(settings, settings.ventilation));
   const cycleTimeSeconds = 60 / settings.respiratoryRateBpm;
   if (settings.ventilation?.mode === 'PCV') {
     const { inspiratoryTimeSeconds, pressureRiseTimeSeconds } = settings.ventilation;
@@ -101,6 +107,7 @@ function breathTiming(settings: VentilatorSettings): BreathTiming {
 
 /** Returns the expiratory part of the I:E ratio using the complete set inspiratory time. */
 export function calculateInspiratoryExpiratoryRatio(settings: VentilatorSettings): number {
+  if (settings.ventilation?.mode === 'PSV') return calculateInspiratoryExpiratoryRatio(backupSettings(settings, settings.ventilation));
   const timing = calculateBreathTiming(settings);
   const completeInspiratoryTime = timing.inspiratoryTimeSeconds + (settings.ventilation?.mode === 'PCV' ? 0 : settings.inspiratoryPauseSeconds);
   return timing.expiratoryTimeSeconds / completeInspiratoryTime;

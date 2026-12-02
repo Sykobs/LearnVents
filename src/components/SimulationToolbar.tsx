@@ -49,7 +49,7 @@ export function SimulationToolbar({ session, onStart, onPause, onReset, onInspir
           return (
             <button
               className={`button button-hold button-hold-${mode} ${active ? 'is-active' : ''} ${queued ? 'is-pending' : ''}`}
-              disabled={(!running && !canCease) || (holdMode !== null && !canCease)}
+              disabled={(!running && !canCease) || (holdMode !== null && !canCease) || session.spontaneousBreathing?.hasBreath === false}
               key={mode}
               onClick={handleHold[mode]}
               type="button"

@@ -176,6 +176,13 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
   color: #e1ebf5; background: #101b29; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
 .ventilator-alarm-limits { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr)); gap: .65rem; min-width: 0; margin: .15rem 0 0; padding: .45rem .75rem .75rem; border: 1px solid var(--line); border-radius: .65rem; }
 .ventilator-alarm-pair { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.psv-settings > .regional-toggle, .psv-settings > .regional-note { grid-column: 1 / -1; margin: .1rem 0; }
+.patient-drive-settings { margin: .9rem 0 0; }
+.psv-status { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem 1rem; padding: .7rem 1rem; border: 1px solid var(--line); border-radius: .65rem; color: var(--muted); background: #121e2b; }
+.psv-status strong { color: var(--mint); font-size: .95rem; }
+.psv-status span { font-size: .875rem; }
+.psv-status-backup { border-color: #ae833a; }
+.psv-status-backup strong { color: #ffcf7d; }
 .ventilator-alarm-limits legend { padding: 0 .3rem; color: #d2dbe7; font-size: .9375rem; font-weight: 650; }
 .equipment-alarm-panel { min-width: 0; padding: .75rem 1rem; border: 1px solid var(--line); border-radius: .75rem; background: #111c2b; }
 .equipment-alarm-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .45rem 1rem; }

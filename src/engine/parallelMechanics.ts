@@ -114,7 +114,7 @@ export class ParallelMechanics {
   }
 
   equilibriumVolumes(peep: number, fixedFractions?: readonly number[]): readonly number[] {
-    if (this.dynamics?.thoracicEnabled) return this.communicatingEquilibriumAtPressure(peep, this.volumesL, true, fixedFractions).volumes;
+    if (this.dynamics?.thoracicEnabled) return this.communicatingEquilibriumAtPressure(peep, this.volumesL, true, fixedFractions, true).volumes;
     if (this.equilibrium?.peep !== peep) {
       this.equilibrium = { peep, volumes: this.regions.map((region) => volumeAtPressure(peep, region)) };
     }
@@ -123,7 +123,7 @@ export class ParallelMechanics {
 
   /** The all-patent reference is used for trapping. Measured pressure uses communicating volumes only. */
   communicatingEquilibriumAtPressure(paw: number, initial = this.volumesL as readonly number[], allCompartments = false,
-    fixedFractions?: readonly number[]) {
+    fixedFractions?: readonly number[], passiveReference = false) {
     const dynamics = this.dynamics!;
     const at = (pleural: number) => {
       let compliance = 0;
@@ -143,7 +143,8 @@ export class ParallelMechanics {
     };
     const ccw = dynamics.thorax?.enabled ? dynamics.thorax.chestWallComplianceLPerCmH2O : Infinity;
     const total = sum(initial);
-    const pleural = Number.isFinite(ccw) ? pleuralRoot(dynamics.pleural(initial), ccw, (p) => {
+    const basePleural = passiveReference ? dynamics.passivePleural(initial) : dynamics.pleural(initial);
+    const pleural = Number.isFinite(ccw) ? pleuralRoot(basePleural, ccw, (p) => {
       const trial = at(p);
       return { deltaL: sum(trial.volumes) - total, compliance: trial.compliance };
     }) : 0;
@@ -798,6 +799,7 @@ export function runRegionalBreath(
   lung: ParallelMechanics, settings: VentilatorSettings, stepSeconds: number,
   onSegment?: (phase: RegionalPhase, dt: number, before: number[], change: number[], circuit?: CircuitTransfer) => void,
 ) {
+  if (settings.ventilation?.mode === 'PSV') throw new RangeError('Pressure support requires the live trigger controller.');
   if (lung.dynamics?.equipment) return runControlledBreath(lung, settings, stepSeconds, onSegment);
   const timing = calculateBreathTiming(settings);
   const pattern = settings.flowPattern ?? 'square';
@@ -856,6 +858,7 @@ export function predictRegionalMechanics(
   regions: readonly LungCompartment[], initialVolumesL: readonly number[], settings: VentilatorSettings,
   options: RegionalPredictionOptions = {},
 ) {
+  if (settings.ventilation?.mode === 'PSV') throw new RangeError('Pressure support has no passive periodic mechanics forecast.');
   const { stepSeconds = 0.01, volumeToleranceL = 1e-9, maximumSeconds = 300, circuitResistanceCmH2OPerLps = 0 } = options;
   if ([stepSeconds, volumeToleranceL, maximumSeconds].some((value) => !Number.isFinite(value) || value <= 0)) {
     throw new RangeError('Prediction settings must be finite and positive.');

@@ -34,6 +34,7 @@ See the [engine equation reference](docs/engine-equations.md) for the formulas, 
 - The two **PEEP and circulation** sandboxes add a modelled arterial line, cardiac output and MAP trends, and regional pulmonary blood flow. Use the same PEEP change in both to compare how recruitment and circulation respond. [Sprint 10 equations and replay](docs/engine-equations.md#sprint-10-heartlung-interaction)
 - The **Low V/Q** and **Recruitable shunt** sandboxes add adjustable FiO₂, an independent SpO₂ trace, regional shunt and oxygen delivery. Use **Draw ABG** at the bottom of Ventilator settings to capture and reopen timestamped arterial samples. [Sprint 11 equations and replay](docs/engine-equations.md#sprint-11-oxygenation-and-arterial-blood-gases)
 
+- **Cardiac Auto-Triggering** adds spontaneous effort and pressure support with selectable flow or pressure triggering, flow cycling and mandatory apnoea backup. Adjust sensitivity or switch off the cardiac oscillator, then use breathing event markers to verify the source of the original triggers. [Sprint 13 equations](docs/engine-equations.md#sprint-13-spontaneous-breathing-and-pressure-support)
 - **ARDS Following Pneumonia** is an assessed case with lung-protection, oxygenation and perfusion objectives, including a valid plateau hold and ABG on the final settings. Open its sandbox card to explore PEEP and FiO₂ with scoring off. [Sprint 12 equations and verification](docs/engine-equations.md#sprint-12-ards-following-pneumonia)
 
 ## CO₂ model
@@ -69,6 +70,6 @@ See the [engine equation reference](docs/engine-equations.md) for the formulas, 
 
 ## Validation
 
-The Vitest suite covers both ventilation modes, analytical limiting cases, regional mechanics and tracer conservation, holds, retry, safety and scenario outcomes. Run it with `npm test`. The [Sprint 9.1 validation report](docs/sprint-9.1-validation.md) records the current feasibility grids, refinement checks and live strategy replays.
+The Vitest suite covers VCV, PCV and PSV, analytical limiting cases, regional mechanics and tracer conservation, holds, retry, safety and scenario outcomes. Run it with `npm test`. The [Sprint 9.1 validation report](docs/sprint-9.1-validation.md) records the current feasibility grids, refinement checks and live strategy replays.
 
 Append `thoracic` to the VCV or PCV sweep to run the same grid with the current model. Use `node scripts/sprint9-validation.mjs baseline` or `current` to sample the starting waveforms, `strategies` to replay the previous sprint's successful settings, and `fixtures` to record the mechanics lab calibration results.

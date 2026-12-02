@@ -1,5 +1,9 @@
+import { useRef } from 'react';
+import { defaultPressureSupport } from '../engine/pressureSupport';
+import { spontaneousBounds } from '../engine/spontaneousDrive';
 import { alarmThreshold, highAirwayPressureLimit, supportedAlarmPairs } from '../engine/alarmLimits';
-import type { SimulationScenario, VentilatorSettings, VentilationModeSettings } from '../domain';
+import type { PressureSupportSettings, SimulationScenario, SpontaneousBreathingSettings, SpontaneousBreathingState,
+  VentilatorSettings, VentilationModeSettings } from '../domain';
 
 function NumericControl({ label, value, unit, step, min, max, onChange }: {
   label: string; value: number; unit?: string; step: number; min: number; max?: number; onChange: (value: number) => void;
@@ -22,20 +26,24 @@ export function VentilatorControllerControls({ scenario, settings, onChange }: {
   scenario: SimulationScenario;
 }) {
   const pressureMode = settings.ventilation?.mode === 'PCV' ? settings.ventilation : null;
+  const psv = settings.ventilation?.mode === 'PSV' ? settings.ventilation : null;
+  const updatePsv = (change: Partial<PressureSupportSettings>) => {
+    if (psv) onChange({ ventilation: { ...psv, ...change } });
+  };
   const updateMode = (change: Partial<Omit<Extract<VentilationModeSettings, { mode: 'PCV' }>, 'mode'>>) => {
     if (pressureMode) onChange({ ventilation: { ...pressureMode, ...change } });
   };
   return (
     <div className="ventilator-controller-controls">
       {scenario.ventilatorEquipment ? <label className="ventilator-number"><span>Ventilation mode</span>
-        <select value={pressureMode ? 'PCV' : 'VCV'} onChange={(event) => {
+        <select value={settings.ventilation?.mode ?? 'VCV'} onChange={(event) => {
           const mode = event.currentTarget.value;
-          onChange({ ventilation: mode === 'PCV' ? { mode, pressureAbovePeepCmH2O: Math.min(20,
-            Math.max(0.1, (settings.inspiratoryPressureCutoffCmH2O ?? 45) - settings.peepCmH2O - 0.5)),
-            inspiratoryTimeSeconds: 0.85, pressureRiseTimeSeconds: 0.15 } : { mode: 'VCV' } });
+          onChange({ ventilation: mode === 'PSV' ? defaultPressureSupport(settings)
+            : mode === 'PCV' ? defaultPressureControl(settings) : { mode: 'VCV' } });
         }}>
           <option value="VCV">VCV · Volume control</option>
           <option value="PCV">PCV · Pressure control</option>
+          {scenario.spontaneousBreathing ? <option value="PSV">PSV · Pressure support</option> : null}
         </select>
       </label> : null}
       {pressureMode ? (
@@ -48,6 +56,7 @@ export function VentilatorControllerControls({ scenario, settings, onChange }: {
             unit="s" step={0.05} min={0} max={pressureMode.inspiratoryTimeSeconds} onChange={(pressureRiseTimeSeconds) => updateMode({ pressureRiseTimeSeconds })} />
         </>
       ) : null}
+      {psv ? <PressureSupportControls mode={psv} settings={settings} onChange={onChange} onMode={updatePsv} /> : null}
       <fieldset className="ventilator-alarm-limits">
         <legend>Alarm limits</legend>
         {scenario.ventilatorEquipment ? (
@@ -69,4 +78,98 @@ export function VentilatorControllerControls({ scenario, settings, onChange }: {
       </fieldset>
     </div>
   );
+}
+
+
+function defaultPressureControl(settings: VentilatorSettings): Extract<VentilationModeSettings, { mode: 'PCV' }> {
+  return { mode: 'PCV', pressureAbovePeepCmH2O: Math.min(20,
+    Math.max(0.1, (settings.inspiratoryPressureCutoffCmH2O ?? 45) - settings.peepCmH2O - 0.5)),
+    inspiratoryTimeSeconds: 0.85, pressureRiseTimeSeconds: 0.15 };
+}
+
+function PressureSupportControls({ mode, settings, onChange, onMode }: {
+  mode: PressureSupportSettings;
+  settings: VentilatorSettings;
+  onChange: (change: Partial<VentilatorSettings>) => void;
+  onMode: (change: Partial<PressureSupportSettings>) => void;
+}) {
+  const { trigger, backup } = mode;
+  const flow = trigger.kind === 'flow';
+  return <>
+    <fieldset className="ventilator-alarm-limits psv-settings">
+      <legend>Pressure support</legend>
+      <NumericControl label="Pressure support above PEEP" value={mode.pressureSupportCmH2O} unit="cmH₂O" step={0.5} min={0.1} max={50}
+        onChange={(pressureSupportCmH2O) => onMode({ pressureSupportCmH2O })} />
+      <NumericControl label="Pressure rise time" value={mode.pressureRiseTimeSeconds} unit="s" step={0.05} min={0} max={mode.maximumInspiratorySeconds}
+        onChange={(pressureRiseTimeSeconds) => onMode({ pressureRiseTimeSeconds })} />
+      <label className="ventilator-number"><span>Inspiratory trigger</span>
+        <select value={trigger.kind} onChange={(event) => onMode({ trigger: event.currentTarget.value === 'flow'
+          ? { kind: 'flow', thresholdLps: 2 / 60 } : { kind: 'pressure', dropCmH2O: 1 } })}>
+          <option value="flow">Flow trigger</option>
+          <option value="pressure">Pressure trigger</option>
+        </select>
+      </label>
+      <NumericControl key={trigger.kind} label={flow ? 'Flow sensitivity' : 'Pressure drop'} value={flow ? trigger.thresholdLps * 60 : trigger.dropCmH2O}
+        unit={flow ? 'L/min' : 'cmH₂O'} step={0.05} min={0.05} max={flow ? 30 : 10}
+        onChange={(value) => onMode({ trigger: flow ? { kind: 'flow', thresholdLps: value / 60 } : { kind: 'pressure', dropCmH2O: value } })} />
+      <NumericControl label="Expiratory trigger (ETS)" value={mode.expiratoryTriggerPercent} unit="%" step={1} min={5} max={90}
+        onChange={(expiratoryTriggerPercent) => onMode({ expiratoryTriggerPercent })} />
+      <NumericControl label="Maximum inspiratory time" value={mode.maximumInspiratorySeconds} unit="s" step={0.05} min={Math.max(0.15, mode.pressureRiseTimeSeconds)} max={5}
+        onChange={(maximumInspiratorySeconds) => onMode({ maximumInspiratorySeconds })} />
+    </fieldset>
+    <fieldset className="ventilator-alarm-limits psv-settings">
+      <legend>Apnoea backup</legend>
+      <label className="ventilator-number"><span>Backup mode</span>
+        <select value={backup.mode} onChange={(event) => onMode({ backup: event.currentTarget.value === 'PCV'
+          ? defaultPressureControl(settings) : { mode: 'VCV' } })}>
+          <option value="VCV">Volume control</option>
+          <option value="PCV">Pressure control</option>
+        </select>
+      </label>
+      <NumericControl label="Apnoea delay" value={mode.apneaDelaySeconds} unit="s" step={1} min={2} max={60}
+        onChange={(apneaDelaySeconds) => onMode({ apneaDelaySeconds })} />
+      <NumericControl label="Backup respiratory rate" value={settings.respiratoryRateBpm} unit="/min" step={1} min={6} max={35}
+        onChange={(respiratoryRateBpm) => onChange({ respiratoryRateBpm })} />
+      {backup.mode === 'VCV' ? <>
+        <NumericControl label="Backup tidal volume" value={Math.round(settings.tidalVolumeL * 1000)} unit="mL" step={10} min={250} max={800}
+          onChange={(value) => onChange({ tidalVolumeL: value / 1000 })} />
+        <NumericControl label="Backup peak inspiratory flow" value={settings.inspiratoryFlowLps * 60} unit="L/min" step={5} min={20} max={120}
+          onChange={(value) => onChange({ inspiratoryFlowLps: value / 60 })} />
+      </> : <>
+        <NumericControl label="Backup pressure above PEEP" value={backup.pressureAbovePeepCmH2O} unit="cmH₂O" step={0.5} min={0.1} max={50}
+          onChange={(pressureAbovePeepCmH2O) => onMode({ backup: { ...backup, pressureAbovePeepCmH2O } })} />
+        <NumericControl label="Backup inspiratory time" value={backup.inspiratoryTimeSeconds} unit="s" step={0.05} min={Math.max(0.15, backup.pressureRiseTimeSeconds)} max={4}
+          onChange={(inspiratoryTimeSeconds) => onMode({ backup: { ...backup, inspiratoryTimeSeconds } })} />
+        <NumericControl label="Backup pressure rise time" value={backup.pressureRiseTimeSeconds} unit="s" step={0.05} min={0} max={backup.inspiratoryTimeSeconds}
+          onChange={(pressureRiseTimeSeconds) => onMode({ backup: { ...backup, pressureRiseTimeSeconds } })} />
+      </>}
+    </fieldset>
+  </>;
+}
+
+export function SpontaneousBreathingControls({ state, onChange }: {
+  state: SpontaneousBreathingState; onChange: (change: Partial<SpontaneousBreathingSettings>) => void;
+}) {
+  const lastOscillation = useRef(state.settings.cardiacAmplitudeCmH2O || 0.6);
+  const settings = state.settings;
+  const fields = [
+    ['inspiratoryEffortCmH2O', 'Peak inspiratory effort', 'cmH₂O', 0.5],
+    ['respiratoryRateBpm', 'Patient respiratory rate', '/min', 1],
+    ['effortDurationSeconds', 'Effort duration', 's', 0.05],
+    ['cardiacAmplitudeCmH2O', 'Pleural oscillation amplitude', 'cmH₂O', 0.05],
+    ['heartRateBpm', 'Heart rate', '/min', 1],
+  ] as const;
+  const oscillating = settings.cardiacAmplitudeCmH2O > 0;
+  return <fieldset className="ventilator-alarm-limits psv-settings patient-drive-settings">
+    <legend>Simulated patient effort</legend>
+    <label className="regional-toggle"><input type="checkbox" checked={oscillating} onChange={(event) => {
+      if (!event.currentTarget.checked) lastOscillation.current = settings.cardiacAmplitudeCmH2O;
+      onChange({ cardiacAmplitudeCmH2O: event.currentTarget.checked ? lastOscillation.current : 0 });
+    }} /> Cardiac oscillation</label>
+    {fields.filter(([key]) => key !== 'cardiacAmplitudeCmH2O' || oscillating)
+      .filter(([key]) => key !== 'heartRateBpm' || (oscillating && !state.heartRateFromCirculation))
+      .map(([key, label, unit, step]) => <NumericControl key={key} label={label} value={settings[key]} unit={unit}
+        step={step} min={spontaneousBounds[key][0]} max={spontaneousBounds[key][1]} onChange={(value) => onChange({ [key]: value })} />)}
+    {state.heartRateFromCirculation && oscillating ? <p className="regional-note">Heart rate follows the circulation model.</p> : null}
+  </fieldset>;
 }

@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import brandIcon from '../assets/learnvents.svg';
-import type { SimulationScenario, SimulationState, VentilatorSettings } from '../domain';
+import type { SimulationScenario, SimulationState, SpontaneousBreathingSettings, VentilatorSettings } from '../domain';
 import { SimulationEngine, type SimulationMonitorSnapshot } from '../engine/simulationEngine';
 import { calculateBreathTiming } from '../engine/volumeControl';
 import { CircuitMechanicsPanel } from './CircuitMechanicsPanel';
@@ -17,7 +17,7 @@ import { SettingControl } from './SettingControl';
 import { SimulationStatusPanel } from './SimulationStatusPanel';
 import { SimulationToolbar } from './SimulationToolbar';
 import { VentilatorLoops } from './VentilatorLoops';
-import { VentilatorControllerControls } from './VentilatorControllerControls';
+import { SpontaneousBreathingControls, VentilatorControllerControls } from './VentilatorControllerControls';
 import { WaveformPanel } from './WaveformPanel';
 import { runForecastInWorker } from './runForecastInWorker';
 import { SimulationFrameClock } from './simulationFrameClock';
@@ -35,6 +35,7 @@ type Overlays = { regions: boolean; physics: boolean; pressureBreakdown: boolean
 const defaultOverlays: Overlays = { regions: false, physics: false, pressureBreakdown: false };
 const monitorIntervalMs = 1000 / 30;
 const dashboardIntervalMs = 100;
+const cycleNames = { ets: 'by ETS', 'time-limit': 'at maximum inspiratory time', 'pressure-cutoff': 'at pressure cutoff' };
 const MemoMeasurements = memo(MeasurementsPanel);
 const MemoLoops = memo(VentilatorLoops);
 const MemoRegionalMechanics = memo(RegionalMechanicsPanel);
@@ -60,6 +61,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   const [engine] = useState(() => new SimulationEngine(scenario, teachingMode));
   const [session, setSession] = useState<SimulationState>(() => engine.getSnapshot(false, true, false, true));
   const [monitor] = useState(() => createMonitorStore(session));
+  const [showBreathingMarkers, setShowBreathingMarkers] = useState(false);
   const [panelDetails, setPanelDetails] = useState(() => ({
     ventilatorLoops: session.ventilatorLoops, regions: session.regions, totalTrappedVolumeL: session.totalTrappedVolumeL,
     perfusion: session.cardiovascular?.regions, oxygenation: session.oxygenation?.regions,
@@ -72,7 +74,9 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   const [openBloodGas, setOpenBloodGas] = useState<BloodGasSample | null>(null);
   const plannedTiming = useMemo(() => calculateBreathTiming(session.settings), [session.settings]);
   const pressureMode = session.settings.ventilation?.mode === 'PCV';
-  const activePressureMode = session.activeSettings.ventilation?.mode === 'PCV';
+  const psv = session.settings.ventilation?.mode === 'PSV';
+  const activeMode = session.activeSettings.ventilation?.mode ?? 'VCV';
+  const breathing = session.spontaneousBreathing;
   const loopPanel = useRef<HTMLDivElement>(null);
   const regionalPanel = useRef<HTMLDivElement>(null);
   const visible = useRef({ loops: true, regions: true });
@@ -182,6 +186,16 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
     }
   };
 
+  const updateEffort = (changes: Partial<SpontaneousBreathingSettings>) => {
+    try {
+      engine.updateSpontaneousBreathing(changes);
+      refreshSession();
+      setSettingsError(null);
+    } catch (error) {
+      setSettingsError(error instanceof Error ? error.message : 'Invalid patient effort settings.');
+    }
+  };
+
   const start = () => { engine.start(); refreshSession(); };
   const beginSimulation = () => {
     setBriefingOpen(false);
@@ -199,6 +213,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   };
   const reset = () => {
     engine.reset();
+    setShowBreathingMarkers(false);
     setBloodGases([]);
     setOpenBloodGas(null);
     const next = { ...overlayRef.current, regions: false, physics: false };
@@ -233,7 +248,10 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
           <h1>{scenario.title}</h1>
           <p className="case-subtitle">{scenario.subtitle.split(' · ')[0]}</p>
         </div>
-        <div className="case-mode"><span className="mode-icon">{activePressureMode ? 'PC' : 'VC'}</span><div><span className="section-kicker">VENTILATION MODE</span><strong>{activePressureMode ? 'Pressure control' : 'Volume control'} <i>·</i> CMV</strong></div></div>
+        <div className="case-mode"><span className="mode-icon">{activeMode === 'PSV' ? 'PS' : activeMode === 'PCV' ? 'PC' : 'VC'}</span><div>
+          <span className="section-kicker">VENTILATION MODE</span>
+          <strong>{activeMode === 'PSV' ? 'Pressure support' : activeMode === 'PCV' ? 'Pressure control · CMV' : 'Volume control · CMV'}</strong>
+        </div></div>
       </section>
 
       <SimulationToolbar
@@ -250,21 +268,23 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
           <aside className="settings-panel" aria-labelledby="ventilator-settings-title">
             <div className="section-heading settings-heading"><h2 id="ventilator-settings-title">Ventilator settings</h2></div>
             <div className={`settings-list ${pressureMode ? 'settings-list--pressure' : ''}`}>
-              {!pressureMode ? <SettingControl label="Tidal volume" value={Math.round(session.settings.tidalVolumeL * 1000)} unit="mL" min={250} max={800} step={10} accent="blue" onChange={(value) => updateSetting({ tidalVolumeL: value / 1000 })} /> : null}
-              <SettingControl label="Respiratory rate" value={session.settings.respiratoryRateBpm} unit="/min" min={6} max={35} step={1} accent="teal" onChange={(value) => updateSetting({ respiratoryRateBpm: value })} />
+              {!pressureMode && !psv ? <SettingControl label="Tidal volume" value={Math.round(session.settings.tidalVolumeL * 1000)} unit="mL" min={250} max={800} step={10} accent="blue" onChange={(value) => updateSetting({ tidalVolumeL: value / 1000 })} /> : null}
+              {!psv ? <SettingControl label="Respiratory rate" value={session.settings.respiratoryRateBpm} unit="/min" min={6} max={35} step={1} accent="teal" onChange={(value) => updateSetting({ respiratoryRateBpm: value })} /> : null}
               <SettingControl label="PEEP" value={session.settings.peepCmH2O} unit="cmH₂O" min={0} max={20} step={1} accent="teal" onChange={(value) => updateSetting({ peepCmH2O: value })} />
               {session.oxygenation ? <SettingControl label="FiO₂" value={session.settings.fio2Percent} unit="%" min={21} max={100} step={1} accent="blue" onChange={(value) => updateSetting({ fio2Percent: value })} /> : null}
-              {!pressureMode ? <SettingControl label="Peak inspiratory flow" value={Math.round(session.settings.inspiratoryFlowLps * 60)} unit="L/min" min={20} max={120} step={5} accent="blue" onChange={(value) => updateSetting({ inspiratoryFlowLps: value / 60 })} /> : null}
+              {!pressureMode && !psv ? <SettingControl label="Peak inspiratory flow" value={Math.round(session.settings.inspiratoryFlowLps * 60)} unit="L/min" min={20} max={120} step={5} accent="blue" onChange={(value) => updateSetting({ inspiratoryFlowLps: value / 60 })} /> : null}
             </div>
             <VentilatorControllerControls scenario={scenario} settings={session.settings} onChange={updateSetting} />
-            {!pressureMode ? <FlowPatternControl
+            {!pressureMode && !psv ? <FlowPatternControl
               selected={session.settings.flowPattern ?? 'square'}
               active={session.activeSettings.flowPattern ?? 'square'}
               riseTimeMs={(session.settings.inspiratoryRiseTimeSeconds ?? 0) * 1000}
               onChange={(flowPattern) => updateSetting({ flowPattern })}
               onRiseTimeChange={(milliseconds) => updateSetting({ inspiratoryRiseTimeSeconds: milliseconds / 1000 })}
             /> : null}
-            {session.pendingSettings ? <div className="pending-settings-note">These changes take effect at the next breath boundary.</div> : null}
+            {breathing ? <SpontaneousBreathingControls state={breathing} onChange={updateEffort} /> : null}
+            {session.pendingSettings ? <div className="pending-settings-note">{activeMode === 'PSV'
+              ? 'Changes apply during expiration.' : 'These changes take effect at the next breath boundary.'}</div> : null}
             {settingsError ? <div className="settings-error" role="alert">{settingsError}</div> : null}
             {session.oxygenation ? <section className="abg-controls" aria-label="Arterial blood gases">
               <button type="button" className="button button-secondary" disabled={!session.oxygenation.arterial} onClick={drawBloodGas}>Draw ABG</button>
@@ -279,16 +299,27 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
           </aside>
           <div className="monitor-stack">
             <SimulationStatusPanel session={session} scenario={scenario} />
-            <EquipmentAlarmPanel key={session.status === 'ready' ? 'ready' : 'started'} session={session}
+            {activeMode === 'PSV' && breathing && session.status !== 'ready' ? (
+              <div className={breathing.backupActive ? 'psv-status psv-status-backup' : 'psv-status'}>
+                <strong role="status">{breathing.backupActive ? 'Apnoea backup active'
+                  : breathing.awaitingTrigger ? 'Waiting for inspiratory trigger' : session.holdActive ? 'Measurement hold' : 'Pressure support breath'}</strong>
+                {breathing.backupActive && session.activeSettings.ventilation?.mode === 'PSV'
+                  ? <span>{session.activeSettings.ventilation.backup.mode === 'VCV' ? 'Volume control' : 'Pressure control'}</span> : null}
+                {breathing.apneaRemainingSeconds !== null ? <span>Time to backup {Math.ceil(breathing.apneaRemainingSeconds)} s</span> : null}
+                {breathing.lastCycle && !breathing.backupActive ? <span>Last cycle {cycleNames[breathing.lastCycle]}</span> : null}
+              </div>
+            ) : null}
+            <EquipmentAlarmPanel key={session.status === 'ready' ? 'alarms-ready' : 'alarms-started'} session={session}
               gasSafety={scenario.gasExchange?.safety}
               onAcknowledge={() => { engine.acknowledgeEquipmentAlarms(); refreshSession(); }} />
             {scenario.equipmentFaults ? (
-              <EquipmentAssessment key={session.status === 'ready' ? 'ready' : 'active'}
+              <EquipmentAssessment key={session.status === 'ready' ? 'equipment-ready' : 'equipment-active'}
                 assess={(kind) => engine.assessEquipment(kind)}
                 intervene={(action) => { engine.interveneOnEquipment(action); refreshSession(); }}
                 disabled={session.status === 'failed' || session.status === 'completed'} />
             ) : null}
-            <LiveMonitor key={session.status === 'ready' ? 'ready' : 'started'} store={monitor} overlays={overlays} onOverlay={changeOverlay}
+            <LiveMonitor key={session.status === 'ready' ? 'monitor-ready' : 'monitor-started'} store={monitor} overlays={overlays} onOverlay={changeOverlay}
+              showBreathingMarkers={showBreathingMarkers} onShowBreathingMarkers={setShowBreathingMarkers}
               gasExchangeEnabled={Boolean(scenario.gasExchange)} hasRegions={Boolean(scenario.compartments)}
               hasPhysics={Boolean((session.sandboxMode || scenario.ventilatorEquipment) && (session.circuit ||
                 scenario.compartments?.some((region) => region.viscoelasticity?.enabled)))} />
@@ -299,7 +330,8 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
         <MemoMeasurements
           measurements={session.measurements}
           patientProfile={scenario.patientProfile}
-          vcvTiming={pressureMode ? undefined : plannedTiming}
+          vcvTiming={pressureMode || psv ? undefined : plannedTiming}
+          measuredTiming={activeMode === 'PSV'}
           maneuverEvents={session.maneuverEvents}
           gasExchangeEnabled={Boolean(session.gasExchange)}
           squareFlow={(session.activeSettings.flowPattern ?? 'square') === 'square'}
@@ -348,17 +380,20 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   );
 }
 
-const LiveMonitor = memo(function LiveMonitor({ store, overlays, onOverlay, gasExchangeEnabled, hasRegions, hasPhysics }: {
+const LiveMonitor = memo(function LiveMonitor({ store, overlays, onOverlay, gasExchangeEnabled, hasRegions, hasPhysics,
+  showBreathingMarkers, onShowBreathingMarkers }: {
   store: ReturnType<typeof createMonitorStore>;
   overlays: Overlays;
   onOverlay: (key: keyof Overlays, enabled: boolean) => void;
   gasExchangeEnabled: boolean;
   hasRegions: boolean;
   hasPhysics: boolean;
+  showBreathingMarkers: boolean;
+  onShowBreathingMarkers: (show: boolean) => void;
 }) {
   const monitor = useSyncExternalStore(store.subscribe, store.read, store.read);
   const [compareExpiration, setCompareExpiration] = useState(false);
-  const pressureControl = monitor.activeSettings.ventilation?.mode === 'PCV';
+  const pressureControl = monitor.activeSettings.ventilation && monitor.activeSettings.ventilation.mode !== 'VCV';
   return (
     <>
       <WaveformPanel
@@ -373,6 +408,9 @@ const LiveMonitor = memo(function LiveMonitor({ store, overlays, onOverlay, gasE
         error={monitor.error}
         sandboxMode={monitor.sandboxMode}
         gasExchangeEnabled={gasExchangeEnabled}
+        breathingEvents={monitor.spontaneousBreathing?.events}
+        showBreathingMarkers={showBreathingMarkers}
+        onShowBreathingMarkers={onShowBreathingMarkers}
         pressureBreakdown={hasRegions ? {
           checked: overlays.pressureBreakdown,
           regions: monitor.regions ?? [],

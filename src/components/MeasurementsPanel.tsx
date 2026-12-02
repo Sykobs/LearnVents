@@ -8,6 +8,7 @@ interface Props {
   patientProfile: PatientProfile;
   vcvTiming?: Pick<BreathTiming, 'meanInspiratoryFlowLps' | 'inspiratoryTimeSeconds'>;
   maneuverEvents: ManeuverEvent[];
+  measuredTiming?: boolean;
   gasExchangeEnabled: boolean;
   squareFlow: boolean;
   parallel?: boolean;
@@ -66,7 +67,7 @@ function formatManeuver(event: ManeuverEvent): string {
 }
 
 export function MeasurementsPanel({ measurements, patientProfile, vcvTiming, maneuverEvents, gasExchangeEnabled, squareFlow,
-  parallel, circuit, minuteVentilationLpm, showDeliveredVolumePerKg }: Props) {
+  parallel, circuit, minuteVentilationLpm, showDeliveredVolumePerKg, measuredTiming }: Props) {
   const pbwKg = calculatePredictedBodyWeightKg(patientProfile);
   const latestManeuver = maneuverEvents.at(-1);
   const latestManeuverKey = latestManeuver
@@ -126,7 +127,7 @@ export function MeasurementsPanel({ measurements, patientProfile, vcvTiming, man
             && record.timestampSeconds === latestManeuver?.endedAtSeconds;
           return (
             <div className={`measure-row ${recentlyAdded ? 'is-new' : ''}`} key={field.key}>
-              <div className="measure-label"><span>{circuit && field.key === 'deliveredTidalVolumeL' ? circuit.patientConnected === undefined ? 'Patient Vt' : 'Connector inspired Vt' : field.label}</span><small>{field.detail ?? formatTimestamp(record)}</small>{record.incompleteEquilibration ? <small className="measurement-caution">Potentially incomplete equilibration</small> : null}</div>
+              <div className="measure-label"><span>{circuit && field.key === 'deliveredTidalVolumeL' ? circuit.patientConnected === undefined ? 'Patient Vt' : 'Connector inspired Vt' : field.label}</span><small>{field.key === 'inspiratoryExpiratoryRatio' && measuredTiming ? 'Measured timing' : field.detail ?? formatTimestamp(record)}</small>{record.incompleteEquilibration ? <small className="measurement-caution">Potentially incomplete equilibration</small> : null}</div>
               <div className="measure-value">
                 <strong>{field.display(record.value)}</strong>
                 {field.unit ? <span>{field.unit}</span> : null}
@@ -148,7 +149,8 @@ export function MeasurementsPanel({ measurements, patientProfile, vcvTiming, man
         </dl>
       </section>
       <div className="measurement-note"><span className="note-symbol">i</span><span>Use an inspiratory hold for plateau pressure and an expiratory hold for AutoPEEP and total PEEP. ΔP and Cstat require both holds. I:E includes inspiratory pause. Cdyn uses peak pressure and varies with the flow pattern. {parallel ? 'A short hold can leave regional pressures unequal.' : squareFlow ? 'The resistance estimate requires a square flow breath and inspiratory hold.' : 'Switch to square flow to measure airway resistance with an inspiratory hold.'}</span></div>
-      {latestManeuver ? <div className="maneuver-note">✓ {formatManeuver(latestManeuver)}</div> : null}
+      {latestManeuver ? <div className="maneuver-note">{latestManeuver.interruptedByEffort
+        ? 'Patient effort during the hold made its pressure reading unreliable.' : <>✓ {formatManeuver(latestManeuver)}</>}</div> : null}
     </aside>
   );
 }

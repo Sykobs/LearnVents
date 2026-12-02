@@ -1,5 +1,6 @@
 import type { PressureBreakdownSample, RegionalMechanicsState, SimulationScenario, SimulationState, VentilatorLoopSample, VentilatorSettings, ArdsCaseMeasurements } from '../domain';
 import type { RegionalGasSample } from './gasExchange';
+import type { SpontaneousDrive } from './spontaneousDrive';
 import type { RegionalForecastExecutor } from './regionalForecast';
 import { elasticPressure, elasticPressureDifference, instantaneousCompliance, stiffnessRatio, volumeAtPressure } from './elasticMechanics';
 import { ParallelGas, predictRegionalGas } from './parallelGas';
@@ -129,7 +130,7 @@ export class RegionalLungModel {
   private readonly forecastJobs = new Map<string, AbortController>();
   private readonly failedForecasts = new Set<string>();
 
-  constructor(scenario: SimulationScenario) {
+  constructor(scenario: SimulationScenario, drive?: SpontaneousDrive) {
     const regions = scenario.compartments!;
     this.inflationLimits = scenario.inflationLimits;
     const regionalLimits = Object.entries(this.inflationLimits?.regions ?? {});
@@ -149,7 +150,7 @@ export class RegionalLungModel {
     const advanced = hasThoracicMechanics(regions, scenario.thoracicMechanics);
     const input = initialMechanicsInput(scenario);
     const { equilibrium, options: circuit } = input;
-    const initialPrediction = scenario.initialRegionalDistendingVolumesL || this.statefulAeration
+    const initialPrediction = scenario.initialRegionalDistendingVolumesL || this.statefulAeration || drive
       ? undefined : initialMechanics(scenario, input);
     if (initialPrediction && !initialPrediction.converged && !advanced) {
       throw new RangeError(initialPrediction.numericalFailure ?? 'Initial ventilation did not converge to periodic regional mechanics.');
@@ -165,7 +166,7 @@ export class RegionalLungModel {
     const seedMechanics = seed && { ...seed.mechanics,
       tissuePressureCmH2O: seed.mechanics.tissuePressureCmH2O.map((pressure, i) => regions[i].viscoelasticity?.enabled ? pressure : 0) };
     this.mechanics = new ParallelMechanics(regions, this.initialVolumes, circuitResistanceCmH2OPerLps,
-      { ...circuit, tube: circuit.tube ?? (requiresTube ? syntheticTube : undefined),
+      { ...circuit, pleuralDrive: drive?.pleuralPressure, tube: circuit.tube ?? (requiresTube ? syntheticTube : undefined),
         fault: this.faults?.current(), initialState: seedMechanics ?? initial?.dynamicState ??
           { circuitPressureCmH2O: settings.peepCmH2O, tissuePressureCmH2O: regions.map(() => 0) } });
     this.initialAutoPeepCmH2O = (this.mechanics.pressureEquilibrium().pressureCmH2O ?? settings.peepCmH2O) - settings.peepCmH2O;
@@ -353,7 +354,9 @@ export class RegionalLungModel {
       if (this.cardiovascular) {
         const dynamics = this.mechanics.dynamics!;
         const aeration = state?.aeration ?? dynamics.aeration;
-        this.cardiovascular.advance(seconds, dynamics.pleural(volumes), volumes, aeration, changes,
+        const pleural = state?.drivePressureCmH2O === undefined ? dynamics.pleural(volumes)
+          : dynamics.passivePleural(volumes) + state.drivePressureCmH2O;
+        this.cardiovascular.advance(seconds, pleural, volumes, aeration, changes,
           bloodGas ? (transfer) => bloodGas.exchange(seconds, transfer, aeration) : undefined);
       }
       if (this.faults) {
@@ -725,7 +728,7 @@ export class RegionalLungModel {
         circuitEquilibriumStatus: closedSystem.status,
         communicatingQuasiStaticComplianceLPerCmH2O: patient.quasiStaticComplianceLPerCmH2O,
       } : {}),
-      commandedTidalVolumeL: settings.ventilation?.mode === 'PCV' ? null : settings.tidalVolumeL, sourceTidalVolumeL: this.lastSourceTidalL,
+      commandedTidalVolumeL: !settings.ventilation || settings.ventilation.mode === 'VCV' ? settings.tidalVolumeL : null, sourceTidalVolumeL: this.lastSourceTidalL,
       patientTidalVolumeL: this.delivered ? sum(this.delivered) : null,
       ...(circuit.equipment ? {
         grossPatientInspiredVolumeL: this.lastGrossInspiredL, storageChangeL: this.lastStorageChangeL,

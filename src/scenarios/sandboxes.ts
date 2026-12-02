@@ -1,11 +1,12 @@
 import type { SimulationScenario } from '../domain';
 import { ardsScenario } from './ards';
+import { cardiacAutoTriggerScenario } from './cardiacAutoTrigger';
 import { circulationFixtures } from './circulationFixtures';
 import { oxygenationFixtures } from './oxygenationFixtures';
 import { severeAsthmaScenario } from './severeAsthma';
 import { thoracicFixtures } from './thoracicFixtures';
 
-const models = { asthma: severeAsthmaScenario,
+const models = { cardiacTrigger: cardiacAutoTriggerScenario, asthma: severeAsthmaScenario,
   ...thoracicFixtures, ...circulationFixtures, ...oxygenationFixtures, ards: ardsScenario };
 type PatientModel = keyof typeof models;
 
@@ -17,6 +18,10 @@ export interface SandboxModel {
 }
 
 const modelNotes = {
+  cardiacTrigger: {
+    description: 'Cardiac motion produces small airway pressure and flow changes in a patient whose respiratory muscles are inactive.',
+    exploration: 'Start in pressure support and look for supported breaths despite zero patient effort. Raise the flow trigger threshold or switch to pressure triggering, then watch for apnoea backup. Increase patient effort to return to pressure support. Use the optional waveform markers to check what triggered each breath.',
+  },
   ards: {
     description: ardsScenario.scriptedObservations[0].text,
     exploration: 'Compare a FiO₂ increase with a PEEP change. Use an inspiratory hold and repeat ABGs to compare lung protection, gas exchange and circulation.',

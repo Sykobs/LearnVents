@@ -19,8 +19,9 @@ export function SandboxBriefing({ model, onStart, onBack }: {
   useEffect(() => { dialog.current?.showModal(); }, []);
   const base = model.scenario;
   const bloodGas = Boolean(base.bloodGas);
-  const circuitResistance = bloodGas || resistance;
-  const activeCircuit = circuitResistance && (bloodGas || compliance);
+  const requiresActiveCircuit = bloodGas || Boolean(base.spontaneousBreathing);
+  const circuitResistance = requiresActiveCircuit || resistance;
+  const activeCircuit = circuitResistance && (requiresActiveCircuit || compliance);
   const start = () => {
     onStart({
       ...base,
@@ -55,11 +56,11 @@ export function SandboxBriefing({ model, onStart, onBack }: {
           <fieldset className="measurements-panel sandbox-options">
             <legend>Model configuration</legend>
             <label className="regional-toggle">
-              <input type="checkbox" checked={circuitResistance} disabled={bloodGas} onChange={(event) => setResistance(event.currentTarget.checked)} />
+              <input type="checkbox" checked={circuitResistance} disabled={requiresActiveCircuit} onChange={(event) => setResistance(event.currentTarget.checked)} />
               Expiratory circuit resistance
             </label>
             <label className="regional-toggle">
-              <input type="checkbox" checked={activeCircuit} disabled={bloodGas || !resistance}
+              <input type="checkbox" checked={activeCircuit} disabled={requiresActiveCircuit || !resistance}
                 onChange={(event) => setCompliance(event.currentTarget.checked)} />
               Circuit compliance
             </label>

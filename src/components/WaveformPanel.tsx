@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type {
   AutoPeepSafetyState,
+  BreathingEvent,
   HoldMode,
   RegionalMechanicsState,
   SimulationError,
@@ -33,6 +34,9 @@ interface Props {
   physicsToggle?: { checked: boolean; onChange: (checked: boolean) => void };
   physicsOverlay?: { circuit: SimulationState['circuitTraces']; regions: readonly RegionalMechanicsState[] };
   pressureBreakdown?: PressureBreakdownOptions;
+  breathingEvents?: readonly BreathingEvent[];
+  showBreathingMarkers?: boolean;
+  onShowBreathingMarkers?: (show: boolean) => void;
 }
 
 interface WaveDefinition {
@@ -49,6 +53,14 @@ interface WaveDefinition {
   showZeroLine?: boolean;
   tightVolumeScale?: boolean;
 }
+
+const breathingMarkers = {
+  heartbeat: { label: 'Heartbeat', color: '#f28c97', dash: '2 4' },
+  effort: { label: 'Patient effort', color: '#74dfb7', dash: '3 3' },
+  'patient-trigger': { label: 'Trigger during patient effort', color: '#80b9ff', dash: undefined },
+  'auto-trigger': { label: 'Auto-trigger', color: '#ffbb65', dash: undefined },
+  backup: { label: 'Backup begins', color: '#df9bff', dash: '6 3' },
+} as const;
 
 const definitions: WaveDefinition[] = [
   { key: 'pressureCmH2O', title: 'Pressure', unit: 'cmH₂O', referenceLabel: 'PIP', referenceName: 'Peak inspiratory pressure', referenceMeasurementKey: 'peakInspiratoryPressureCmH2O', color: 'var(--pressure-color)', display: (value) => value, min: 0, initialMax: 110 },
@@ -81,6 +93,9 @@ export function WaveformPanel({
   physicsToggle,
   physicsOverlay,
   pressureBreakdown,
+  breathingEvents,
+  showBreathingMarkers,
+  onShowBreathingMarkers,
 }: Props) {
   const [selectedPressureRegion, setSelectedPressureRegion] = useState('');
   const shownBreakdown = pressureBreakdown?.checked ? pressureBreakdown : undefined;
@@ -138,6 +153,15 @@ export function WaveformPanel({
           ) : null}
         </div>
       ) : null}
+      {breathingEvents ? <>
+        <label className="regional-toggle">
+          <input type="checkbox" checked={showBreathingMarkers} onChange={(event) => onShowBreathingMarkers?.(event.currentTarget.checked)} />
+          Show breathing event markers
+        </label>
+        {showBreathingMarkers ? <div className="regional-legend">
+          {Object.values(breathingMarkers).map(({ label, color }) => <span key={label} style={{ color }}>{label}</span>)}
+        </div> : null}
+      </> : null}
       <div className="waveform-stack">
         {visibleWaves.map((wave) => {
           const isCapnography = wave.key === 'capnographyMmHg';
@@ -265,6 +289,15 @@ export function WaveformPanel({
                         style={{ strokeDasharray: dash ?? 'none' }} />)}
                       {pressureTracks.map((track) => <PressureTrackPath track={track} key={track.label}
                         min={bounds.min} max={bounds.max} end={windowEndSeconds} />)}
+                      {showBreathingMarkers && (isPressure || key === 'flowLps') ? breathingEvents?.map((event) => {
+                        if (event.kind === 'cycle' || event.timeSeconds < windowStartSeconds || event.timeSeconds > windowEndSeconds) return null;
+                        const x = 540 * (event.timeSeconds - windowStartSeconds) / WAVEFORM_WINDOW_SECONDS;
+                        const marker = breathingMarkers[event.kind];
+                        return <line key={event.kind + event.timeSeconds} x1={x} x2={x} y1={0} y2={110}
+                          stroke={marker.color} strokeDasharray={marker.dash} opacity={0.7} vectorEffect="non-scaling-stroke">
+                          <title>{marker.label} · {event.timeSeconds.toFixed(2)} s</title>
+                        </line>;
+                      }) : null}
                       <path d={path} stroke={wave.color} />
                     </svg>
                   ) : null}

@@ -12,6 +12,8 @@ import type { ScenarioCompletionBlocker, SimulationError, SimulationState, Simul
 import { SimulationEngine } from '../engine/simulationEngine';
 import { severeAsthmaScenario } from '../scenarios/severeAsthma';
 import { thoracicFixtures } from '../scenarios/thoracicFixtures';
+import { cardiacAutoTriggerScenario } from '../scenarios/cardiacAutoTrigger';
+import { sandboxModels } from '../scenarios/sandboxes';
 
 describe('severe asthma simulation briefing', () => {
   it('appears while the simulation is ready and before its begin button is activated', () => {
@@ -95,6 +97,20 @@ it('places enabled equipment assessments above the waveforms', () => {
 
   expect(markup).toContain('>Inspect circuit</button>');
   expect(markup.indexOf('>Inspect circuit</button>')).toBeLessThan(markup.indexOf('aria-label="Pressure waveform"'));
+});
+
+it('exposes PSV, backup and optional teaching markers in the cardiac sandbox', () => {
+  expect(sandboxModels.some(({ scenario }) => scenario === cardiacAutoTriggerScenario)).toBe(true);
+  const markup = renderToStaticMarkup(createElement(SimulationWorkspace, {
+    scenario: cardiacAutoTriggerScenario, teachingMode: true,
+    onBack: () => undefined, hasNextScenario: false, onNextScenario: () => undefined,
+  }));
+  for (const label of ['PSV · Pressure support', 'Flow trigger', 'Pressure trigger', 'Expiratory trigger (ETS)',
+    'Apnoea backup', 'Backup tidal volume', 'Peak inspiratory effort', 'Cardiac oscillation', 'Show breathing event markers']) {
+    expect(markup).toContain(label);
+  }
+  expect(markup).toContain('<option value="VCV" selected="">Volume control</option>');
+  expect(markup).not.toContain('class="regional-legend"');
 });
 
 describe('regional lung mechanics panel', () => {
