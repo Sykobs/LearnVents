@@ -38,6 +38,8 @@ interface Props {
   breathingEvents?: readonly BreathingEvent[];
   dyssynchrony?: DyssynchronyState;
   showBreathingMarkers?: boolean;
+  assessmentReplay?: boolean;
+  pressureScaleMax?: number;
   onShowBreathingMarkers?: (show: boolean) => void;
 }
 
@@ -99,6 +101,8 @@ export function WaveformPanel({
   dyssynchrony,
   showBreathingMarkers,
   onShowBreathingMarkers,
+  assessmentReplay = false,
+  pressureScaleMax,
 }: Props) {
   const [selectedPressureRegion, setSelectedPressureRegion] = useState('');
   const missedEffortOnsets = showBreathingMarkers && dyssynchrony
@@ -117,7 +121,7 @@ export function WaveformPanel({
         ? 'safety-excessive'
         : '';
   const hasWaveformData = Object.values(waveforms).some((series) => series.length > 0);
-  const monitorStatus = error
+  const monitorStatus = assessmentReplay ? 'RECORDED TRACE' : error
     ? 'Simulation Failed'
     : holdActive
       ? `${holdActive.toUpperCase()} HOLD`
@@ -161,12 +165,13 @@ export function WaveformPanel({
         </div>
       ) : null}
       {breathingEvents ? <>
-        <label className="regional-toggle">
+        {!assessmentReplay ? <label className="regional-toggle">
           <input type="checkbox" checked={showBreathingMarkers} onChange={(event) => onShowBreathingMarkers?.(event.currentTarget.checked)} />
           Show breathing event markers
-        </label>
+        </label> : null}
         {showBreathingMarkers ? <div className="regional-legend">
           {Object.values(breathingMarkers).map(({ label, color }) => <span key={label} style={{ color }}>{label}</span>)}
+          {assessmentReplay ? <span className="dyssynchrony-effort-key">Shading shows the duration of patient effort</span> : null}
           {missedEffortOnsets?.size ? <span style={{ color: '#f5ae71' }}>Ineffective effort</span> : null}
         </div> : null}
       </> : null}
@@ -215,7 +220,7 @@ export function WaveformPanel({
           }
           const initialMax = wave.tightVolumeScale
             ? (Math.floor(activeTidalVolumeL * 1000 / 100) + 1) * 100
-            : key === 'pressureCmH2O' && regionalToggle ? 40 : wave.initialMax;
+            : key === 'pressureCmH2O' ? pressureScaleMax ?? (regionalToggle || assessmentReplay ? 40 : wave.initialMax) : wave.initialMax;
           const currentPoint = points.at(-1);
           const windowEndSeconds = currentPoint?.timeSeconds ?? 0;
           const holdMarkers = breakdown ? pressureHoldMarkers(breakdown.measurements, windowEndSeconds) : [];
@@ -288,6 +293,13 @@ export function WaveformPanel({
                   {showZeroLine ? <div className="zero-baseline" style={{ top: `${zeroPosition}%` }} /> : null}
                   {path ? (
                     <svg viewBox="0 0 540 110" preserveAspectRatio="none">
+                      {assessmentReplay && isPressure ? dyssynchrony?.efforts.map((effort) => {
+                        const from = Math.max(effort.startSeconds, windowStartSeconds);
+                        const to = Math.min(effort.endSeconds ?? windowEndSeconds, windowEndSeconds);
+                        if (from >= to) return null;
+                        return <rect key={effort.id} x={540 * (from - windowStartSeconds) / WAVEFORM_WINDOW_SECONDS}
+                          width={540 * (to - from) / WAVEFORM_WINDOW_SECONDS} height="110" fill="#74dfb7" opacity=".12" />;
+                      }) : null}
                       {potentialFlows.map((samples, index) => (
                         <path key={regionalOverlay![index].id} className="regional-overlay potential-flow"
                           d={pathFor(samples, wave.display, bounds.min, bounds.max, windowEndSeconds)} stroke={regionalColor(index)} />

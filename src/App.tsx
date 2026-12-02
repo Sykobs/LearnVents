@@ -5,9 +5,11 @@ import { sandboxModels, type SandboxModel } from './scenarios/sandboxes';
 import { ScenarioSelection } from './components/ScenarioSelection';
 import { SimulationWorkspace } from './components/SimulationWorkspace';
 import { SandboxBriefing } from './components/SandboxBriefing';
+import { DyssynchronyAssessmentWorkspace } from './components/DyssynchronyAssessmentWorkspace';
+import { dyssynchronyEncounters } from './scenarios/dyssynchronyAssessment';
 import type { SimulationScenario } from './domain';
 
-const assessedScenarios = [severeAsthmaScenario, ardsScenario];
+const assessedScenarios = [severeAsthmaScenario, ardsScenario, dyssynchronyEncounters[0].scenario];
 
 export default function App() {
   const [activeScenarioIndex, setActiveScenarioIndex] = useState<number | null>(null);
@@ -19,6 +21,9 @@ export default function App() {
   if (sandboxScenario) {
     return <SimulationWorkspace key={sandboxScenario.id} scenario={sandboxScenario} teachingMode
       onBack={() => setSandboxScenario(null)} hasNextScenario={false} onNextScenario={() => undefined} />;
+  }
+  if (activeScenario === dyssynchronyEncounters[0].scenario) {
+    return <DyssynchronyAssessmentWorkspace onBack={() => setActiveScenarioIndex(null)} />;
   }
   if (activeScenario) {
     return <SimulationWorkspace key={activeScenario.id} scenario={activeScenario}

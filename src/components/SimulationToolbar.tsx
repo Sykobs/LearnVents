@@ -8,6 +8,7 @@ interface Props {
   onReset: () => void;
   onInspiratoryHold: () => void;
   onExpiratoryHold: () => void;
+  hideHolds?: boolean;
 }
 
 const holdFeedback = {
@@ -27,7 +28,7 @@ function formatElapsed(seconds: number): string {
   return `${String(minutes).padStart(2, '0')}:${String(wholeSeconds % 60).padStart(2, '0')}`;
 }
 
-export function SimulationToolbar({ session, onStart, onPause, onReset, onInspiratoryHold, onExpiratoryHold }: Props) {
+export function SimulationToolbar({ session, onStart, onPause, onReset, onInspiratoryHold, onExpiratoryHold, hideHolds = false }: Props) {
   const [feedbackMode, setFeedbackMode] = useState<HoldMode | null>(null);
   const activePsv = session.activeSettings.ventilation?.mode === 'PSV' && !session.spontaneousBreathing?.backupActive;
   const waitingForBreath = session.spontaneousBreathing?.hasBreath === false;
@@ -58,7 +59,7 @@ export function SimulationToolbar({ session, onStart, onPause, onReset, onInspir
           : <button className="button button-start" type="button" onClick={onStart} disabled={ended}><span aria-hidden="true">▶</span> {session.status === 'paused' ? 'Resume' : ended ? statusLabel : 'Start simulation'}</button>}
         <button className="button button-reset" type="button" onClick={() => { setFeedbackMode(null); onReset(); }}><span aria-hidden="true">↻</span> Reset</button>
       </div>
-      <div className="toolbar-holds" role="group" aria-label="Measurement maneuvers">
+      {!hideHolds ? <div className="toolbar-holds" role="group" aria-label="Measurement maneuvers">
         <strong className="maneuver-heading">Maneuvers</strong>
         {(['inspiratory', 'expiratory'] as HoldMode[]).map((mode) => {
           const active = session.holdActive === mode;
@@ -89,7 +90,7 @@ export function SimulationToolbar({ session, onStart, onPause, onReset, onInspir
             </button>
           );
         })}
-      </div>
+      </div> : null}
       {feedback ? (
         <aside className="psv-hold-feedback" aria-label="Hold feedback">
           <div role="status">

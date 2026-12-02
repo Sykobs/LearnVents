@@ -53,7 +53,7 @@ export function VentilatorControllerControls({ scenario, settings, onChange }: {
   return (
     <div className="ventilator-controller-controls">
       {scenario.ventilatorEquipment ? <label className="ventilator-number"><span>Ventilation mode</span>
-        <select value={selectedMode} onChange={(event) => {
+        <select value={selectedMode} disabled={Boolean(scenario.dyssynchronyAssessment)} onChange={(event) => {
           const mode = event.currentTarget.value;
           const assistControlTrigger = mode === 'VC-AC' || mode === 'PC-AC'
             ? assist ?? { kind: 'flow' as const, thresholdLps: 2 / 60 } : undefined;

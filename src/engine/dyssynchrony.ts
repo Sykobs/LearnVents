@@ -25,18 +25,20 @@ export class DyssynchronyMonitor {
   private shortfallSeconds = 0;
   private peakShortfall = 0;
 
+  constructor(private readonly historySeconds = WAVEFORM_WINDOW_SECONDS) {}
+
   observeEffort(time: number, active: boolean, phase: RespiratoryPhase): void {
-    const cutoff = time - WAVEFORM_WINDOW_SECONDS;
+    const cutoff = time - this.historySeconds;
     while (this.events.length && this.events[0].timeSeconds < cutoff) this.events.shift();
     while (this.efforts[0]?.endSeconds != null && this.efforts[0].endSeconds < cutoff) this.efforts.shift();
     while (this.breaths.length && this.breaths[0].timeSeconds < cutoff) this.breaths.shift();
-    while (this.flowDemand.length && this.flowDemand[0].timeSeconds < cutoff) this.flowDemand.shift();
+    while (this.flowDemand.length && this.flowDemand[0].timeSeconds < time - WAVEFORM_WINDOW_SECONDS) this.flowDemand.shift();
 
     if (active && !this.attempt) {
       const effort = { id: ++this.effortNumber, startSeconds: time, endSeconds: null };
       this.efforts.push(effort);
       const existing = phase === 'inspiration' ? this.breath?.record : undefined;
-      if (existing && existing.effortId === null) existing.effortId = effort.id;
+      if (existing && existing.origin !== 'trigger' && existing.effortId === null) existing.effortId = effort.id;
       this.attempt = { effort, observed: false, confirming: false, rearming: false, assisted: false, held: false };
     } else if (!active && this.attempt) {
       const { effort, observed, confirming, rearming, assisted, held } = this.attempt;

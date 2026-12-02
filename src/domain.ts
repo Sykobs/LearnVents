@@ -58,6 +58,27 @@ export interface DyssynchronyState {
   flowDemandLps: readonly { timeSeconds: number; value: number | null }[];
 }
 
+export interface DyssynchronyAssessmentRules {
+  requiredEfforts: number;
+  deliveredTidalVolumeL: readonly [number, number];
+  minimumInspiredMinuteVentilationLpm: number;
+}
+
+export interface DyssynchronyAssessmentResult {
+  observedEfforts: number;
+  requiredEfforts: number;
+  passed: boolean;
+  unassistedEfforts: number;
+  extraAssists: number;
+  autoTriggers: number;
+  timedBreaths: number;
+  flowStarvedEfforts: number;
+  stackedEfforts: number;
+  volumeViolations: number;
+  pressureCutoffs: number;
+  inspiredMinuteVentilationLpm: number | null;
+}
+
 export interface SpontaneousBreathingState {
   settings: SpontaneousBreathingSettings;
   heartRateFromCirculation: boolean;
@@ -635,6 +656,7 @@ export interface SimulationScenario {
   thoracicMechanics?: ThoracicMechanics;
   spontaneousBreathing?: SpontaneousBreathingSettings;
   dyssynchronyTraining?: boolean;
+  dyssynchronyAssessment?: DyssynchronyAssessmentRules;
   initialRegionalDistendingVolumesL?: readonly number[];
   regionalForecastHorizonSeconds?: number;
   cardiovascular?: CardiovascularConfiguration;
@@ -780,6 +802,7 @@ export interface SimulationState {
   success: SimulationSuccess | null;
   /** Null until the first breath under the active settings has been assessed. */
   completionBlockers: ScenarioCompletionBlocker[] | null;
+  dyssynchronyAssessment?: DyssynchronyAssessmentResult;
   sandboxMode: boolean;
   measurementHistory: MeasurementHistoryEntry[];
   maneuverEvents: ManeuverEvent[];

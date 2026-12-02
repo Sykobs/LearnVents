@@ -29,6 +29,7 @@ import { EquipmentAlarmMonitor, nominalSourceVolume, scheduledExpiration, target
 import { backupSettings, InspiratoryTriggerDetector, PressureSupportController, shouldFlowCycle, supportedBreathSettings } from './pressureSupport';
 import { SpontaneousDrive } from './spontaneousDrive';
 import { DyssynchronyMonitor } from './dyssynchrony';
+import { assessmentHistorySeconds, DyssynchronyAssessment } from './dyssynchronyAssessment';
 import { normalizedInspiredVolume, normalizedInspiratoryFlow, peakPressureFraction } from './inspiratoryFlow';
 import {
   calculateAutoPeepCmH2O,
@@ -133,6 +134,7 @@ export class SimulationEngine {
   private assistTrigger?: InspiratoryTriggerDetector;
   private firstAssistDeadline?: number;
   private dyssynchrony?: DyssynchronyMonitor;
+  private dyssynchronyAssessment?: DyssynchronyAssessment;
   private holdInvolvedEffort = false;
   private ards?: ArdsAssessment;
   private ardsBreathTotalPeep: number | null = null;
@@ -168,13 +170,16 @@ export class SimulationEngine {
       throw new RangeError('Thoracic mechanics require regional lung compartments.');
     }
     if (scenario.spontaneousBreathing) {
-      if (!startInSandbox || !scenario.compartments?.length || !scenario.thoracicMechanics?.enabled ||
+      if ((!startInSandbox && !scenario.dyssynchronyAssessment) || !scenario.compartments?.length || !scenario.thoracicMechanics?.enabled ||
           !scenario.ventilatorEquipment || !scenario.circuitComplianceLPerCmH2O || scenario.ardsInitialState) {
-        throw new RangeError('Spontaneous breathing requires a sandbox with thoracic mechanics and a compliant active circuit.');
+        throw new RangeError('Spontaneous breathing requires thoracic mechanics, a compliant active circuit and a compatible scenario.');
       }
       this.drive = new SpontaneousDrive(scenario.spontaneousBreathing, scenario.cardiovascular?.heartRateBpm);
       this.assistTrigger = new InspiratoryTriggerDetector();
-      if (scenario.dyssynchronyTraining) this.dyssynchrony = new DyssynchronyMonitor();
+      if (scenario.dyssynchronyAssessment && !startInSandbox) {
+        this.dyssynchrony = new DyssynchronyMonitor(assessmentHistorySeconds);
+        this.dyssynchronyAssessment = new DyssynchronyAssessment(scenario.dyssynchronyAssessment);
+      } else if (scenario.dyssynchronyTraining) this.dyssynchrony = new DyssynchronyMonitor();
     }
     if ((settings.ventilation?.mode === 'PSV' || settings.assistControlTrigger) && !this.drive) {
       throw new SettingsValidationError('Patient triggering requires a spontaneous breathing patient model.');
@@ -274,6 +279,7 @@ export class SimulationEngine {
 
   updateSpontaneousBreathing(changes: Partial<SpontaneousBreathingSettings>): void {
     if (!this.drive) throw new SettingsValidationError('This patient does not have a spontaneous breathing model.');
+    if (this.dyssynchronyAssessment) throw new SettingsValidationError('Patient effort is fixed for this encounter.');
     this.drive.update(changes, this.state.simulationTimeSeconds);
   }
 
@@ -335,9 +341,12 @@ export class SimulationEngine {
 
   getSnapshot(includeRegionalTraces = true, includeVentilatorLoops = includeRegionalTraces,
     includePressureBreakdown = false, includeRecruitmentTrends = false): SimulationState {
+    const monitor = this.getMonitorSnapshot(includeRegionalTraces, includePressureBreakdown, true, includeRecruitmentTrends);
     return {
       ...this.state,
-      ...this.getMonitorSnapshot(includeRegionalTraces, includePressureBreakdown, true, includeRecruitmentTrends),
+      ...monitor,
+      ...(this.dyssynchronyAssessment && { dyssynchronyAssessment: this.dyssynchronyAssessment.evaluate(
+        monitor.spontaneousBreathing!.dyssynchrony!, this.state.pendingSettings !== null) }),
       ardsAssessment: this.ards && !this.state.sandboxMode ? this.ards.snapshot(this.ardsSettingsPending()) : undefined,
       equipmentAlarms: this.equipmentAlarm.events.map((event) => ({ ...event })),
       equipmentAlarmDetails: this.equipmentAlarm.details(this.state.simulationTimeSeconds),
@@ -418,6 +427,10 @@ export class SimulationEngine {
     if (this.state.status === 'running') this.state.status = 'paused';
   }
 
+  beginDyssynchronyVerification(): void {
+    this.dyssynchronyAssessment?.restartVerification(this.state.simulationTimeSeconds);
+  }
+
   freezeLoopReference(): void {
     this.regional?.loops.freeze();
   }
@@ -485,6 +498,7 @@ export class SimulationEngine {
     this.assistTrigger = fresh.assistTrigger;
     this.firstAssistDeadline = undefined;
     this.dyssynchrony = fresh.dyssynchrony;
+    this.dyssynchronyAssessment = fresh.dyssynchronyAssessment;
     this.holdInvolvedEffort = false;
     this.pressureAssessment = fresh.pressureAssessment;
     this.ards = fresh.ards;
@@ -594,6 +608,10 @@ export class SimulationEngine {
       throw new Error('Settings cannot be changed after this scenario has ended. Retry to start again.');
     }
     const settings = this.withPressureCutoff(copySettings({ ...this.state.settings, ...changes }));
+    if (this.dyssynchronyAssessment && (settings.ventilation?.mode !== this.scenario.initialSettings.ventilation?.mode ||
+        Boolean(settings.assistControlTrigger) !== Boolean(this.scenario.initialSettings.assistControlTrigger))) {
+      throw new SettingsValidationError('The ventilation mode is fixed for this encounter.');
+    }
     if (settings.ventilation?.mode === 'PCV' && !this.scenario.ventilatorEquipment) {
       throw new SettingsValidationError('Pressure control requires active ventilator equipment.');
     }
@@ -625,6 +643,7 @@ export class SimulationEngine {
         active.inspiratoryPressureCutoffCmH2O = pressure.inspiratoryPressureCutoffCmH2O;
         if (active.highPressureAlarmCmH2O !== this.state.activeSettings.highPressureAlarmCmH2O) {
           this.equipmentAlarm.resetHighPressureAlarm(time);
+          this.dyssynchronyAssessment?.restartVerification(time);
         }
       }
     }
@@ -645,6 +664,7 @@ export class SimulationEngine {
   }
 
   private requestHold(mode: HoldMode): boolean {
+    if (this.dyssynchronyAssessment) return false;
     if (this.state.status === 'failed' || this.state.status === 'completed') return false;
     if (this.state.holdActive === mode) {
       this.lastOutput = this.finishHold(mode, this.state.simulationTimeSeconds);
@@ -890,6 +910,7 @@ export class SimulationEngine {
     this.regional?.finishInspiration();
     this.state.lungVolumeL = exactVolume;
     const deliveredVolumeL = this.regional?.hasAerationPhysics ? this.regional.deliveredVolumeL! : exactVolume - breath.startVolumeL;
+    this.dyssynchronyAssessment?.finishInspiration(breath.number, timeSeconds, deliveredVolumeL, limited);
     const active = this.deliverySettings;
     if (cycle) this.drive?.record({ timeSeconds, kind: 'cycle', cycle });
     const pauseSeconds = limited || active.ventilation?.mode === 'PCV' ? 0 : active.inspiratoryPauseSeconds;
@@ -1450,7 +1471,7 @@ export class SimulationEngine {
       return;
     }
     const safety = this.state.autoPeepSafety;
-    if (this.state.sandboxMode || durationSeconds <= 0) return;
+    if (this.state.sandboxMode || this.dyssynchronyAssessment || durationSeconds <= 0) return;
 
     const rules = this.scenario.autoPeepSafetyRules;
     const assessmentEndsAt = rules.initialAssessmentSeconds ?? 0;
@@ -1951,6 +1972,10 @@ export class SimulationEngine {
     }
     if (this.ards) {
       if (ardsVentilationChanged(previousSettings, this.state.activeSettings)) this.ards.settingsApplied();
+      return;
+    }
+    if (this.dyssynchronyAssessment) {
+      if (changedKeys.length > 0) this.dyssynchronyAssessment.restartVerification(timeSeconds);
       return;
     }
     if (!settingsChanged || this.state.status === 'completed') return;

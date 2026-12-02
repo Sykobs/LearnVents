@@ -626,3 +626,11 @@ Run `node scripts/sprint13-validation.mjs` to replay 1,200 simulated browser fra
 The default presets demonstrate that 24 → 60 L/min can relieve the flow-shortfall flag at the same programmed tidal volume, ETS 85 → 25% can remove the short-expiration pair, and changing the pressure trigger from a 2 to a 1 cmH₂O drop can recover assistance at the same effort. The obstructive validation changes patient rate while keeping trigger sensitivity and effort amplitude fixed, so the change in residual gas emerges from exhalation time. [Flow mismatch study](https://pubmed.ncbi.nlm.nih.gov/9377881/) · [Breath stacking study](https://pubmed.ncbi.nlm.nih.gov/27342819/) · [Expiratory cycling study](https://pubmed.ncbi.nlm.nih.gov/16109983/)
 
 Run `node scripts/sprint14-validation.mjs` to benchmark 1,200 engine and dashboard snapshot frames per preset at each step size.
+
+### Assessed dyssynchrony
+
+The three required encounters use the existing flow-starvation, double-triggering and ineffective-triggering mechanics. A fourth encounter uses the existing cardiac pressure oscillator alongside genuine patient effort. Diagnostic answers and waveform evidence are scored separately from the physiological response. Cardiac breaths retain their origin even if an unrelated muscle effort starts while they are being delivered.
+
+Let `s_j` be the simulated onset time of patient effort `j`. Verification uses three complete consecutive intervals `[s_j, s_(j+3))` after the final settings are active. It requires exactly one sensor-triggered assisted breath per effort. Timed or backup breaths and sensor triggers without a patient effort are counted separately. A sustained flow shortfall, extra assistance on the same effort, a pressure cutoff, or a breath volume outside the case bounds blocks verification.
+
+The case uses delivered lung volume between 0.24 and 0.48 L and estimated inspired minute ventilation of at least 3 L/min. If `V_T,b` is delivered lung volume at end inspiration for breath `b`, estimated inspired ventilation is `60 × Σ V_T,b / (s_(j+3) − s_j)` in L/min. The sum includes breaths started in the window whose inspirations finish by its end. Settings that affect delivery restart the observation window. The severe pressure backstop remains active.
