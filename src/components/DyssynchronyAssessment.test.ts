@@ -18,7 +18,7 @@ it('opens the single assessment on Bed 1 with a briefing and without the trainin
   expect(html).not.toContain('Show breathing event markers');
   expect(html).not.toContain('Show pressure breakdown');
   expect(html).not.toContain('Show circuit and tissue traces');
-  expect(html).toContain('You’ll assess all four beds.');
+  expect(html).toContain('You will assess four beds.');
   expect(html).not.toContain('pressure-trigger-marker--');
 });
 

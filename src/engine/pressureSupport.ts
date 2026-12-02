@@ -33,7 +33,7 @@ export function validatePressureSupport(settings: VentilatorSettings, mode: Pres
   if (![pressure, rise, maximum, ets, apnea].every(Number.isFinite) || pressure <= 0 || pressure > 50 ||
       maximum < minimumInspirationSeconds || maximum > 5 || rise < 0 || rise > maximum ||
       ets < 5 || ets > 90 || apnea < 2 || apnea > 60) {
-    return 'Set a valid pressure support, rise time, ETS, maximum inspiratory time and apnoea delay.';
+    return 'Set a valid pressure support, ramp, ETS, inspiratory time max and apnoea delay.';
   }
   if (settings.inspiratoryPressureCutoffCmH2O !== undefined &&
       settings.peepCmH2O + pressure >= settings.inspiratoryPressureCutoffCmH2O) {

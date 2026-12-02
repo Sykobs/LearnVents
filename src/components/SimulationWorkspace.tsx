@@ -42,7 +42,7 @@ type Overlays = { regions: boolean; physics: boolean; pressureBreakdown: boolean
 const defaultOverlays: Overlays = { regions: false, physics: false, pressureBreakdown: false };
 const monitorIntervalMs = 1000 / 30;
 const dashboardIntervalMs = 100;
-const cycleNames = { ets: 'by ETS', 'time-limit': 'at maximum inspiratory time', 'pressure-cutoff': 'at pressure cutoff' };
+const cycleNames = { ets: 'by ETS', 'time-limit': 'at the inspiratory time limit', 'pressure-cutoff': 'at pressure cutoff' };
 const MemoMeasurements = memo(MeasurementsPanel);
 const MemoLoops = memo(VentilatorLoops);
 const MemoRegionalMechanics = memo(RegionalMechanicsPanel);
@@ -300,7 +300,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
                 {!psv ? <SettingControl label="Respiratory rate" value={session.settings.respiratoryRateBpm} unit="/min" min={6} max={35} step={1} accent="teal" onChange={(value) => updateSetting({ respiratoryRateBpm: value })} /> : null}
                 <SettingControl label="PEEP" value={session.settings.peepCmH2O} unit="cmH₂O" min={0} max={20} step={1} accent="teal" onChange={(value) => updateSetting({ peepCmH2O: value })} />
                 {session.oxygenation ? <SettingControl label="FiO₂" value={session.settings.fio2Percent} unit="%" min={21} max={100} step={1} accent="blue" onChange={(value) => updateSetting({ fio2Percent: value })} /> : null}
-                {!pressureMode && !psv ? <SettingControl label="Peak inspiratory flow" value={Math.round(session.settings.inspiratoryFlowLps * 60)} unit="L/min" min={20} max={120} step={5} accent="blue" onChange={(value) => updateSetting({ inspiratoryFlowLps: value / 60 })} /> : null}
+                {!pressureMode && !psv ? <SettingControl label="Peak inspiratory flow" value={Math.round(session.settings.inspiratoryFlowLps * 60)} unit="L/min" min={20} max={120} step={scenario.dyssynchronyTraining ? 1 : 5} accent="blue" onChange={(value) => updateSetting({ inspiratoryFlowLps: value / 60 })} /> : null}
               </div>
               <VentilatorControllerControls scenario={scenario} settings={session.settings} onChange={updateSetting} />
               {!pressureMode && !psv ? <FlowPatternControl

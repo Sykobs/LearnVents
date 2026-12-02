@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PressureSupportSettings, SimulationScenario, VentilatorSettings } from '../domain';
-import { dyssynchronyPresets } from '../scenarios/dyssynchrony';
+import { dyssynchronyPresets, findDyssynchronyPreset, type DyssynchronyPresetPattern } from '../scenarios/dyssynchrony';
 import { DyssynchronyMonitor } from './dyssynchrony';
 import { SimulationEngine } from './simulationEngine';
 
@@ -19,6 +19,21 @@ const snapshot = (engine: SimulationEngine) => engine.getSnapshot(false, false);
 const feedback = (engine: SimulationEngine) => snapshot(engine).spontaneousBreathing!.dyssynchrony!;
 
 describe.each([0.01, 0.005])('dyssynchrony at a %s s time step', (step) => {
+  it.each(dyssynchronyPresets)('reproduces every selected pattern for $label', ({ patterns, scenario }) => {
+    const engine = create(scenario, {}, step);
+    const expected = [...patterns].sort();
+    const windows: DyssynchronyPresetPattern[][] = [];
+    for (let window = 0; window < 3; window++) {
+      engine.advance(10);
+      const breathing = engine.getMonitorSnapshot().spontaneousBreathing!;
+      const kinds = new Set<DyssynchronyPresetPattern>(breathing.dyssynchrony!.events.map(({ kind }) => kind));
+      if (breathing.events.some(({ kind }) => kind === 'auto-trigger')) kinds.add('auto-trigger');
+      windows.push([...kinds].sort());
+    }
+    expect(windows).toContainEqual(expected);
+    expect([...new Set(windows.flat())].sort()).toEqual(expected);
+  });
+
   it('generates flow starvation in VC-A/C and relieves it with greater flow at the same programmed Vt', () => {
     const low = create(flow, {}, step);
     const high = create(flow, { inspiratoryFlowLps: 1 }, step);
@@ -92,6 +107,14 @@ describe.each([0.01, 0.005])('dyssynchrony at a %s s time step', (step) => {
     expect(feedback(engine).events.some(({ kind }) => kind === 'ineffective-trigger')).toBe(false);
     expect(feedback(engine).breaths.some(({ origin }) => origin === 'trigger')).toBe(true);
   });
+});
+
+it('matches selected patterns regardless of selection order and rejects an uncalibrated selection', () => {
+  const first = findDyssynchronyPreset(dyssynchronyPresets, ['ineffective-trigger', 'auto-trigger']);
+  expect(first).toBeDefined();
+  expect(findDyssynchronyPreset(dyssynchronyPresets, ['auto-trigger', 'ineffective-trigger'])).toBe(first);
+  expect(findDyssynchronyPreset(dyssynchronyPresets, ['double-trigger', 'ineffective-trigger'])).toBeUndefined();
+  expect(findDyssynchronyPreset(dyssynchronyPresets, [])).toBeUndefined();
 });
 
 const pressureControl = { mode: 'PCV', pressureAbovePeepCmH2O: 10, inspiratoryTimeSeconds: 0.85,

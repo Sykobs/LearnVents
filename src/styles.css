@@ -465,6 +465,14 @@ body:has(.dialog-backdrop) { overflow: hidden; }
 .dialog-card.sandbox-briefing { color: #e8edf5; width: min(44rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); }
 .sandbox-briefing:not([open]) { display: none; }
 .sandbox-briefing::backdrop { background: rgba(7, 13, 21, .77); backdrop-filter: blur(4px); }
+.sandbox-pattern-picker { min-width: 0; margin: .7rem 0 0; padding: .55rem .75rem .75rem; border: 1px solid var(--line); border-radius: .625rem; }
+.sandbox-pattern-picker legend { padding: 0 .35rem; font-weight: 650; }
+.sandbox-pattern-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .2rem .7rem; }
+.sandbox-pattern-grid .regional-toggle { margin: .15rem 0; }
+.sandbox-pattern-picker p { margin: .55rem 0 0; }
+.sandbox-pattern-combinations { margin-top: .55rem; font-size: .875rem; }
+.sandbox-pattern-combinations summary { width: fit-content; color: var(--sky); cursor: pointer; }
+.sandbox-pattern-combinations ul { margin: .4rem 0 0; }
 .sandbox-config-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; margin-top: 1rem; align-items: start; }
 .sandbox-options { min-width: 0; margin: 0; padding: .7rem .75rem .8rem; }
 .sandbox-options legend { padding: 0 .35rem; font-weight: 650; }

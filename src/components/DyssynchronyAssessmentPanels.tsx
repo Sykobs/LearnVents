@@ -61,7 +61,7 @@ export function DyssynchronyBriefing({ encounter, onBegin, onBack }: {
     </div>
     <div className="briefing-section">
       <h3>Assessment</h3>
-      <p>You’ll assess all four beds. Your waveform assessment and ventilator adjustments are scored separately. Each bed uses a fixed ventilation mode.</p>
+      <p>You will assess four beds. Your waveform assessment and ventilator adjustments are scored separately. Each bed uses a fixed ventilation mode.</p>
       <p className="briefing-start">Severe pressure stops the encounter. You can retry that bed with its starting settings.</p>
     </div>
     <div className="briefing-section">
@@ -153,14 +153,14 @@ function changedSettings(before: VentilatorSettings, after: VentilatorSettings):
   if (initial && final) {
     compare('ETS', initial.expiratoryTriggerPercent, final.expiratoryTriggerPercent, '%');
     compare('Pressure support', initial.pressureSupportCmH2O, final.pressureSupportCmH2O, ' cmH₂O');
-    compare('Pressure rise time', initial.pressureRiseTimeSeconds, final.pressureRiseTimeSeconds, ' s');
-    compare('Maximum inspiratory time', initial.maximumInspiratorySeconds, final.maximumInspiratorySeconds, ' s');
+    compare('Ramp', initial.pressureRiseTimeSeconds, final.pressureRiseTimeSeconds, ' s');
+    compare('Inspiratory time max', initial.maximumInspiratorySeconds, final.maximumInspiratorySeconds, ' s');
     compare('Apnoea delay', initial.apneaDelaySeconds, final.apneaDelaySeconds, ' s');
   }
   const oldTrigger = initial?.trigger ?? before.assistControlTrigger;
   const newTrigger = final?.trigger ?? after.assistControlTrigger;
   if (newTrigger?.kind === 'pressure') {
-    compare('Pressure trigger', oldTrigger?.kind === 'pressure' ? oldTrigger.dropCmH2O : undefined, newTrigger.dropCmH2O, ' cmH₂O drop');
+    compare('Trigger sensitivity', oldTrigger?.kind === 'pressure' ? oldTrigger.dropCmH2O : undefined, newTrigger.dropCmH2O, ' cmH₂O');
   } else if (newTrigger?.kind === 'flow') {
     compare('Flow trigger', oldTrigger?.kind === 'flow' ? oldTrigger.thresholdLps * 60 : undefined,
       Number((newTrigger.thresholdLps * 60).toFixed(2)), ' L/min');

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { SimulationScenario } from '../domain';
 import { equipmentFaultPresets, syntheticTube } from '../engine/equipmentFaults';
 import type { SandboxModel } from '../scenarios/sandboxes';
+import { findDyssynchronyPreset, type DyssynchronyPresetPattern } from '../scenarios/dyssynchrony';
 import { BriefingPatientProfile } from './ScenarioDialogs';
 
 export function SandboxBriefing({ model, onStart, onBack }: {
@@ -17,14 +18,16 @@ export function SandboxBriefing({ model, onStart, onBack }: {
   const [faults, setFaults] = useState<(keyof typeof equipmentFaultPresets)[]>([]);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
-  const [presetIndex, setPresetIndex] = useState(0);
-  const preset = model.presets?.[presetIndex];
+  const [selectedPatterns, setSelectedPatterns] = useState<readonly DyssynchronyPresetPattern[]>(() => model.presets?.[0]?.patterns ?? []);
+  const preset = model.presets && findDyssynchronyPreset(model.presets, selectedPatterns);
+  const needsPreset = Boolean(model.presets && !preset);
   const base = preset?.scenario ?? model.scenario;
   const bloodGas = Boolean(base.bloodGas);
   const requiresActiveCircuit = bloodGas || Boolean(base.spontaneousBreathing);
   const circuitResistance = requiresActiveCircuit || resistance;
   const activeCircuit = circuitResistance && (requiresActiveCircuit || compliance);
   const start = () => {
+    if (needsPreset) return;
     onStart({
       ...base,
       expiratoryCircuitResistanceCmH2OPerLps: circuitResistance ? base.expiratoryCircuitResistanceCmH2OPerLps : 0,
@@ -53,14 +56,27 @@ export function SandboxBriefing({ model, onStart, onBack }: {
         <div className="briefing-section scenario-objective">
           <h3>Learning objectives</h3>
           <p>{model.exploration}</p>
-          {model.presets ? <>
-            <label className="ventilator-number"><span>Training preset</span>
-              <select value={presetIndex} onChange={(event) => setPresetIndex(Number(event.currentTarget.value))}>
-                {model.presets.map(({ label }, index) => <option key={label} value={index}>{label}</option>)}
-              </select>
-            </label>
-            <p>{preset?.exploration}</p>
-          </> : null}
+          {model.presets ? <fieldset className="sandbox-pattern-picker">
+            <legend>Dyssynchrony patterns</legend>
+            <div className="sandbox-pattern-grid">
+              {model.presets.filter(({ patterns }) => patterns.length === 1).map(({ label, patterns: [pattern] }) => (
+                <label className="regional-toggle" key={pattern}>
+                  <input type="checkbox" checked={selectedPatterns.includes(pattern)} onChange={(event) => {
+                    const checked = event.currentTarget.checked;
+                    setSelectedPatterns((previous) => checked ? [...previous, pattern] : previous.filter((item) => item !== pattern));
+                  }} />
+                  {label}
+                </label>
+              ))}
+            </div>
+            <p role="status">{preset?.exploration ?? (selectedPatterns.length
+              ? 'No starting setup is available for this combination. Change your selection to continue.'
+              : 'Select at least one pattern to start.')}</p>
+            <details className="sandbox-pattern-combinations">
+              <summary>Available combinations</summary>
+              <ul>{model.presets.filter(({ patterns }) => patterns.length > 1).map(({ label }) => <li key={label}>{label}</li>)}</ul>
+            </details>
+          </fieldset> : null}
         </div>
         <div className="sandbox-config-grid">
           <fieldset className="measurements-panel sandbox-options">
@@ -104,7 +120,7 @@ export function SandboxBriefing({ model, onStart, onBack }: {
         </div>
       </div>
       <div className="dialog-footer briefing-actions">
-        <button type="button" className="button button-start" onClick={start}>Open sandbox simulation</button>
+        <button type="button" className="button button-start" disabled={needsPreset} onClick={start}>Open sandbox simulation</button>
         <button type="button" className="button button-secondary" onClick={onBack}>Back to scenarios</button>
       </div>
     </dialog>

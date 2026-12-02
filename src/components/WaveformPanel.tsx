@@ -175,7 +175,7 @@ export function WaveformPanel({
           {missedEffortOnsets?.size ? <span style={{ color: '#f5ae71' }}>Ineffective effort</span> : null}
         </div> : null}
       </> : null}
-      {showBreathingMarkers && dyssynchrony ? <DyssynchronyFeedback events={dyssynchrony.events} /> : null}
+      {showBreathingMarkers && dyssynchrony ? <DyssynchronyFeedback events={dyssynchrony.events} breathingEvents={breathingEvents} /> : null}
       <div className="waveform-stack">
         {visibleWaves.map((wave) => {
           const isCapnography = wave.key === 'capnographyMmHg';
@@ -387,16 +387,26 @@ const missedTriggerText = {
   rearming: 'The signal crossed while the trigger was re-arming.',
 };
 
-function DyssynchronyFeedback({ events }: { events: DyssynchronyState['events'] }) {
+function DyssynchronyFeedback({ events, breathingEvents }: {
+  events: DyssynchronyState['events']; breathingEvents?: readonly BreathingEvent[];
+}) {
+  type FeedbackEvent = DyssynchronyState['events'][number] | { kind: 'auto-trigger'; timeSeconds: number };
+  const latest = new Map<FeedbackEvent['kind'], FeedbackEvent>();
+  for (const event of events) latest.set(event.kind, event);
+  for (const event of breathingEvents ?? []) {
+    if (event.kind === 'auto-trigger') latest.set(event.kind, { kind: event.kind, timeSeconds: event.timeSeconds });
+  }
+  const recent = [...latest.values()].sort((left, right) => right.timeSeconds - left.timeSeconds);
   return <section className="dyssynchrony-feedback" aria-label="Dyssynchrony feedback">
     <h3>Dyssynchrony feedback</h3>
-    {events.length === 0 ? <p>No events in the current waveform window.</p> : <ul>
-      {events.slice(-4).reverse().map((event) => <li key={event.kind + event.timeSeconds}>
+    {recent.length === 0 ? <p>No events in the current waveform window.</p> : <ul>
+      {recent.map((event) => <li key={event.kind + event.timeSeconds}>
         <time>{event.timeSeconds.toFixed(2)} s</time>
         {event.kind === 'flow-starvation' ? <><strong>Flow starvation.</strong> Peak shortfall {(event.peakShortfallLps * 60).toFixed(1)} L/min.</>
           : event.kind === 'double-trigger' ? <><strong>Double triggering.</strong> Breaths {event.firstBreath} and {event.secondBreath} shared one effort.
             {' '}{Math.round(event.retainedVolumeL * 1000)} mL remained above the first breath’s starting volume. Peak excursion {Math.round(event.maximumExcursionL * 1000)} mL.</>
-            : <><strong>Ineffective triggering.</strong> {missedTriggerText[event.reason]}</>}
+            : event.kind === 'ineffective-trigger' ? <><strong>Ineffective triggering.</strong> {missedTriggerText[event.reason]}</>
+              : <><strong>Auto-triggering.</strong> The ventilator started a breath without a patient effort.</>}
       </li>)}
     </ul>}
   </section>;

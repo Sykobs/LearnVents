@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { SimulationWorkspace } from './SimulationWorkspace';
+import { SandboxBriefing } from './SandboxBriefing';
 import { SimulationStatusPanel } from './SimulationStatusPanel';
 import { EquipmentAlarmPanel, getPressureWaveformAlert } from './EquipmentAlarmPanel';
 import { WaveformPanel } from './WaveformPanel';
@@ -13,7 +14,7 @@ import { SimulationEngine } from '../engine/simulationEngine';
 import { severeAsthmaScenario } from '../scenarios/severeAsthma';
 import { thoracicFixtures } from '../scenarios/thoracicFixtures';
 import { cardiacAutoTriggerScenario } from '../scenarios/cardiacAutoTrigger';
-import { dyssynchronyPresets } from '../scenarios/dyssynchrony';
+import { dyssynchronyPresets, findDyssynchronyPreset } from '../scenarios/dyssynchrony';
 import { sandboxModels } from '../scenarios/sandboxes';
 
 describe('severe asthma simulation briefing', () => {
@@ -100,10 +101,20 @@ it('places enabled equipment assessments above the waveforms', () => {
   expect(markup.indexOf('>Inspect circuit</button>')).toBeLessThan(markup.indexOf('aria-label="Pressure waveform"'));
 });
 
-it('exposes PSV, backup and optional teaching markers in the cardiac sandbox', () => {
-  expect(sandboxModels.some(({ scenario }) => scenario === cardiacAutoTriggerScenario)).toBe(true);
+it('exposes the cardiac exercise within the shared dyssynchrony sandbox', () => {
+  expect(sandboxModels.some(({ scenario }) => scenario === cardiacAutoTriggerScenario)).toBe(false);
+  const model = sandboxModels.find(({ id }) => id === 'dyssynchrony')!;
+  const briefing = renderToStaticMarkup(createElement(SandboxBriefing, {
+    model, onBack() {}, onStart() {},
+  }));
+  for (const name of ['Dyssynchrony patterns', 'Flow starvation', 'Double triggering', 'Ineffective triggering',
+    'Cardiac auto-triggering', 'Available combinations']) {
+    expect(briefing).toContain(name);
+  }
+
+  const cardiac = findDyssynchronyPreset(model.presets!, ['auto-trigger'])!;
   const markup = renderToStaticMarkup(createElement(SimulationWorkspace, {
-    scenario: cardiacAutoTriggerScenario, teachingMode: true,
+    scenario: cardiac.scenario, teachingMode: true,
     onBack: () => undefined, hasNextScenario: false, onNextScenario: () => undefined,
   }));
   for (const label of ['PSV · Pressure support', 'Flow trigger', 'Pressure trigger', 'Expiratory trigger (ETS)',
@@ -151,6 +162,22 @@ it('places both PSV trigger types on the pressure time axis even with the teachi
   expect(pressure).toContain('pressure-trigger-marker--flow" style="left:10%" role="img" aria-label="Flow trigger · 3.00 s"');
   expect(pressure).toContain('pressure-trigger-marker--pressure" style="left:60%" role="img" aria-label="Pressure trigger · 8.00 s"');
   expect(markup.match(/class="pressure-trigger-marker pressure-trigger-marker--/g)).toHaveLength(2);
+});
+
+it('reports auto-triggering and missed efforts together when the teaching overlay is on', () => {
+  const preset = findDyssynchronyPreset(dyssynchronyPresets, ['auto-trigger', 'ineffective-trigger'])!;
+  const engine = new SimulationEngine(preset.scenario, true);
+  engine.start();
+  engine.advance(10);
+  const session = engine.getMonitorSnapshot();
+  const markup = renderToStaticMarkup(createElement(WaveformPanel, {
+    holdActive: null, holdRequest: null, waveforms: session.waveforms, measurements: session.measurements,
+    autoPeepSafety: session.autoPeepSafety, activeTidalVolumeL: session.activeSettings.tidalVolumeL, error: null,
+    sandboxMode: true, gasExchangeEnabled: false, showBreathingMarkers: true,
+    breathingEvents: session.spontaneousBreathing!.events, dyssynchrony: session.spontaneousBreathing!.dyssynchrony,
+  }));
+  expect(markup).toContain('<strong>Auto-triggering.</strong>');
+  expect(markup).toContain('<strong>Ineffective triggering.</strong>');
 });
 
 it('offers both assist–control modes in the dyssynchrony sandbox', () => {
