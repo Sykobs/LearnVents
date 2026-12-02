@@ -165,8 +165,8 @@ export function WaveformPanel({
         </div>
       ) : null}
       {breathingEvents ? <>
-        {!assessmentReplay ? <label className="regional-toggle">
-          <input type="checkbox" checked={showBreathingMarkers} onChange={(event) => onShowBreathingMarkers?.(event.currentTarget.checked)} />
+        {!assessmentReplay && onShowBreathingMarkers ? <label className="regional-toggle">
+          <input type="checkbox" checked={showBreathingMarkers} onChange={(event) => onShowBreathingMarkers(event.currentTarget.checked)} />
           Show breathing event markers
         </label> : null}
         {showBreathingMarkers ? <div className="regional-legend">

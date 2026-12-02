@@ -16,10 +16,9 @@ export function DyssynchronyAssessmentWorkspace({ onBack }: { onBack: () => void
 
   if (current) return <DyssynchronyDebrief key={encounter.scenario.id} attempt={current} actions={<>
     {next ? <button type="button" className="button button-start" onClick={() => setIndex(index + 1)}>
-      {next.optional ? 'Start the optional mixed challenge' : 'Continue to ' + next.label}
-    </button> : null}
-    {!next || next.optional ? <button type="button" className={'button ' + (next ? 'button-secondary' : 'button-start')}
-      onClick={() => setFinished(true)}>See assessment results</button> : null}
+      Continue to {next.label}
+    </button> : <button type="button" className="button button-start"
+      onClick={() => setFinished(true)}>See assessment results</button>}
     <button type="button" className="button button-secondary" onClick={onBack}>Back to scenarios</button>
   </>} />;
 
@@ -27,6 +26,5 @@ export function DyssynchronyAssessmentWorkspace({ onBack }: { onBack: () => void
     onBack={onBack} hasNextScenario={false} onNextScenario={onBack}
     assessedDyssynchrony={{ encounter,
       onFinish: (attempt) => setAttempts((previous) => previous[index] ? previous : [...previous, attempt]),
-      onSkip: encounter.optional ? () => setFinished(true) : undefined,
     }} />;
 }

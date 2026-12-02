@@ -10,9 +10,9 @@ import { Co2Trend } from './Co2Panel';
 import { FlowPatternControl } from './FlowPatternControl';
 import { EquipmentAlarmPanel, getPressureWaveformAlert } from './EquipmentAlarmPanel';
 import { EquipmentAssessment } from './EquipmentAssessment';
-import { diagnosisObservationSeconds, DyssynchronyBriefing, DyssynchronyEncounterPanel,
-  type DyssynchronyAttempt, type DyssynchronyDiagnosisRecord } from './DyssynchronyAssessmentPanels';
-import type { DyssynchronyDiagnosis, DyssynchronyEncounter, WaveformClue } from '../scenarios/dyssynchronyAssessment';
+import { assessmentObservationSeconds, DyssynchronyBriefing, DyssynchronyEncounterPanel,
+  type DyssynchronyAttempt, type DyssynchronyAssessmentRecord } from './DyssynchronyAssessmentPanels';
+import type { DyssynchronyPattern, DyssynchronyEncounter, WaveformClue } from '../scenarios/dyssynchronyAssessment';
 import { MeasurementsPanel } from './MeasurementsPanel';
 import { RegionalMechanicsPanel } from './RegionalMechanicsPanel';
 import { ScenarioBriefingModal, SimulationErrorModal, SimulationSuccessModal } from './ScenarioDialogs';
@@ -34,7 +34,6 @@ interface Props {
   assessedDyssynchrony?: {
     encounter: DyssynchronyEncounter;
     onFinish: (attempt: DyssynchronyAttempt) => void;
-    onSkip?: () => void;
   };
 }
 
@@ -78,7 +77,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   const overlayRef = useRef(defaultOverlays);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [briefingOpen, setBriefingOpen] = useState(!teachingMode);
-  const [diagnosis, setDiagnosis] = useState<DyssynchronyDiagnosisRecord | null>(null);
+  const [assessment, setAssessment] = useState<DyssynchronyAssessmentRecord | null>(null);
   const [bloodGases, setBloodGases] = useState<readonly BloodGasSample[]>([]);
   const [openBloodGas, setOpenBloodGas] = useState<BloodGasSample | null>(null);
   const plannedTiming = useMemo(() => calculateBreathTiming(session.settings), [session.settings]);
@@ -223,7 +222,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   };
   const reset = () => {
     engine.reset();
-    setDiagnosis(null);
+    setAssessment(null);
     setShowBreathingMarkers(false);
     setBloodGases([]);
     setOpenBloodGas(null);
@@ -234,20 +233,20 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
     setSettingsError(null);
     setBriefingOpen(!teachingMode);
   };
-  const submitDiagnosis = (diagnoses: readonly DyssynchronyDiagnosis[], clues: readonly WaveformClue[]) => {
+  const submitAssessment = (patterns: readonly DyssynchronyPattern[], clues: readonly WaveformClue[]) => {
     const before = engine.getSnapshot(false, false);
-    if (diagnosis || before.simulationTimeSeconds < diagnosisObservationSeconds) return;
-    setDiagnosis({ diagnoses, clues, before });
+    if (assessment || before.simulationTimeSeconds < assessmentObservationSeconds) return;
+    setAssessment({ patterns, clues, before });
     engine.beginDyssynchronyVerification();
     refreshSession();
   };
   const finishEncounter = () => {
-    if (!assessedDyssynchrony || !diagnosis) return;
+    if (!assessedDyssynchrony || !assessment) return;
     const after = engine.getSnapshot(false, false);
     const result = after.dyssynchronyAssessment!;
     if (result.observedEfforts < result.requiredEfforts) return;
     engine.pause();
-    assessedDyssynchrony.onFinish({ ...diagnosis, encounter: assessedDyssynchrony.encounter, after });
+    assessedDyssynchrony.onFinish({ ...assessment, encounter: assessedDyssynchrony.encounter, after });
   };
   const requestInspiratoryHold = () => { engine.requestInspiratoryHold(); refreshSession(); };
   const requestExpiratoryHold = () => { engine.requestExpiratoryHold(); refreshSession(); };
@@ -294,8 +293,8 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
         <div className="monitor-layout">
           <aside className="settings-panel" aria-labelledby="ventilator-settings-title">
             <div className="section-heading settings-heading"><h2 id="ventilator-settings-title">Ventilator settings</h2></div>
-            {assessedDyssynchrony && !diagnosis ? <p className="dyssynchrony-settings-lock">Record your diagnosis to unlock the settings.</p> : null}
-            <fieldset className="workspace-settings-fields" aria-label="Adjust ventilator settings" disabled={Boolean(assessedDyssynchrony && !diagnosis)}>
+            {assessedDyssynchrony && !assessment ? <p className="dyssynchrony-settings-lock">Record your assessment to unlock the settings.</p> : null}
+            <fieldset className="workspace-settings-fields" aria-label="Adjust ventilator settings" disabled={Boolean(assessedDyssynchrony && !assessment)}>
               <div className={`settings-list ${pressureMode ? 'settings-list--pressure' : ''}`}>
                 {!pressureMode && !psv ? <SettingControl label="Tidal volume" value={Math.round(session.settings.tidalVolumeL * 1000)} unit="mL" min={250} max={800} step={10} accent="blue" onChange={(value) => updateSetting({ tidalVolumeL: value / 1000 })} /> : null}
                 {!psv ? <SettingControl label="Respiratory rate" value={session.settings.respiratoryRateBpm} unit="/min" min={6} max={35} step={1} accent="teal" onChange={(value) => updateSetting({ respiratoryRateBpm: value })} /> : null}
@@ -329,8 +328,8 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
           </aside>
           <div className="monitor-stack">
             {assessedDyssynchrony ? session.status === 'ready' ? null :
-              <DyssynchronyEncounterPanel encounter={assessedDyssynchrony.encounter} session={session} recorded={Boolean(diagnosis)}
-                submit={submitDiagnosis} finish={finishEncounter} />
+              <DyssynchronyEncounterPanel encounter={assessedDyssynchrony.encounter} session={session} recorded={Boolean(assessment)}
+                submit={submitAssessment} finish={finishEncounter} />
               : <SimulationStatusPanel session={session} scenario={scenario} />}
             {activeMode === 'PSV' && breathing && session.status !== 'ready' ? (
               <div className={breathing.backupActive ? 'psv-status psv-status-backup' : 'psv-status'}>
@@ -399,8 +398,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
 
       {openBloodGas ? <BloodGasDialog sample={openBloodGas} previous={bloodGases[openBloodGas.id - 2]} onClose={() => setOpenBloodGas(null)} /> : null}
       {briefingOpen && !session.error ? assessedDyssynchrony
-        ? <DyssynchronyBriefing encounter={assessedDyssynchrony.encounter} onBegin={beginSimulation} onBack={onBack}
-            onSkip={assessedDyssynchrony.onSkip} />
+        ? <DyssynchronyBriefing encounter={assessedDyssynchrony.encounter} onBegin={beginSimulation} onBack={onBack} />
         : <ScenarioBriefingModal scenario={scenario} onBegin={beginSimulation} onBack={onBack} /> : null}
       {session.error ? <SimulationErrorModal error={session.error} onRetry={reset} /> : null}
       {session.status === 'completed' && session.success ? (
@@ -445,11 +443,11 @@ const LiveMonitor = memo(function LiveMonitor({ store, overlays, onOverlay, gasE
         error={monitor.error}
         sandboxMode={monitor.sandboxMode}
         gasExchangeEnabled={gasExchangeEnabled}
-        breathingEvents={assessed ? undefined : monitor.spontaneousBreathing?.events}
+        breathingEvents={monitor.spontaneousBreathing?.events}
         dyssynchrony={assessed ? undefined : monitor.spontaneousBreathing?.dyssynchrony}
         pressureScaleMax={assessed ? 40 : undefined}
-        showBreathingMarkers={showBreathingMarkers}
-        onShowBreathingMarkers={onShowBreathingMarkers}
+        showBreathingMarkers={!assessed && showBreathingMarkers}
+        onShowBreathingMarkers={assessed ? undefined : onShowBreathingMarkers}
         pressureBreakdown={hasRegions && !assessed ? {
           checked: overlays.pressureBreakdown,
           regions: monitor.regions ?? [],

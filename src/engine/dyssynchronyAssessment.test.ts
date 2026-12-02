@@ -38,7 +38,7 @@ describe.each([0.01, 0.005])('assessed encounters at a %s s engine step', (step)
     expect(outcome(engine).observedEfforts).toBe(0);
   });
 
-  it('keeps diagnosis of double triggering separate from volume-safe correction', () => {
+  it('distinguishes resolution of double triggering from volume-safe correction', () => {
     const engine = new SimulationEngine(doubleTrigger.scenario, false, step);
     engine.start();
     engine.advance(10);

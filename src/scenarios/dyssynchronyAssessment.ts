@@ -2,10 +2,10 @@ import type { SimulationScenario } from '../domain';
 import { cardiacAutoTriggerScenario } from './cardiacAutoTrigger';
 import { dyssynchronyPresets } from './dyssynchrony';
 
-export type DyssynchronyDiagnosis = 'flow-starvation' | 'double-trigger' | 'ineffective-trigger' | 'auto-trigger';
+export type DyssynchronyPattern = 'flow-starvation' | 'double-trigger' | 'ineffective-trigger' | 'auto-trigger';
 export type WaveformClue = 'inspiratory-dip' | 'paired-inflations' | 'missed-deflection' | 'pulse-linked';
 
-export const diagnosisLabels: Record<DyssynchronyDiagnosis, string> = {
+export const patternLabels: Record<DyssynchronyPattern, string> = {
   'flow-starvation': 'Flow starvation',
   'double-trigger': 'Double triggering',
   'ineffective-trigger': 'Ineffective triggering',
@@ -19,14 +19,22 @@ export const waveformClues: Record<WaveformClue, string> = {
   'pulse-linked': 'Small, regularly spaced deflections precede extra breaths and match the pulse interval.',
 };
 
+export function shuffleAssessmentChoices<T extends string>(labels: Readonly<Record<T, string>>): T[] {
+  const keys = Object.keys(labels) as T[];
+  for (let index = keys.length - 1; index > 0; index--) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    [keys[index], keys[swapIndex]] = [keys[swapIndex], keys[index]];
+  }
+  return keys;
+}
+
 export interface DyssynchronyEncounter {
   label: string;
   handover: string;
   scenario: SimulationScenario;
-  diagnoses: readonly DyssynchronyDiagnosis[];
+  patterns: readonly DyssynchronyPattern[];
   clues: readonly WaveformClue[];
   explanation: string;
-  optional?: boolean;
 }
 
 const title = 'Troubleshooting Ventilator Dyssynchrony';
@@ -39,7 +47,7 @@ function forAssessment(scenario: SimulationScenario, id: string): SimulationScen
     level: 'Intermediate',
     durationLabel: '10–15 min',
     learningObjectives: [
-      'Diagnose a waveform problem, adjust the ventilator, and verify the response.',
+      'Identify a waveform problem, adjust the ventilator, and verify the response.',
       'Distinguish patient efforts from timed, backup, and falsely triggered breaths.',
     ],
     equipmentFaults: undefined,
@@ -60,15 +68,15 @@ export const dyssynchronyEncounters: readonly DyssynchronyEncounter[] = [
       ...flow,
       initialSettings: { ...flow.initialSettings, inspiratoryFlowLps: 25 / 60 },
     }, 'dyssynchrony-assessment'),
-    diagnoses: ['flow-starvation'],
+    patterns: ['flow-starvation'],
     clues: ['inspiratory-dip'],
     explanation: 'Set flow was too low for the patient’s inspiratory demand. A change to flow delivery can relieve the pressure dip. Check whether shortening inspiration creates a second trigger.',
   },
   {
     label: 'Bed 2',
-    handover: 'An intubated patient was switched to pressure support. Staff have noticed closely spaced inflations.',
+    handover: 'An intubated patient was switched to pressure support. You have noticed closely spaced inflations.',
     scenario: forAssessment(double, 'dyssynchrony-assessment-bed-2'),
-    diagnoses: ['double-trigger'],
+    patterns: ['double-trigger'],
     clues: ['paired-inflations'],
     explanation: 'Pressure support cycled to expiration while the same inspiratory effort was still active. The continuing effort triggered another inflation. The first breath had only partly emptied.',
   },
@@ -76,12 +84,12 @@ export const dyssynchronyEncounters: readonly DyssynchronyEncounter[] = [
     label: 'Bed 3',
     handover: 'A patient on pressure support is visibly trying to breathe. The ventilator sometimes enters apnoea backup.',
     scenario: forAssessment(missed, 'dyssynchrony-assessment-bed-3'),
-    diagnoses: ['ineffective-trigger'],
+    patterns: ['ineffective-trigger'],
     clues: ['missed-deflection'],
     explanation: 'The patient generated an inspiratory effort that was too small to cross the selected pressure-trigger threshold. Timed backup provided ventilation while genuine efforts went unassisted.',
   },
   {
-    label: 'Mixed challenge',
+    label: 'Bed 4',
     handover: 'A post-operative patient on pressure support has intermittent visible inspiratory efforts. The pulse is regular at 75/min. Compare the timing of the small waveform deflections with the pulse and with the delivered breaths.',
     scenario: forAssessment({
       ...cardiacAutoTriggerScenario,
@@ -89,9 +97,8 @@ export const dyssynchronyEncounters: readonly DyssynchronyEncounter[] = [
         ventilation: { ...mixedMode, trigger: { kind: 'flow', thresholdLps: 2 / 60 } } },
       spontaneousBreathing: { ...cardiacAutoTriggerScenario.spontaneousBreathing!, inspiratoryEffortCmH2O: 7 },
     }, 'dyssynchrony-assessment-mixed'),
-    diagnoses: ['auto-trigger', 'ineffective-trigger'],
+    patterns: ['auto-trigger', 'ineffective-trigger'],
     clues: ['pulse-linked', 'missed-deflection'],
     explanation: 'Cardiac oscillations sometimes crossed the flow-trigger threshold. Other visible efforts went unassisted. A suitable trigger discriminates between these signals while maintaining ventilation.',
-    optional: true,
   },
 ];

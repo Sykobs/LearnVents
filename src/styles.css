@@ -157,8 +157,8 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .dyssynchrony-encounter p, .dyssynchrony-review-grid p { margin: 0; line-height: 1.5; }
 .dyssynchrony-panel-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
 .dyssynchrony-panel-actions > span { color: #b5c8dd; }
-.dyssynchrony-diagnosis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: .65rem; }
-.dyssynchrony-diagnosis > button { grid-column: 1 / -1; justify-self: start; }
+.dyssynchrony-assessment-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: .65rem; }
+.dyssynchrony-assessment-form > button { grid-column: 1 / -1; justify-self: start; }
 .dyssynchrony-choices { display: grid; align-content: start; gap: .6rem; padding: .75rem; margin: 0; min-inline-size: 0; border: 1px solid var(--line); border-radius: .625rem; }
 .dyssynchrony-choices legend { padding: 0 .35rem; font-weight: 650; }
 .dyssynchrony-choices label { display: flex; align-items: baseline; gap: .5rem; cursor: pointer; }

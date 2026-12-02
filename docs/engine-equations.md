@@ -629,7 +629,7 @@ Run `node scripts/sprint14-validation.mjs` to benchmark 1,200 engine and dashboa
 
 ### Assessed dyssynchrony
 
-The three required encounters use the existing flow-starvation, double-triggering and ineffective-triggering mechanics. A fourth encounter uses the existing cardiac pressure oscillator alongside genuine patient effort. Diagnostic answers and waveform evidence are scored separately from the physiological response. Cardiac breaths retain their origin even if an unrelated muscle effort starts while they are being delivered.
+The assessment has four required encounters. The first three use the existing flow-starvation, double-triggering and ineffective-triggering mechanics. Bed 4 uses the existing cardiac pressure oscillator alongside genuine patient effort. Pattern identification and waveform evidence are scored separately from the physiological response. Cardiac breaths retain their origin even if an unrelated muscle effort starts while they are being delivered.
 
 Let `s_j` be the simulated onset time of patient effort `j`. Verification uses three complete consecutive intervals `[s_j, s_(j+3))` after the final settings are active. It requires exactly one sensor-triggered assisted breath per effort. Timed or backup breaths and sensor triggers without a patient effort are counted separately. A sustained flow shortfall, extra assistance on the same effort, a pressure cutoff, or a breath volume outside the case bounds blocks verification.
 

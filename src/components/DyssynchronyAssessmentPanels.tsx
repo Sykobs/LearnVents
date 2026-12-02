@@ -1,25 +1,25 @@
 import { useState, type ReactNode } from 'react';
 import type { DyssynchronyAssessmentResult, SimulationState, VentilatorSettings } from '../domain';
 import { WAVEFORM_WINDOW_SECONDS } from '../engine/waveformGenerator';
-import { diagnosisLabels, waveformClues, type DyssynchronyDiagnosis, type DyssynchronyEncounter, type WaveformClue } from '../scenarios/dyssynchronyAssessment';
+import { patternLabels, shuffleAssessmentChoices, waveformClues, type DyssynchronyPattern, type DyssynchronyEncounter, type WaveformClue } from '../scenarios/dyssynchronyAssessment';
 import { BriefingPatientProfile } from './ScenarioDialogs';
 import { WaveformPanel } from './WaveformPanel';
 
-export const diagnosisObservationSeconds = 10;
+export const assessmentObservationSeconds = 10;
 
-export interface DyssynchronyDiagnosisRecord {
-  diagnoses: readonly DyssynchronyDiagnosis[];
+export interface DyssynchronyAssessmentRecord {
+  patterns: readonly DyssynchronyPattern[];
   clues: readonly WaveformClue[];
   before: SimulationState;
 }
 
-export interface DyssynchronyAttempt extends DyssynchronyDiagnosisRecord {
+export interface DyssynchronyAttempt extends DyssynchronyAssessmentRecord {
   encounter: DyssynchronyEncounter;
   after: SimulationState;
 }
 
-function diagnosisCorrect({ encounter, diagnoses, clues }: DyssynchronyAttempt): boolean {
-  return matchChoices(diagnoses, encounter.diagnoses) && matchChoices(clues, encounter.clues);
+function assessmentCorrect({ encounter, patterns, clues }: DyssynchronyAttempt): boolean {
+  return matchChoices(patterns, encounter.patterns) && matchChoices(clues, encounter.clues);
 }
 
 function matchChoices<T>(submitted: readonly T[], expected: readonly T[]): boolean {
@@ -46,12 +46,11 @@ function AssessmentDialog({ title, kicker, wide, children, actions }: {
   </div>;
 }
 
-export function DyssynchronyBriefing({ encounter, onBegin, onBack, onSkip }: {
-  encounter: DyssynchronyEncounter; onBegin: () => void; onBack: () => void; onSkip?: () => void;
+export function DyssynchronyBriefing({ encounter, onBegin, onBack }: {
+  encounter: DyssynchronyEncounter; onBegin: () => void; onBack: () => void;
 }) {
   return <AssessmentDialog title={encounter.scenario.title} kicker={encounter.label} actions={<>
     <button type="button" className="button button-start" onClick={onBegin}>Begin encounter</button>
-    {onSkip ? <button type="button" className="button button-secondary" onClick={onSkip}>Skip to assessment results</button> : null}
     <button type="button" className="button button-secondary" onClick={onBack}>Back to scenarios</button>
   </>}>
     <p className="dialog-lead">{encounter.handover}</p>
@@ -62,7 +61,7 @@ export function DyssynchronyBriefing({ encounter, onBegin, onBack, onSkip }: {
     </div>
     <div className="briefing-section">
       <h3>Assessment</h3>
-      <p>Diagnosis and correction are scored separately. This assessment includes three required encounters and an optional mixed challenge. Each encounter uses a fixed ventilation mode.</p>
+      <p>You’ll assess all four beds. Your waveform assessment and ventilator adjustments are scored separately. Each bed uses a fixed ventilation mode.</p>
       <p className="briefing-start">Severe pressure stops the encounter. You can retry that bed with its starting settings.</p>
     </div>
     <div className="briefing-section">
@@ -72,12 +71,12 @@ export function DyssynchronyBriefing({ encounter, onBegin, onBack, onSkip }: {
   </AssessmentDialog>;
 }
 
-function ChoiceList<T extends string>({ title, labels, choices, onToggle }: {
-  title: string; labels: Record<T, string>; choices: readonly T[]; onToggle: (selection: T[]) => void;
+function ChoiceList<T extends string>({ title, labels, order, choices, onToggle }: {
+  title: string; labels: Record<T, string>; order: readonly T[]; choices: readonly T[]; onToggle: (selection: T[]) => void;
 }) {
   return <fieldset className="dyssynchrony-choices">
     <legend>{title}</legend>
-    {(Object.keys(labels) as T[]).map((key) => <label key={key}>
+    {order.map((key) => <label key={key}>
       <input type="checkbox" checked={choices.includes(key)}
         onChange={(event) => onToggle(event.currentTarget.checked ? [...choices, key] : choices.filter((choice) => choice !== key))} />
       {labels[key]}
@@ -87,13 +86,15 @@ function ChoiceList<T extends string>({ title, labels, choices, onToggle }: {
 
 export function DyssynchronyEncounterPanel({ encounter, session, recorded, submit, finish }: {
   encounter: DyssynchronyEncounter; session: SimulationState; recorded: boolean;
-  submit: (diagnoses: readonly DyssynchronyDiagnosis[], clues: readonly WaveformClue[]) => void;
+  submit: (patterns: readonly DyssynchronyPattern[], clues: readonly WaveformClue[]) => void;
   finish: () => void;
 }) {
-  const [diagnoses, setDiagnoses] = useState<DyssynchronyDiagnosis[]>([]);
+  const [patternOrder] = useState(() => shuffleAssessmentChoices(patternLabels));
+  const [clueOrder] = useState(() => shuffleAssessmentChoices(waveformClues));
+  const [patterns, setPatterns] = useState<DyssynchronyPattern[]>([]);
   const [clues, setClues] = useState<WaveformClue[]>([]);
   const [showChoices, setShowChoices] = useState(false);
-  const readyToDiagnose = session.simulationTimeSeconds >= diagnosisObservationSeconds;
+  const readyToAssess = session.simulationTimeSeconds >= assessmentObservationSeconds;
   const result = session.dyssynchronyAssessment!;
   const [low, high] = encounter.scenario.dyssynchronyAssessment!.deliveredTidalVolumeL;
   const completeWindow = result.observedEfforts === result.requiredEfforts;
@@ -101,24 +102,24 @@ export function DyssynchronyEncounterPanel({ encounter, session, recorded, submi
   return <section className="dyssynchrony-encounter simulation-status-panel" aria-labelledby="encounter-status-title">
     <div>
       <span className="section-kicker">{encounter.label}</span>
-      <h2 id="encounter-status-title">{recorded ? 'Adjust and verify' : 'Observe and diagnose'}</h2>
+      <h2 id="encounter-status-title">{recorded ? 'Adjust and verify' : 'Observe and assess'}</h2>
     </div>
     {!recorded ? <>
       <p>{encounter.handover}</p>
       <div className="dyssynchrony-panel-actions">
         <button className="button button-secondary" type="button" aria-expanded={showChoices}
-          disabled={!readyToDiagnose} onClick={() => setShowChoices((open) => !open)}>
-          {showChoices ? 'Hide diagnosis form' : 'Record diagnosis'}
+          disabled={!readyToAssess} onClick={() => setShowChoices((open) => !open)}>
+          {showChoices ? 'Hide assessment form' : 'Record assessment'}
         </button>
-        {!readyToDiagnose ? <span>Observe the first {diagnosisObservationSeconds} seconds to unlock diagnosis.</span> : null}
+        {!readyToAssess ? <span>Observe the first {assessmentObservationSeconds} seconds before recording your assessment.</span> : null}
       </div>
-      {showChoices ? <form className="dyssynchrony-diagnosis" onSubmit={(event) => {
+      {showChoices ? <form className="dyssynchrony-assessment-form" onSubmit={(event) => {
         event.preventDefault();
-        if (diagnoses.length && clues.length) submit(diagnoses, clues);
+        if (patterns.length && clues.length) submit(patterns, clues);
       }}>
-        <ChoiceList title="Which pattern or patterns do you see?" labels={diagnosisLabels} choices={diagnoses} onToggle={setDiagnoses} />
-        <ChoiceList title="Which waveform findings support your diagnosis?" labels={waveformClues} choices={clues} onToggle={setClues} />
-        <button className="button button-start" type="submit" disabled={!diagnoses.length || !clues.length}>Submit diagnosis</button>
+        <ChoiceList title="Which pattern or patterns do you see?" labels={patternLabels} order={patternOrder} choices={patterns} onToggle={setPatterns} />
+        <ChoiceList title="Which waveform findings support your assessment?" labels={waveformClues} order={clueOrder} choices={clues} onToggle={setClues} />
+        <button className="button button-start" type="submit" disabled={!patterns.length || !clues.length}>Submit assessment</button>
       </form> : null}
     </> : <>
       <p>Restore one assisted breath per patient effort. Deliver {Math.round(low * 1000)}–{Math.round(high * 1000)} mL per breath and at least {encounter.scenario.dyssynchronyAssessment!.minimumInspiredMinuteVentilationLpm} L/min of inspired ventilation, without reaching the pressure cutoff.</p>
@@ -203,10 +204,10 @@ export function DyssynchronyDebrief({ attempt, actions }: { attempt: Dyssynchron
   return <AssessmentDialog title={encounter.label + ' debrief'} kicker="Encounter review" wide actions={actions}>
     <div className="dyssynchrony-review-grid">
       <div>
-        <h3>Diagnosis</h3>
-        <p>{diagnosisCorrect(attempt) ? 'Correct pattern and supporting evidence.' : 'Diagnosis or supporting evidence needs review.'}</p>
-        <p><strong>Your diagnosis</strong> · {attempt.diagnoses.map((key) => diagnosisLabels[key]).join(', ')}</p>
-        <p><strong>Modelled pattern</strong> · {encounter.diagnoses.map((key) => diagnosisLabels[key]).join(', ')}</p>
+        <h3>Waveform assessment</h3>
+        <p>{assessmentCorrect(attempt) ? 'Correct pattern and supporting evidence.' : 'Review the pattern or the supporting waveform findings.'}</p>
+        <p><strong>Patterns you identified</strong> · {attempt.patterns.map((key) => patternLabels[key]).join(', ')}</p>
+        <p><strong>Modelled pattern</strong> · {encounter.patterns.map((key) => patternLabels[key]).join(', ')}</p>
         <p><strong>Your waveform evidence</strong> · {attempt.clues.map((key) => waveformClues[key]).join(' ')}</p>
         <p>{encounter.explanation}</p>
         <h3>Supporting waveform evidence</h3>
@@ -231,15 +232,14 @@ export function DyssynchronyDebrief({ attempt, actions }: { attempt: Dyssynchron
 export function DyssynchronySummary({ attempts, onBack, onRestart }: {
   attempts: readonly DyssynchronyAttempt[]; onBack: () => void; onRestart: () => void;
 }) {
-  const required = attempts.filter((attempt) => !attempt.encounter.optional);
   return <AssessmentDialog title="Assessment complete" kicker="Ventilator dyssynchrony" actions={<>
     <button type="button" className="button button-start" onClick={onBack}>Return to scenarios</button>
     <button type="button" className="button button-secondary" onClick={onRestart}>Restart assessment</button>
   </>}>
-    <p className="dialog-lead">{required.filter(diagnosisCorrect).length} of {required.length} diagnoses supported · {required.filter(({ after }) => after.dyssynchronyAssessment?.passed).length} of {required.length} corrections verified</p>
+    <p className="dialog-lead">{attempts.filter(assessmentCorrect).length} of {attempts.length} waveform assessments correct · {attempts.filter(({ after }) => after.dyssynchronyAssessment?.passed).length} of {attempts.length} corrections verified</p>
     <ul className="dyssynchrony-summary">{attempts.map((attempt) => <li key={attempt.encounter.scenario.id}>
       <strong>{attempt.encounter.label}</strong>
-      <span>{diagnosisCorrect(attempt) ? 'Diagnosis supported' : 'Diagnosis needs review'} · {attempt.after.dyssynchronyAssessment?.passed ? 'Correction verified' : 'Correction unverified'}</span>
+      <span>{assessmentCorrect(attempt) ? 'Assessment correct' : 'Assessment needs review'} · {attempt.after.dyssynchronyAssessment?.passed ? 'Correction verified' : 'Correction unverified'}</span>
     </li>)}</ul>
   </AssessmentDialog>;
 }
