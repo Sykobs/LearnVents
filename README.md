@@ -1,4 +1,4 @@
-# LearnVents — ICU ventilator simulator
+# LearnCCRN
 
 An educational React + TypeScript + Vite ventilator simulator. The respiratory mechanics engine is independent of React and uses a deterministic 100 Hz clock with a rolling ten-second waveform buffer.
 
@@ -75,3 +75,9 @@ See the [engine equation reference](docs/engine-equations.md) for the formulas, 
 The Vitest suite covers VCV, PCV and PSV, analytical limiting cases, regional mechanics and tracer conservation, holds, retry, safety and scenario outcomes. Run it with `npm test`. The [Sprint 9.1 validation report](docs/sprint-9.1-validation.md) records the current feasibility grids, refinement checks and live strategy replays.
 
 Append `thoracic` to the VCV or PCV sweep to run the same grid with the current model. Use `node scripts/sprint9-validation.mjs baseline` or `current` to sample the starting waveforms, `strategies` to replay the previous sprint's successful settings, and `fixtures` to record the mechanics lab calibration results.
+
+## Site navigation
+
+LearnCCRN opens at the site root. The LearnVents library is at `/learnvents`. Assessed briefings use `/learnvents/assessed/<scenario-id>`, and sandbox briefings use `/learnvents/sandbox/<model-id>`. The production build emits a directory index for every valid URL. Serve dist with directory indexes or the hosting provider’s SPA fallback so direct links and refreshes work. Each direct link begins a fresh briefing.
+
+The homepage waveform animation replays a recorded breath without running the engine in the browser. Run `node scripts/capture-home-waveform.mjs` to regenerate it after changes to the ARDS model. The capture uses a 380 mL tidal volume, a rate of 18/min and PEEP of 10 cmH₂O, and records a full breath of pressure, flow and volume.

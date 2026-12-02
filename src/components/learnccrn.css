@@ -1,0 +1,64 @@
+.ccrn-home {
+  min-height: 100dvh;
+  color: #f2f5fc;
+  background: #0b121c;
+  font-family: system-ui, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: auto;
+  text-rendering: auto;
+  --ccrn-wave-cycle: max(36rem, 68vw);
+  --ccrn-wave-duration: 22s;
+}
+.ccrn-container { width: min(82rem, calc(100% - 2 * clamp(1.1rem, 6vw, 5rem))); margin-inline: auto; }
+.ccrn-header { min-height: 4.4rem; display: flex; align-items: center; }
+.ccrn-brand { display: inline-flex; align-items: center; gap: .65rem; color: #f4f6fc; text-decoration: none; font-size: 1.25rem; font-weight: 700; letter-spacing: -.035em; }
+.ccrn-brand img { display: block; width: 2rem; height: 2rem; }
+.ccrn-brand > span > span { color: #b1c5ff; }
+.ccrn-banner { position: relative; isolation: isolate; overflow: hidden; border-top: 1px solid #29384d; }
+.ccrn-vent-banner { background: radial-gradient(ellipse at 80% 0%, #222d4c80, transparent 62%), linear-gradient(105deg, #151e30, #111d2e 60%, #141f32); }
+.ccrn-pacing-banner { background: radial-gradient(ellipse at 82% 55%, #18443b70, transparent 64%), linear-gradient(105deg, #111b27, #12272b); border-bottom: 1px solid #293b45; }
+.ccrn-banner-inner { display: flex; align-items: center; min-height: clamp(24rem, 35vw, 31rem); }
+.ccrn-pacing-banner .ccrn-banner-inner { min-height: clamp(16rem, 24vw, 22rem); }
+.ccrn-banner-copy { position: relative; z-index: 1; padding-block: 3rem; width: min(100%, 32rem); }
+.ccrn-banner-copy h1, .ccrn-banner-copy h2 { margin: 0; line-height: 1.04; font-weight: 700; letter-spacing: -.045em; }
+.ccrn-banner-copy h1 { font-size: clamp(3.15rem, 6.4vw, 5.6rem); }
+.ccrn-banner-copy h2 { font-size: clamp(2.25rem, 4.8vw, 4rem); }
+.ccrn-banner-copy p { max-width: 35ch; margin: .9rem 0 0; color: #c5d3e7; font-size: clamp(1rem, 1.65vw, 1.2rem); line-height: 1.55; }
+.ccrn-primary { display: inline-flex; align-items: center; gap: .75rem; margin-top: 1.4rem; padding: .68rem .95rem; border: 1px solid #d5dfff; border-radius: .5rem; color: #101b31; background: #cbd8ff; text-decoration: none; font-size: .97rem; font-weight: 700; }
+a.ccrn-primary:hover { background: #e9efff; }
+.ccrn-artwork { position: absolute; inset: 2.15rem 0 1.65rem 32%; min-width: 0; margin: 0; }
+.ccrn-pacing-artwork { inset-block: 1.4rem; }
+.ccrn-wave-window {
+  height: 100%;
+  overflow: hidden;
+  opacity: .76;
+  background-image: linear-gradient(#9fb8ee1a 1px, transparent 1px), linear-gradient(90deg, #9fb8ee1a 1px, transparent 1px);
+  background-size: 100% 2rem, 2rem 100%;
+  mask-image: linear-gradient(90deg, transparent 1%, #000 34%, #000 96%, #0009);
+}
+.ccrn-pacing-artwork .ccrn-wave-window { background-image: linear-gradient(#9be0bd1a 1px, transparent 1px), linear-gradient(90deg, #9be0bd1a 1px, transparent 1px); }
+.ccrn-strip {
+  width: calc(var(--ccrn-wave-cycle) * 2);
+  height: 100%;
+  max-width: none;
+  display: block;
+  animation: ccrn-scroll var(--ccrn-wave-duration) linear infinite;
+}
+@keyframes ccrn-scroll { to { transform: translate3d(calc(-1 * var(--ccrn-wave-cycle)), 0, 0); } }
+.ccrn-trace { fill: none; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.ccrn-trace-baseline { stroke: #a8b7d260; stroke-width: 1; stroke-dasharray: 4 5; vector-effect: non-scaling-stroke; }
+.ccrn-ecg-trace { stroke: #80edb4; stroke-linejoin: miter; }
+.ccrn-pacing-spike { stroke: #fff; }
+.site-message { max-width: 45rem; margin: 0 auto; padding: 4rem 1.35rem; }
+.site-message a { text-decoration: none; }
+@media (max-width: 760px) {
+  .ccrn-home { --ccrn-wave-cycle: max(26rem, 100vw); }
+  .ccrn-banner-inner { display: block; min-height: 0; padding-bottom: 1.2rem; }
+  .ccrn-pacing-banner .ccrn-banner-inner { min-height: 0; }
+  .ccrn-banner-copy { padding-block: 2rem 1.2rem; }
+  .ccrn-artwork { position: relative; inset: auto; height: 14.5rem; }
+  .ccrn-pacing-artwork { height: 9.5rem; }
+  .ccrn-wave-window { mask-image: linear-gradient(90deg, transparent, #000 9%, #000 96%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ccrn-strip { animation: none; }
+}

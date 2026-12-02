@@ -260,7 +260,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
       <header className="topbar workspace-topbar">
         <div className="workspace-brand-row">
           <button className="back-button" type="button" aria-label="Back to scenarios" onClick={onBack}>←</button>
-          <a className="brand compact-brand" href="#home" aria-label="LearnVents home"><img className="brand-mark" src={brandIcon} alt="" /><span>LearnVents</span></a>
+          <a className="brand compact-brand" href="/learnvents" aria-label="LearnVents scenario library"><img className="brand-mark" src={brandIcon} alt="" /><span>LearnVents</span></a>
           <span className="topbar-divider" />
           <div className="crumb"><span>SIMULATIONS</span><span>›</span><strong>{scenario.title}</strong></div>
         </div>

@@ -1,21 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SimulationScenario } from '../domain';
 import type { SandboxModel } from '../scenarios/sandboxes';
-import brandIcon from '../assets/learnvents.svg';
+import brandIcon from '../assets/learnccrn.svg';
+import { scenarioPath } from '../siteRoutes';
 import { ScenarioCardIcon } from './ScenarioCardIcon';
 
 interface Props {
   scenarios: readonly SimulationScenario[];
   sandboxModels: readonly SandboxModel[];
-  onSelect: (scenario: SimulationScenario) => void;
-  onSandbox: (model: SandboxModel) => void;
 }
 
 interface Card {
   id: string;
   scenario: SimulationScenario;
   description: string;
-  open: () => void;
+  href: string;
 }
 
 function ScenarioLadder({ title, cards, sandbox }: { title: string; cards: readonly Card[]; sandbox?: boolean }) {
@@ -41,9 +40,9 @@ function ScenarioLadder({ title, cards, sandbox }: { title: string; cards: reado
       <h2 id={titleId}>{title}</h2>
       <div className="scenario-ladder-window" data-fade-top={edges.top} data-fade-bottom={edges.bottom}>
         <ul ref={list} className="scenario-ladder-list" onScroll={updateFades} tabIndex={0} aria-labelledby={titleId}>
-          {cards.map(({ id, scenario, description, open }) => (
+          {cards.map(({ id, scenario, description, href }) => (
             <li key={id}>
-              <button type="button" className="scenario-card" onClick={open}>
+              <a className="scenario-card" href={href}>
                 <ScenarioCardIcon scenarioId={scenario.id} />
                 <span className="scenario-card-copy">
                   <span className="scenario-card-meta">{sandbox ? scenario.subtitle.split(' · ')[0] : scenario.level + ' · ' + scenario.durationLabel}</span>
@@ -51,7 +50,7 @@ function ScenarioLadder({ title, cards, sandbox }: { title: string; cards: reado
                   <span className="scenario-card-description">{description}</span>
                 </span>
                 <span className="arrow-circle" aria-hidden="true">↗</span>
-              </button>
+              </a>
             </li>
           ))}
         </ul>
@@ -60,23 +59,23 @@ function ScenarioLadder({ title, cards, sandbox }: { title: string; cards: reado
   );
 }
 
-export function ScenarioSelection({ scenarios, sandboxModels, onSelect, onSandbox }: Props) {
+export function ScenarioSelection({ scenarios, sandboxModels }: Props) {
   return (
     <main className="selection-shell scenario-selection">
       <header className="topbar selection-topbar">
-        <a className="brand" href="#home" aria-label="LearnVents home">
+        <a className="brand" href="/" aria-label="LearnCCRN home">
           <img className="brand-mark" src={brandIcon} alt="" />
-          <span>LearnVents</span>
+          <span>LearnCCRN</span>
         </a>
         <div className="topbar-right"><span className="learning-badge"><span /> Learning mode</span></div>
       </header>
       <div className="selection-content">
-        <h1>Choose a simulation</h1>
+        <h1>LearnVents</h1>
         <div className="scenario-ladders">
           <ScenarioLadder title="Assessed Simulations" cards={scenarios.map((scenario) =>
-            ({ id: scenario.id, scenario, description: scenario.learningObjectives[0], open: () => onSelect(scenario) }))} />
+            ({ id: scenario.id, scenario, description: scenario.learningObjectives[0], href: scenarioPath('assessed', scenario.id) }))} />
           <ScenarioLadder title="Sandbox Simulations" sandbox cards={sandboxModels.map((model) =>
-            ({ id: model.id, scenario: model.scenario, description: model.description, open: () => onSandbox(model) }))} />
+            ({ id: model.id, scenario: model.scenario, description: model.description, href: scenarioPath('sandbox', model.id) }))} />
         </div>
       </div>
     </main>

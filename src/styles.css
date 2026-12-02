@@ -65,7 +65,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .scenario-ladder-list:focus-visible { outline: 2px solid var(--mint); border-radius: .6rem; }
 .scenario-card {
   display: grid; grid-template-columns: clamp(3.1rem, 8vw, 5.25rem) minmax(0, 1fr) auto; align-items: center; gap: .85rem;
-  width: 100%; height: var(--card-height); padding: .85rem; border: 1px solid var(--line); border-radius: .85rem;
+  width: 100%; height: var(--card-height); padding: .85rem; text-decoration: none; border: 1px solid var(--line); border-radius: .85rem;
   background: var(--panel); text-align: left; cursor: pointer; transition: border-color .2s ease, background .2s ease;
 }
 .scenario-card:hover, .scenario-card:focus-visible { border-color: var(--mint); background: #172739; }
