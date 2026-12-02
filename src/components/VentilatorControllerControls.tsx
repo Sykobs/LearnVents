@@ -1,18 +1,33 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { defaultPressureSupport } from '../engine/pressureSupport';
 import { spontaneousBounds } from '../engine/spontaneousDrive';
 import { alarmThreshold, highAirwayPressureLimit, supportedAlarmPairs } from '../engine/alarmLimits';
 import type { PressureSupportSettings, SimulationScenario, SpontaneousBreathingSettings, SpontaneousBreathingState,
   VentilatorSettings, VentilationModeSettings } from '../domain';
 
-function NumericControl({ label, value, unit, step, min, max, onChange }: {
+function NumericControl({ label, value, unit, step, min, max, onChange, applyImmediately = false }: {
   label: string; value: number; unit?: string; step: number; min: number; max?: number; onChange: (value: number) => void;
+  applyImmediately?: boolean;
 }) {
+  const [draft, setDraft] = useState<string | null>(null);
   return <label className="ventilator-number">
     <span>{label}{unit ? <small>{unit}</small> : null}</span>
-    <input key={value} type="number" min={min} max={max} step={step} defaultValue={value}
+    <input key={applyImmediately ? 'live' : value} type="number" min={min} max={max} step={step}
+      value={applyImmediately ? draft ?? String(value) : undefined} defaultValue={applyImmediately ? undefined : value}
+      onChange={applyImmediately ? (event) => {
+        const input = event.currentTarget;
+        setDraft(input.value);
+        const entered = input.valueAsNumber;
+        if (Number.isFinite(entered) && entered >= min && (max === undefined || entered <= max) && entered !== value) {
+          onChange(entered);
+        }
+      } : undefined}
       onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
       onBlur={(event) => {
+        if (applyImmediately) {
+          setDraft(null);
+          return;
+        }
         const input = event.currentTarget;
         const entered = input.valueAsNumber;
         input.value = String(value);
@@ -169,7 +184,8 @@ export function SpontaneousBreathingControls({ state, onChange }: {
     {fields.filter(([key]) => key !== 'cardiacAmplitudeCmH2O' || oscillating)
       .filter(([key]) => key !== 'heartRateBpm' || (oscillating && !state.heartRateFromCirculation))
       .map(([key, label, unit, step]) => <NumericControl key={key} label={label} value={settings[key]} unit={unit}
-        step={step} min={spontaneousBounds[key][0]} max={spontaneousBounds[key][1]} onChange={(value) => onChange({ [key]: value })} />)}
+        step={step} min={spontaneousBounds[key][0]} max={spontaneousBounds[key][1]} applyImmediately
+        onChange={(value) => onChange({ [key]: value })} />)}
     {state.heartRateFromCirculation && oscillating ? <p className="regional-note">Heart rate follows the circulation model.</p> : null}
   </fieldset>;
 }
