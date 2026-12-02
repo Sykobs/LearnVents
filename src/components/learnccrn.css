@@ -48,6 +48,7 @@ a.ccrn-primary:hover { background: #e9efff; }
 .ccrn-trace-baseline { stroke: #a8b7d260; stroke-width: 1; stroke-dasharray: 4 5; vector-effect: non-scaling-stroke; }
 .ccrn-ecg-trace { stroke: #80edb4; stroke-linejoin: miter; }
 .ccrn-pacing-spike { stroke: #fff; }
+.ccrn-footer { padding: 1.5rem 1rem; text-align: center; color: #c5d3e7; font-size: .875rem; }
 .site-message { max-width: 45rem; margin: 0 auto; padding: 4rem 1.35rem; }
 .site-message a { text-decoration: none; }
 @media (max-width: 760px) {

@@ -101,5 +101,6 @@ export function LearnCCRNHome() {
         </div>
       </section>
     </main>
+    <footer className="ccrn-footer">For Educational Use Only</footer>
   </div>;
 }
