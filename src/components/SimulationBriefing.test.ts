@@ -13,6 +13,7 @@ import { SimulationEngine } from '../engine/simulationEngine';
 import { severeAsthmaScenario } from '../scenarios/severeAsthma';
 import { thoracicFixtures } from '../scenarios/thoracicFixtures';
 import { cardiacAutoTriggerScenario } from '../scenarios/cardiacAutoTrigger';
+import { dyssynchronyPresets } from '../scenarios/dyssynchrony';
 import { sandboxModels } from '../scenarios/sandboxes';
 
 describe('severe asthma simulation briefing', () => {
@@ -150,6 +151,18 @@ it('places both PSV trigger types on the pressure time axis even with the teachi
   expect(pressure).toContain('pressure-trigger-marker--flow" style="left:10%" role="img" aria-label="Flow trigger · 3.00 s"');
   expect(pressure).toContain('pressure-trigger-marker--pressure" style="left:60%" role="img" aria-label="Pressure trigger · 8.00 s"');
   expect(markup.match(/class="pressure-trigger-marker pressure-trigger-marker--/g)).toHaveLength(2);
+});
+
+it('offers both assist–control modes in the dyssynchrony sandbox', () => {
+  const [preset] = dyssynchronyPresets;
+  const markup = renderToStaticMarkup(createElement(SimulationWorkspace, {
+    scenario: preset.scenario, teachingMode: true, onBack: () => undefined,
+    hasNextScenario: false, onNextScenario: () => undefined,
+  }));
+  expect(markup).toContain('VC-A/C · Volume assist–control');
+  expect(markup).toContain('PC-A/C · Pressure assist–control');
+  expect(markup).toContain('Assist–control trigger');
+  expect(markup).not.toContain('aria-label="Dyssynchrony feedback"');
 });
 
 describe('pressure waveform alerts', () => {

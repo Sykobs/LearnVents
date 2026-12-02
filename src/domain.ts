@@ -42,6 +42,22 @@ export type BreathingEvent = { timeSeconds: number } & (
   | { kind: 'cycle'; cycle: PressureSupportCycle }
 );
 
+export type MissedTriggerReason = 'below-threshold' | 'too-brief' | 'rearming';
+
+export type DyssynchronyEvent = { timeSeconds: number; effortId: number } & (
+  | { kind: 'flow-starvation'; peakShortfallLps: number }
+  | { kind: 'double-trigger'; firstBreath: number; secondBreath: number; expiratoryGapSeconds: number;
+    retainedVolumeL: number; maximumExcursionL: number }
+  | { kind: 'ineffective-trigger'; reason: MissedTriggerReason }
+);
+
+export interface DyssynchronyState {
+  efforts: readonly { id: number; startSeconds: number; endSeconds: number | null }[];
+  breaths: readonly { number: number; timeSeconds: number; effortId: number | null; origin: 'trigger' | 'timed' | 'backup' }[];
+  events: readonly DyssynchronyEvent[];
+  flowDemandLps: readonly { timeSeconds: number; value: number | null }[];
+}
+
 export interface SpontaneousBreathingState {
   settings: SpontaneousBreathingSettings;
   heartRateFromCirculation: boolean;
@@ -53,6 +69,7 @@ export interface SpontaneousBreathingState {
   apneaRemainingSeconds: number | null;
   lastCycle: PressureSupportCycle | null;
   events: readonly BreathingEvent[];
+  dyssynchrony?: DyssynchronyState;
 }
 
 export interface ActiveVentilatorEquipment {
@@ -121,6 +138,7 @@ export interface VentilatorSettings {
   inspiratoryRiseTimeSeconds?: number;
   inspiratoryPauseSeconds: number;
   ventilation?: VentilationModeSettings;
+  assistControlTrigger?: PatientTrigger;
   highPressureAlarmCmH2O?: number;
   inspiratoryPressureCutoffCmH2O?: number;
   highEtCo2AlarmMmHg?: number;
@@ -616,6 +634,7 @@ export interface SimulationScenario {
   compartments?: readonly LungCompartment[];
   thoracicMechanics?: ThoracicMechanics;
   spontaneousBreathing?: SpontaneousBreathingSettings;
+  dyssynchronyTraining?: boolean;
   initialRegionalDistendingVolumesL?: readonly number[];
   regionalForecastHorizonSeconds?: number;
   cardiovascular?: CardiovascularConfiguration;

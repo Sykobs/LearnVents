@@ -39,12 +39,14 @@ export function validatePressureSupport(settings: VentilatorSettings, mode: Pres
       settings.peepCmH2O + pressure >= settings.inspiratoryPressureCutoffCmH2O) {
     return 'The pressure support target must be below the inspiratory cutoff.';
   }
-  const threshold = trigger.kind === 'flow' ? trigger.thresholdLps * 60 : trigger.kind === 'pressure' ? trigger.dropCmH2O : NaN;
-  if (!Number.isFinite(threshold) || threshold <= 0 || threshold > (trigger.kind === 'flow' ? 30 : 10)) {
-    return 'Set a positive trigger sensitivity within the supported range.';
-  }
   if (backup.mode !== 'VCV' && backup.mode !== 'PCV') return 'Select a mandatory backup mode.';
-  return null;
+  return validatePatientTrigger(trigger);
+}
+
+export function validatePatientTrigger(trigger: PatientTrigger): string | null {
+  const threshold = trigger.kind === 'flow' ? trigger.thresholdLps * 60 : trigger.kind === 'pressure' ? trigger.dropCmH2O : NaN;
+  return Number.isFinite(threshold) && threshold > 0 && threshold <= (trigger.kind === 'flow' ? 30 : 10)
+    ? null : 'Set a positive trigger sensitivity within the supported range.';
 }
 
 /** Net flow at the patient connector has already excluded circuit bias flow. */
@@ -57,17 +59,13 @@ export function shouldFlowCycle(mode: PressureSupportSettings, elapsed: number, 
     peak > 0 && flow < previous && flow <= peak * mode.expiratoryTriggerPercent / 100;
 }
 
-export class PressureSupportController {
-  backupActive = false;
-  lastTriggerSeconds: number;
+export type TriggerObservation = 'below-threshold' | 'confirming' | 'rearming' | 'unavailable' | 'accepted';
+
+export class InspiratoryTriggerDetector {
+  observation: TriggerObservation = 'unavailable';
   private eligibleAt = 0;
   private armed = false;
   private aboveSince: number | null = null;
-
-  constructor(enteredAt: number) {
-    this.lastTriggerSeconds = enteredAt;
-    this.beginExpiration(enteredAt);
-  }
 
   beginExpiration(time: number): void {
     this.eligibleAt = time + triggerRearmDelaySeconds;
@@ -79,22 +77,40 @@ export class PressureSupportController {
     this.aboveSince = null;
   }
 
-  postponeApnea(seconds: number): void { this.lastTriggerSeconds += seconds; }
-
   detect(trigger: PatientTrigger, time: number, flow: number, pressure: number, peep: number, available: boolean): boolean {
     if (!available) {
       this.resetDetector();
+      this.observation = 'unavailable';
       return false;
     }
     if (!triggerSignal(trigger, flow, pressure, peep)) {
       this.armed = true;
       this.aboveSince = null;
+      this.observation = 'below-threshold';
       return false;
     }
-    if (time + epsilon < this.eligibleAt || !this.armed) return false;
+    if (time + epsilon < this.eligibleAt || !this.armed) {
+      this.observation = 'rearming';
+      return false;
+    }
     this.aboveSince ??= time;
-    return time - this.aboveSince + epsilon >= triggerConfirmationSeconds;
+    const accepted = time - this.aboveSince + epsilon >= triggerConfirmationSeconds;
+    this.observation = accepted ? 'accepted' : 'confirming';
+    return accepted;
   }
+}
+
+export class PressureSupportController extends InspiratoryTriggerDetector {
+  backupActive = false;
+  lastTriggerSeconds: number;
+
+  constructor(enteredAt: number) {
+    super();
+    this.lastTriggerSeconds = enteredAt;
+    this.beginExpiration(enteredAt);
+  }
+
+  postponeApnea(seconds: number): void { this.lastTriggerSeconds += seconds; }
 
   accept(time: number): void {
     this.backupActive = false;

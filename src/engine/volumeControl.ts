@@ -1,6 +1,6 @@
 import type { VentilatorSettings } from '../domain';
 import { FLOW_PATTERNS, MEAN_TO_PEAK_RATIO } from './inspiratoryFlow';
-import { backupSettings, validatePressureSupport } from './pressureSupport';
+import { backupSettings, validatePatientTrigger, validatePressureSupport } from './pressureSupport';
 
 export interface BreathTiming {
   cycleTimeSeconds: number;
@@ -41,6 +41,11 @@ export function validateVentilatorSettings(settings: VentilatorSettings): string
   }
   if ([alarm, cutoff].some((value) => value !== undefined && (!Number.isFinite(value) || value <= settings.peepCmH2O))) {
     return 'The pressure alarm and cutoff must be above set PEEP.';
+  }
+  if (settings.assistControlTrigger) {
+    if (settings.ventilation?.mode === 'PSV') return 'Use the pressure support trigger in PSV.';
+    const error = validatePatientTrigger(settings.assistControlTrigger);
+    if (error) return error;
   }
   if (settings.ventilation?.mode === 'PSV') {
     const error = validatePressureSupport(settings, settings.ventilation);

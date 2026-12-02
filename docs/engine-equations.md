@@ -608,3 +608,21 @@ Let `A` be the latest measured `AutoPEEP_ref`, `Aprev` the preceding end-expirat
 The cardiac sandbox starts with zero muscle effort, 75 beats/min, a 0.6 cmH₂O cardiopleural amplitude and a 0.75 L/min flow trigger. Its initial pressure support is 10 cmH₂O above 5 cmH₂O PEEP, ETS is 25%, and the backup delay is 20 s. These are simulator settings for demonstrating interactions. [Schuessler et al.](https://pubmed.ncbi.nlm.nih.gov/9134921/) · [Van Diepen et al.](https://link.springer.com/article/10.1007/s10877-022-00822-4) · [Imanaka et al.](https://pubmed.ncbi.nlm.nih.gov/10708174/)
 
 Run `node scripts/sprint13-validation.mjs` to replay 1,200 simulated browser frames at each engine step size. The benchmark includes engine work and dashboard snapshots, and reports solver retries and the number of frames over 16.7 ms.
+
+
+## Sprint 14 patient–ventilator dyssynchrony
+
+### Assist–control timing
+
+- VC-A/C and PC-A/C use the same flow and pressure detector as PSV, including the 0.15 s expiratory guard and 0.02 s confirmation. Each breath retains its existing VCV or PCV delivery law and pressure cutoff. The timed deadline is `t_last_inspiration + 60/RR` during unextended cycling. The initial deadline uses mode entry. An accepted trigger advances the next inspiration and reschedules the timed deadline from that inspiration. At a shared deadline, a confirmed trigger wins and starts one breath. Holds extend the existing breath timing.
+- The dyssynchrony monitor records effort starts and ends from the prescribed muscle drive, and tracks each breath's origin (trigger, timed, or PSV backup) and its associated effort ID. The detector continues to act on pressure and flow alone. When cardiac and muscle signals overlap, association records timing and does not establish which signal caused the trigger.
+
+### Waveforms and education
+
+- To estimate flow demand in VC-A/C, take `Q_demand = max(0, Q_connector(Paw = PEEP))` using the current absolute regional volumes and thoracic pressure, tissue stress, airway patency, directional resistance and optional tube. This is an instantaneous reference with proximal pressure clamped to set PEEP. It adds no volume or pressure terms to the live solve. With active effort and a connected sensor, `shortfall = Q_demand − Q_measured`. A shortfall of at least 5 L/min for 0.10 s marks a sustained mismatch. These thresholds define the sandbox diagnostic. The displayed pressure scoop comes from the live patient effort and flow-limited delivery.
+- Double triggering requires two consecutive sensor-triggered inspirations within the same effort and an open expiratory gap `0 < t_second − t_first_expiration ≤ 0.5 s`. Holds disqualify the attempt from pairing. Retained volume is `ΣV(second trigger) − ΣV(first trigger)`. Pair excursion is `max(ΣV(t)) − ΣV(first trigger)` from the first trigger through the end of the second inspiration. The sandbox volume waveform uses a fixed passive reference at initial set PEEP, so the trace retains volume between breaths. Connector flow and anatomical lung volume remain independent when a leak is present.
+- An effort that overlaps expiratory detector observations and ends without a breath associated during that effort is classified as ineffective. Signals reaching confirmation without a delivered breath are reported as too brief. Signals that only exceed threshold during detector re-arming are reported as re-arming. Otherwise the signal stayed below threshold. Unavailable sensors alone, intentional holds, and intervals without effort cannot generate missed-effort events.
+
+The default presets demonstrate that 24 → 60 L/min can relieve the flow-shortfall flag at the same programmed tidal volume, ETS 85 → 25% can remove the short-expiration pair, and changing the pressure trigger from a 2 to a 1 cmH₂O drop can recover assistance at the same effort. The obstructive validation changes patient rate while keeping trigger sensitivity and effort amplitude fixed, so the change in residual gas emerges from exhalation time. [Flow mismatch study](https://pubmed.ncbi.nlm.nih.gov/9377881/) · [Breath stacking study](https://pubmed.ncbi.nlm.nih.gov/27342819/) · [Expiratory cycling study](https://pubmed.ncbi.nlm.nih.gov/16109983/)
+
+Run `node scripts/sprint14-validation.mjs` to benchmark 1,200 engine and dashboard snapshot frames per preset at each step size.

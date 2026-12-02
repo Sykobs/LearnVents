@@ -1,12 +1,13 @@
 import type { SimulationScenario } from '../domain';
 import { ardsScenario } from './ards';
 import { cardiacAutoTriggerScenario } from './cardiacAutoTrigger';
+import { dyssynchronyPresets } from './dyssynchrony';
 import { circulationFixtures } from './circulationFixtures';
 import { oxygenationFixtures } from './oxygenationFixtures';
 import { severeAsthmaScenario } from './severeAsthma';
 import { thoracicFixtures } from './thoracicFixtures';
 
-const models = { cardiacTrigger: cardiacAutoTriggerScenario, asthma: severeAsthmaScenario,
+const models = { cardiacTrigger: cardiacAutoTriggerScenario, dyssynchrony: dyssynchronyPresets[0].scenario, asthma: severeAsthmaScenario,
   ...thoracicFixtures, ...circulationFixtures, ...oxygenationFixtures, ards: ardsScenario };
 type PatientModel = keyof typeof models;
 
@@ -15,9 +16,15 @@ export interface SandboxModel {
   scenario: SimulationScenario;
   description: string;
   exploration: string;
+  presets?: readonly { label: string; exploration: string; scenario: SimulationScenario }[];
 }
 
 const modelNotes = {
+  dyssynchrony: {
+    description: 'Compare three ways patient effort can fall out of sync with the ventilator.',
+    exploration: 'Select a preset and inspect the waveforms. Turn on breathing event markers to check your interpretation.',
+    presets: dyssynchronyPresets,
+  },
   cardiacTrigger: {
     description: 'Cardiac motion produces small airway pressure and flow changes in a patient whose respiratory muscles are inactive.',
     exploration: 'Start in pressure support and look for supported breaths despite zero patient effort. Raise the flow trigger threshold or switch to pressure triggering, then watch for apnoea backup. Increase patient effort to return to pressure support. Use the optional waveform markers to check what triggered each breath.',
@@ -62,7 +69,7 @@ const modelNotes = {
     description: 'Some blood bypasses alveolar gas exchange. Recruitment can reduce the share of blood taking that path.',
     exploration: 'Draw an ABG after two simulated minutes, then raise PEEP from 5 to 10 cmH₂O. Draw again after two more minutes and compare cardiac output, oxygen delivery and SpO₂.',
   },
-} satisfies Record<PatientModel, { description: string; exploration: string }>;
+} satisfies Record<PatientModel, Omit<SandboxModel, 'id' | 'scenario'>>;
 
 export const sandboxModels: readonly SandboxModel[] = (Object.keys(models) as PatientModel[]).map((id) =>
   ({ id, scenario: models[id], ...modelNotes[id] }));

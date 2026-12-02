@@ -76,6 +76,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   const pressureMode = session.settings.ventilation?.mode === 'PCV';
   const psv = session.settings.ventilation?.mode === 'PSV';
   const activeMode = session.activeSettings.ventilation?.mode ?? 'VCV';
+  const assistControl = Boolean(session.activeSettings.assistControlTrigger);
   const breathing = session.spontaneousBreathing;
   const loopPanel = useRef<HTMLDivElement>(null);
   const regionalPanel = useRef<HTMLDivElement>(null);
@@ -250,7 +251,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
         </div>
         <div className="case-mode"><span className="mode-icon">{activeMode === 'PSV' ? 'PS' : activeMode === 'PCV' ? 'PC' : 'VC'}</span><div>
           <span className="section-kicker">VENTILATION MODE</span>
-          <strong>{activeMode === 'PSV' ? 'Pressure support' : activeMode === 'PCV' ? 'Pressure control · CMV' : 'Volume control · CMV'}</strong>
+          <strong>{activeMode === 'PSV' ? 'Pressure support' : (activeMode === 'PCV' ? 'Pressure control' : 'Volume control') + (assistControl ? ' · A/C' : ' · CMV')}</strong>
         </div></div>
       </section>
 
@@ -409,6 +410,7 @@ const LiveMonitor = memo(function LiveMonitor({ store, overlays, onOverlay, gasE
         sandboxMode={monitor.sandboxMode}
         gasExchangeEnabled={gasExchangeEnabled}
         breathingEvents={monitor.spontaneousBreathing?.events}
+        dyssynchrony={monitor.spontaneousBreathing?.dyssynchrony}
         showBreathingMarkers={showBreathingMarkers}
         onShowBreathingMarkers={onShowBreathingMarkers}
         pressureBreakdown={hasRegions ? {

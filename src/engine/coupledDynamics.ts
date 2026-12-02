@@ -262,6 +262,13 @@ export class CoupledDynamics {
     return { branches, flows, patient: sum(flows), slope: sum(branches.map((b) => b.slope)) };
   }
 
+  inspiratoryConnectorFlowAtPressure(volumes: readonly number[], proximalPressure: number): number {
+    const relaxed = this.relaxedPressures(volumes);
+    const alveolar = relaxed.map((pressure, i) => pressure + this.tissue[i]);
+    return this.throughTube(proximalPressure, alveolar,
+      (tracheal) => this.atPressure('inspiration', tracheal, volumes, this.tissue, relaxed)).ett;
+  }
+
   output(phase: RegionalPhase, peep: number, volumes: readonly number[], nominalFlow: number, target: number | null = null,
     tissue = this.tissue as readonly number[]): JunctionOutput {
     const source = phase === 'inspiration' ? nominalFlow : 0;

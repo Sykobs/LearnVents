@@ -799,7 +799,9 @@ export function runRegionalBreath(
   lung: ParallelMechanics, settings: VentilatorSettings, stepSeconds: number,
   onSegment?: (phase: RegionalPhase, dt: number, before: number[], change: number[], circuit?: CircuitTransfer) => void,
 ) {
-  if (settings.ventilation?.mode === 'PSV') throw new RangeError('Pressure support requires the live trigger controller.');
+  if (settings.ventilation?.mode === 'PSV' || settings.assistControlTrigger) {
+    throw new RangeError('Patient-triggered ventilation requires the live trigger controller.');
+  }
   if (lung.dynamics?.equipment) return runControlledBreath(lung, settings, stepSeconds, onSegment);
   const timing = calculateBreathTiming(settings);
   const pattern = settings.flowPattern ?? 'square';
@@ -858,7 +860,9 @@ export function predictRegionalMechanics(
   regions: readonly LungCompartment[], initialVolumesL: readonly number[], settings: VentilatorSettings,
   options: RegionalPredictionOptions = {},
 ) {
-  if (settings.ventilation?.mode === 'PSV') throw new RangeError('Pressure support has no passive periodic mechanics forecast.');
+  if (settings.ventilation?.mode === 'PSV' || settings.assistControlTrigger) {
+    throw new RangeError('Patient-triggered ventilation has no passive periodic mechanics forecast.');
+  }
   const { stepSeconds = 0.01, volumeToleranceL = 1e-9, maximumSeconds = 300, circuitResistanceCmH2OPerLps = 0 } = options;
   if ([stepSeconds, volumeToleranceL, maximumSeconds].some((value) => !Number.isFinite(value) || value <= 0)) {
     throw new RangeError('Prediction settings must be finite and positive.');

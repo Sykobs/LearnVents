@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type {
   AutoPeepSafetyState,
   BreathingEvent,
+  DyssynchronyState,
   HoldMode,
   RegionalMechanicsState,
   SimulationError,
@@ -35,6 +36,7 @@ interface Props {
   physicsOverlay?: { circuit: SimulationState['circuitTraces']; regions: readonly RegionalMechanicsState[] };
   pressureBreakdown?: PressureBreakdownOptions;
   breathingEvents?: readonly BreathingEvent[];
+  dyssynchrony?: DyssynchronyState;
   showBreathingMarkers?: boolean;
   onShowBreathingMarkers?: (show: boolean) => void;
 }
@@ -94,10 +96,15 @@ export function WaveformPanel({
   physicsOverlay,
   pressureBreakdown,
   breathingEvents,
+  dyssynchrony,
   showBreathingMarkers,
   onShowBreathingMarkers,
 }: Props) {
   const [selectedPressureRegion, setSelectedPressureRegion] = useState('');
+  const missedEffortOnsets = showBreathingMarkers && dyssynchrony
+    ? new Set(dyssynchrony.events.filter((event) => event.kind === 'ineffective-trigger')
+      .map((event) => dyssynchrony.efforts.find((effort) => effort.id === event.effortId)?.startSeconds))
+    : undefined;
   const shownBreakdown = pressureBreakdown?.checked ? pressureBreakdown : undefined;
   const selectedPressureIndex = shownBreakdown?.regions.findIndex((region) => region.id === selectedPressureRegion) ?? -1;
   const overviewTracks = shownBreakdown ? pressureOverview(shownBreakdown, selectedPressureIndex) : [];
@@ -160,8 +167,10 @@ export function WaveformPanel({
         </label>
         {showBreathingMarkers ? <div className="regional-legend">
           {Object.values(breathingMarkers).map(({ label, color }) => <span key={label} style={{ color }}>{label}</span>)}
+          {missedEffortOnsets?.size ? <span style={{ color: '#f5ae71' }}>Ineffective effort</span> : null}
         </div> : null}
       </> : null}
+      {showBreathingMarkers && dyssynchrony ? <DyssynchronyFeedback events={dyssynchrony.events} /> : null}
       <div className="waveform-stack">
         {visibleWaves.map((wave) => {
           const isCapnography = wave.key === 'capnographyMmHg';
@@ -174,6 +183,9 @@ export function WaveformPanel({
           const compareFlows = key === 'flowLps' && compareExpiration?.checked;
           const potentialFlows = compareFlows ? regionalOverlay?.map((region) => region.traces.unrestrictedExpirationLps) ?? [] : [];
           const extra: { label: string; samples: readonly TracePoint[]; color: string; dash?: string }[] = [];
+          if (key === 'flowLps' && showBreathingMarkers && dyssynchrony?.flowDemandLps.some((point) => point.value !== null)) {
+            extra.push({ label: 'Estimated flow demand at PEEP', samples: dyssynchrony.flowDemandLps, color: '#f8c46c', dash: '5 3' });
+          }
           const circuit = physicsOverlay?.circuit;
           if (key === 'flowLps' && circuit) {
             extra.push({ label: 'Source', samples: circuit.sourceFlowLps, color: '#9fe3ff', dash: '6 3' },
@@ -292,7 +304,8 @@ export function WaveformPanel({
                       {showBreathingMarkers && (isPressure || key === 'flowLps') ? breathingEvents?.map((event) => {
                         if (event.kind === 'cycle' || event.timeSeconds < windowStartSeconds || event.timeSeconds > windowEndSeconds) return null;
                         const x = 540 * (event.timeSeconds - windowStartSeconds) / WAVEFORM_WINDOW_SECONDS;
-                        const marker = breathingMarkers[event.kind];
+                        const marker = event.kind === 'effort' && missedEffortOnsets?.has(event.timeSeconds)
+                          ? { label: 'Ineffective effort', color: '#f5ae71', dash: '3 3' } : breathingMarkers[event.kind];
                         return <line key={event.kind + event.timeSeconds} x1={x} x2={x} y1={0} y2={110}
                           stroke={marker.color} strokeDasharray={marker.dash} opacity={0.7} vectorEffect="non-scaling-stroke">
                           <title>{marker.label} · {event.timeSeconds.toFixed(2)} s</title>
@@ -308,7 +321,7 @@ export function WaveformPanel({
                 </div>
               </div>
               {isPressure && breathingEvents ? (
-                <div className="pressure-trigger-markers" role="group" aria-label="PSV trigger markers">
+                <div className="pressure-trigger-markers" role="group" aria-label="Inspiratory trigger markers">
                   {breathingEvents.map((event) => {
                     if (event.kind !== 'patient-trigger' && event.kind !== 'auto-trigger') return null;
                     if (event.timeSeconds < windowStartSeconds || event.timeSeconds > windowEndSeconds) return null;
@@ -353,4 +366,26 @@ export function WaveformPanel({
       </div>
     </section>
   );
+}
+
+
+const missedTriggerText = {
+  'below-threshold': 'The signal stayed below the trigger threshold.',
+  'too-brief': 'The signal crossed the threshold too briefly.',
+  rearming: 'The signal crossed while the trigger was re-arming.',
+};
+
+function DyssynchronyFeedback({ events }: { events: DyssynchronyState['events'] }) {
+  return <section className="dyssynchrony-feedback" aria-label="Dyssynchrony feedback">
+    <h3>Dyssynchrony feedback</h3>
+    {events.length === 0 ? <p>No events in the current waveform window.</p> : <ul>
+      {events.slice(-4).reverse().map((event) => <li key={event.kind + event.timeSeconds}>
+        <time>{event.timeSeconds.toFixed(2)} s</time>
+        {event.kind === 'flow-starvation' ? <><strong>Flow starvation.</strong> Peak shortfall {(event.peakShortfallLps * 60).toFixed(1)} L/min.</>
+          : event.kind === 'double-trigger' ? <><strong>Double triggering.</strong> Breaths {event.firstBreath} and {event.secondBreath} shared one effort.
+            {' '}{Math.round(event.retainedVolumeL * 1000)} mL remained above the first breath’s starting volume. Peak excursion {Math.round(event.maximumExcursionL * 1000)} mL.</>
+            : <><strong>Ineffective triggering.</strong> {missedTriggerText[event.reason]}</>}
+      </li>)}
+    </ul>}
+  </section>;
 }

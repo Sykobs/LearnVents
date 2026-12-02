@@ -17,7 +17,9 @@ export function SandboxBriefing({ model, onStart, onBack }: {
   const [faults, setFaults] = useState<(keyof typeof equipmentFaultPresets)[]>([]);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
-  const base = model.scenario;
+  const [presetIndex, setPresetIndex] = useState(0);
+  const preset = model.presets?.[presetIndex];
+  const base = preset?.scenario ?? model.scenario;
   const bloodGas = Boolean(base.bloodGas);
   const requiresActiveCircuit = bloodGas || Boolean(base.spontaneousBreathing);
   const circuitResistance = requiresActiveCircuit || resistance;
@@ -51,6 +53,14 @@ export function SandboxBriefing({ model, onStart, onBack }: {
         <div className="briefing-section scenario-objective">
           <h3>Learning objectives</h3>
           <p>{model.exploration}</p>
+          {model.presets ? <>
+            <label className="ventilator-number"><span>Training preset</span>
+              <select value={presetIndex} onChange={(event) => setPresetIndex(Number(event.currentTarget.value))}>
+                {model.presets.map(({ label }, index) => <option key={label} value={index}>{label}</option>)}
+              </select>
+            </label>
+            <p>{preset?.exploration}</p>
+          </> : null}
         </div>
         <div className="sandbox-config-grid">
           <fieldset className="measurements-panel sandbox-options">
