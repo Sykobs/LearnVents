@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { SimulationScenario } from '../domain';
 import { sandboxModels } from '../scenarios/sandboxes';
-import { assessedScenarios } from '../suiteCatalog';
+import { assessedScenarios, dyssynchronyAssessment } from '../suiteCatalog';
 import { libraryPath, scenarioPath, type readSiteRoute } from '../siteRoutes';
 import { DyssynchronyAssessmentWorkspace } from './DyssynchronyAssessmentWorkspace';
 import { ScenarioSelection } from './ScenarioSelection';
@@ -28,7 +28,7 @@ export default function LearnVents({ route }: { route: SuiteRoute }) {
       onBack={goToLibrary} hasNextScenario={false} onNextScenario={goToLibrary} />;
   }
   if (route.page === 'assessed' && assessment) {
-    if (assessment === assessedScenarios[2]) return <DyssynchronyAssessmentWorkspace onBack={goToLibrary} />;
+    if (assessment === dyssynchronyAssessment) return <DyssynchronyAssessmentWorkspace onBack={goToLibrary} />;
     return <SimulationWorkspace key={assessment.id} scenario={assessment}
       onBack={goToLibrary} hasNextScenario={Boolean(next)}
       onNextScenario={() => { if (next) window.location.assign(scenarioPath('assessed', next.id)); }} />;

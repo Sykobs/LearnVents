@@ -6,8 +6,14 @@ import { oxygenationFixtures } from './oxygenationFixtures';
 import { severeAsthmaScenario } from './severeAsthma';
 import { thoracicFixtures } from './thoracicFixtures';
 
-const models = { dyssynchrony: dyssynchronyPresets[0].scenario, asthma: severeAsthmaScenario,
-  ...thoracicFixtures, ...circulationFixtures, ...oxygenationFixtures, ards: ardsScenario };
+const models = {
+  ...thoracicFixtures,
+  ...circulationFixtures,
+  ...oxygenationFixtures,
+  dyssynchrony: dyssynchronyPresets[0].scenario,
+  ards: ardsScenario,
+  asthma: severeAsthmaScenario,
+};
 type PatientModel = keyof typeof models;
 
 export interface SandboxModel {
