@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { LungCompartment, VentilatorLoopBreath, VentilatorLoopHistory, VentilatorLoopSample } from '../domain';
 import { displayLoopVolume } from '../engine/ventilatorLoopRecorder';
 import { regionalColor } from './RegionalMechanicsPanel';
@@ -176,17 +176,22 @@ export function VentilatorLoops({ history, compartments, onFreeze, onClear }: {
   const [showRegions, setShowRegions] = useState(false);
   const regional = absolute && showRegions;
   const { current, previous, reference } = history;
-  const scalingBreaths = [previous, reference].filter((breath): breath is VentilatorLoopBreath => breath !== null);
-  const scaleHistory: PlotLayer[] = scalingBreaths.map((breath) => ({ id: 'scale', points: pointsFor(breath, absolute), color: '' }));
-  const regionHistory: PlotLayer[] = regional ? scalingBreaths.flatMap((breath) =>
-    compartments.map((region, i) => ({ id: region.id, points: pointsFor(breath, true, i), color: '' }))) : [];
+  const previousPoints = useMemo(() => previous ? pointsFor(previous, absolute) : [], [absolute, previous]);
+  const referencePoints = useMemo(() => reference ? pointsFor(reference, absolute) : [], [absolute, reference]);
+  const scaleHistory: PlotLayer[] = [
+    { id: 'previous-scale', points: previousPoints, color: '' },
+    { id: 'reference-scale', points: referencePoints, color: '' },
+  ];
+  const regionHistory: PlotLayer[] = useMemo(() => regional ? [previous, reference].flatMap((breath) =>
+    breath ? compartments.map((region, i) => ({ id: region.id, points: pointsFor(breath, true, i), color: '' })) : [])
+    : [], [compartments, previous, reference, regional]);
   const axes = axesFor(current, previous, scaleHistory, absolute, false);
   const currentPoints = current ? pointsFor(current, absolute) : [];
   const overlays: PlotLayer[] = [];
   if (showPrevious && previous && previous.breathNumber !== reference?.breathNumber) {
-    overlays.push({ id: 'previous', points: pointsFor(previous, absolute), color: '#92a9c0', dash: '4 4' });
+    overlays.push({ id: 'previous', points: previousPoints, color: '#92a9c0', dash: '4 4' });
   }
-  if (reference) overlays.push({ id: 'reference', points: pointsFor(reference, absolute), color: '#f3f6fb', dash: '8 4' });
+  if (reference) overlays.push({ id: 'reference', points: referencePoints, color: '#f3f6fb', dash: '8 4' });
   const regionalLayers = regional && current ? compartments.map((region, i) => ({
     id: region.id, points: pointsFor(current, true, i), color: regionalColor(i), dash: '3 3',
   })) : [];

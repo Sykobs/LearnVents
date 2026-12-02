@@ -36,7 +36,7 @@ export const ardsScenario: SimulationScenario = {
   cardiovascular: { ...base.cardiovascular!, restingCardiacOutputLpm: 4.65 },
   autoPeepSafetyRules: { ...base.autoPeepSafetyRules, terminalPplatCmH2O: 40, enforceRegionalDistension: false },
   ardsAssessment: {
-    prehistoryBreaths: 66, tidalVolumeMlPerKg: [4, 7], plateauLimitCmH2O: 30, drivingPressureLimitCmH2O: 15, minimumSpO2Percent: 90,
+    prehistoryBreaths: 66, tidalVolumeMlPerKg: [4, 7], plateauLimitCmH2O: 30, drivingPressureWarningCmH2O: 15, minimumSpO2Percent: 90,
     minimumMapMmHg: 65, minimumPH: 7.25, stabilitySeconds: 30, assessmentSeconds: 60,
     unsafeSeconds: 30, failureSaO2Percent: 75, failureMapMmHg: 50, failurePH: 7.10,
   },

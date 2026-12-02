@@ -1,4 +1,4 @@
-import type { RegionalPrehistory } from './engine/regionalLungModel';
+import type { PeriodicMechanicsCheckpoint, RegionalPrehistory } from './engine/regionalLungModel';
 import type { EquipmentFaultConfiguration } from './engine/equipmentFaults';
 
 export type VentilatorMode = 'VC-CMV';
@@ -357,7 +357,7 @@ export type SimulationError =
     };
 
 export interface SimulationSuccess {
-  ards?: { pbwKg: number; baseline: ArdsCaseMeasurements; final: ArdsCaseMeasurements };
+  ards?: { pbwKg: number; baseline: ArdsCaseMeasurements; final: ArdsCaseMeasurements; drivingPressure: ArdsDrivingPressureFeedback };
   incompletePressureAssessmentCmH2O?: number;
   timeSeconds: number;
   initialAutoPeepCmH2O: number;
@@ -519,7 +519,7 @@ export interface ArdsAssessmentRules {
   prehistoryBreaths: number;
   tidalVolumeMlPerKg: readonly [number, number];
   plateauLimitCmH2O: number;
-  drivingPressureLimitCmH2O: number;
+  drivingPressureWarningCmH2O: number;
   minimumSpO2Percent: number;
   minimumMapMmHg: number;
   minimumPH: number;
@@ -531,9 +531,15 @@ export interface ArdsAssessmentRules {
   failurePH: number;
 }
 
-export type ArdsFailureCause = 'hypoxaemia' | 'hypotension' | 'acidaemia' | 'driving-pressure' | 'plateau-pressure';
-export type ArdsObjective = 'volume' | 'plateau' | 'driving-pressure' | 'hold' | 'oxygenation' | 'perfusion' | 'ph' | 'abg' | 'cutoff' | 'pending';
+export type ArdsFailureCause = 'hypoxaemia' | 'hypotension' | 'acidaemia' | 'plateau-pressure';
+export type ArdsObjective = 'volume' | 'plateau' | 'hold' | 'oxygenation' | 'perfusion' | 'ph' | 'abg' | 'cutoff' | 'pending';
+export interface ArdsDrivingPressureFeedback {
+  latestCmH2O: number | null;
+  peakCmH2O: number | null;
+  warningThresholdCmH2O: number;
+}
 export interface ArdsAssessmentState {
+  drivingPressureCmH2O: number | null;
   objectives: readonly ArdsObjective[];
   stabilitySeconds: number;
   unsafeSeconds: Readonly<Record<ArdsFailureCause, number>>;
@@ -569,6 +575,7 @@ export interface SimulationScenario {
   bloodGas?: BloodGasConfiguration;
   ardsAssessment?: ArdsAssessmentRules;
   ardsInitialState?: RegionalPrehistory;
+  periodicMechanicsCheckpoint?: PeriodicMechanicsCheckpoint;
   /** Optional absolute limits for a scenario with regional compartments. */
   inflationLimits?: {
     maximumTotalAnatomicalGasVolumeL?: number;
@@ -593,6 +600,7 @@ export type ScenarioCompletionBlocker =
   | 'absolute-distension'
   | 'regional-trapping'
   | 'regional-overdistension'
+  | 'forecast-pending'
   | 'mechanics-forecast-unavailable'
   | 'projected-autopeep'
   | 'projected-regional-trapping'

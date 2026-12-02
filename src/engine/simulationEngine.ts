@@ -12,11 +12,13 @@ import type {
   SimulationMeasurements,
   SimulationScenario,
   SimulationState,
+  SimulationStatus,
   VentilatorSettings,
 } from '../domain';
 import { GasExchangeModel, type RegionalGasSample } from './gasExchange';
 import { tubeClosed, type EquipmentAssessmentKind, type EquipmentAssessmentResult, type EquipmentIntervention } from './equipmentFaults';
 import { RegionalLungModel } from './regionalLungModel';
+import type { RegionalForecastExecutor } from './regionalForecast';
 import { alarmPairs, alarmThreshold, highAirwayPressureLimit, pressureCutoffOffsetCmH2O, supportedAlarmPairs, validateAlarmLimits, type AlarmPair } from './alarmLimits';
 import { EquipmentAlarmMonitor, nominalSourceVolume, scheduledExpiration, targetPressure } from './ventilatorController';
 import { normalizedInspiredVolume, normalizedInspiratoryFlow, peakPressureFraction } from './inspiratoryFlow';
@@ -62,6 +64,12 @@ const HIGH_PEAK_PRESSURE_ABOVE_PEEP_CMH2O = 30;
 const EPSILON = 1e-10;
 const SAFETY_COMPARISON_EPSILON = 1e-9;
 
+export type SimulationMonitorSnapshot = Pick<SimulationState,
+  'simulationTimeSeconds' | 'activeSettings' | 'holdActive' | 'holdRequest' | 'waveforms' | 'measurements' |
+  'autoPeepSafety' | 'activeEquipmentAlarms' | 'lastHighPressureAlarmAtSeconds' | 'pressureLimitedBreath' |
+  'error' | 'sandboxMode' | 'regions' | 'circuitTraces' | 'pressureBreakdown' | 'cardiovascular' | 'oxygenation' |
+  'measurementHistory'>;
+
 interface OutputSample {
   pressureCmH2O: number;
   flowLps: number;
@@ -97,6 +105,8 @@ export class SimulationEngine {
     'gasExchange' | 'regions' | 'totalTrappedVolumeL' | 'regionalGasInventory' | 'ventilatorLoops' | 'regionalPredictionLimits'>;
   private gasExchange: GasExchangeModel | null;
   private regional: RegionalLungModel | null;
+  private forecastExecutor?: RegionalForecastExecutor;
+  private pendingForecastRecovery?: VentilatorSettings;
   private accumulatorSeconds = 0;
   private sampleIndex = 0;
   private waveformStepEndTime = 0;
@@ -217,40 +227,61 @@ export class SimulationEngine {
     this.lastOutput = { pressureCmH2O: settings.peepCmH2O, flowLps: 0 };
   }
 
-  getSnapshot(includeRegionalTraces = true, includeVentilatorLoops = includeRegionalTraces,
-    includePressureBreakdown = false, includeRecruitmentTrends = false): SimulationState {
+  get status(): SimulationStatus { return this.state.status; }
+
+  setForecastExecutor(executor?: RegionalForecastExecutor): void {
+    this.forecastExecutor = executor;
+    this.regional?.setForecastExecutor(!this.startInSandbox && !this.ards && this.gasExchange ? executor : undefined);
+    if (!executor) this.pendingForecastRecovery = undefined;
+  }
+
+  getMonitorSnapshot(includeRegionalTraces = false, includePressureBreakdown = false,
+    includeRegions = includeRegionalTraces || includePressureBreakdown, includeRecruitmentTrends = false): SimulationMonitorSnapshot {
     return {
-      ...this.state,
-      ardsAssessment: this.ards && !this.state.sandboxMode ? this.ards.snapshot(this.ardsSettingsPending()) : undefined,
-      equipmentAlarms: this.equipmentAlarm.events.map((event) => ({ ...event })),
+      simulationTimeSeconds: this.state.simulationTimeSeconds,
+      activeSettings: copySettings(this.state.activeSettings),
+      holdActive: this.state.holdActive,
+      holdRequest: this.state.holdRequest,
+      waveforms: cloneWaveformSeries(this.state.waveforms),
+      measurements: cloneMeasurements(this.state.measurements),
+      autoPeepSafety: { ...this.state.autoPeepSafety },
       activeEquipmentAlarms: [...this.equipmentAlarm.active],
-      equipmentAlarmDetails: this.equipmentAlarm.details(this.state.simulationTimeSeconds),
-      clearedEquipmentAlarms: this.equipmentAlarm.clearedDetails(),
       lastHighPressureAlarmAtSeconds: this.equipmentAlarm.lastHighPressureAlarmAtSeconds,
       ...(this.scenario.ventilatorEquipment ? {
         pressureLimitedBreath: this.state.pressureLimitedBreath ? { ...this.state.pressureLimitedBreath } : null,
       } : {}),
+      error: this.state.error ? { ...this.state.error } : null,
+      sandboxMode: this.state.sandboxMode,
+      regions: includeRegions ? this.regional?.snapshot(includeRegionalTraces, includeRecruitmentTrends) : undefined,
+      circuitTraces: includeRegionalTraces ? this.regional?.circuitTraces() : undefined,
+      pressureBreakdown: includePressureBreakdown ? this.regional?.pressureBreakdown() : undefined,
+      cardiovascular: this.regional?.cardiovascular?.snapshot(),
+      oxygenation: this.regional?.bloodGas?.snapshot(this.regional.cardiovascular!.cardiacOutputLpm),
+      measurementHistory: includePressureBreakdown
+        ? this.state.measurementHistory.map((entry) => ({ metric: entry.metric, record: { ...entry.record } })) : [],
+    };
+  }
+
+  getSnapshot(includeRegionalTraces = true, includeVentilatorLoops = includeRegionalTraces,
+    includePressureBreakdown = false, includeRecruitmentTrends = false): SimulationState {
+    return {
+      ...this.state,
+      ...this.getMonitorSnapshot(includeRegionalTraces, includePressureBreakdown, true, includeRecruitmentTrends),
+      ardsAssessment: this.ards && !this.state.sandboxMode ? this.ards.snapshot(this.ardsSettingsPending()) : undefined,
+      equipmentAlarms: this.equipmentAlarm.events.map((event) => ({ ...event })),
+      equipmentAlarmDetails: this.equipmentAlarm.details(this.state.simulationTimeSeconds),
+      clearedEquipmentAlarms: this.equipmentAlarm.clearedDetails(),
       settings: copySettings(this.state.settings),
-      activeSettings: copySettings(this.state.activeSettings),
       pendingSettings: this.state.pendingSettings ? copySettings(this.state.pendingSettings) : null,
-      waveforms: cloneWaveformSeries(this.state.waveforms),
-      measurements: cloneMeasurements(this.state.measurements),
-      autoPeepSafety: { ...this.state.autoPeepSafety },
       completionBlockers: this.state.completionBlockers ? [...this.state.completionBlockers] : null,
       gasExchange: this.gasExchange?.getSnapshot() ?? null,
-      regions: this.regional?.snapshot(includeRegionalTraces, includeRecruitmentTrends),
       totalTrappedVolumeL: this.regional?.totalTrappedVolumeL,
-      ...(this.regional?.cardiovascular ? { cardiovascular: this.regional.cardiovascular.snapshot() } : {}),
-      ...(this.regional?.bloodGas ? { oxygenation: this.regional.bloodGas.snapshot(this.regional.cardiovascular!.cardiacOutputLpm) } : {}),
       inflationPeaks: this.regional?.inflationPeaks(),
       lastBreathInflationPeaks: this.regional?.inflationPeaks(true),
       regionalGasInventory: this.regional?.bloodGas ? undefined : this.regional?.gas?.inventory(),
       circuit: this.regional?.circuitSnapshot(this.state.activeSettings),
-      circuitTraces: includeRegionalTraces ? this.regional?.circuitTraces() : undefined,
-      ...(includePressureBreakdown && this.regional ? { pressureBreakdown: this.regional.pressureBreakdown() } : {}),
       ventilatorLoops: includeVentilatorLoops ? this.regional?.loops.snapshot() : undefined,
       regionalPredictionLimits: this.regional?.predictionLimits(this.state.activeSettings),
-      error: this.state.error ? { ...this.state.error } : null,
       success: this.state.success
         ? {
             ...this.state.success,
@@ -292,6 +323,9 @@ export class SimulationEngine {
       }
     }
     this.state.status = 'running';
+    if (!this.state.sandboxMode && this.regional?.usesBackgroundForecasts) {
+      this.regional.prepareForecast(this.state.activeSettings);
+    }
   }
 
   pause(): void {
@@ -309,6 +343,8 @@ export class SimulationEngine {
   continueInSandbox(): boolean {
     if (this.state.status !== 'completed' || !this.state.success) return false;
     this.state.sandboxMode = true;
+    this.regional?.retainForecasts([]);
+    this.pendingForecastRecovery = undefined;
     this.state.success = null;
     this.state.completionBlockers = null;
     this.state.status = 'running';
@@ -347,6 +383,8 @@ export class SimulationEngine {
   }
 
   reset(): void {
+    this.regional?.retainForecasts([]);
+    this.pendingForecastRecovery = undefined;
     this.accumulatorSeconds = 0;
     this.sampleIndex = 0;
     this.waveformStepEndTime = 0;
@@ -361,6 +399,7 @@ export class SimulationEngine {
     this.ardsBreathTotalPeep = null;
     this.equipmentAlarm = fresh.equipmentAlarm;
     this.lastOutput = { ...fresh.lastOutput };
+    this.setForecastExecutor(this.forecastExecutor);
   }
 
   /** Adds real elapsed time; state advances only on fixed 100 Hz simulation ticks. */
@@ -369,6 +408,7 @@ export class SimulationEngine {
       throw new RangeError('advance(dt) requires a finite, non-negative duration in seconds.');
     }
     if (this.state.status !== 'running' || durationSeconds === 0) return 0;
+    this.applyForecastRecovery();
     this.accumulatorSeconds += durationSeconds;
     let samplesAdvanced = 0;
     while (
@@ -1005,7 +1045,8 @@ export class SimulationEngine {
         const delivered = this.regional?.hasAerationPhysics ? this.regional.deliveredVolumeL ?? 0 :
           (breath.endInspiratoryVolumeL ?? breath.startVolumeL) - breath.startVolumeL;
         const mechanics = this.mechanicalCompletionBlockers();
-        const gas = this.gasExchange.completionBlockers(this.state.activeSettings, delivered, !mechanics.includes('mechanics-forecast-unavailable'));
+        const forecastAvailable = !mechanics.includes('mechanics-forecast-unavailable') && !mechanics.includes('forecast-pending');
+        const gas = this.gasExchange.completionBlockers(this.state.activeSettings, delivered, forecastAvailable);
         this.evaluateCombinedCompletion([...mechanics, ...gas], timeSeconds - breath.startTimeSeconds, timeSeconds);
       }
     }
@@ -1431,6 +1472,14 @@ export class SimulationEngine {
       if (globalPressureMet && this.predictedSafetyAutoPeep() > target) blockers.push('projected-autopeep');
       return blockers;
     }
+    if (this.regional.usesBackgroundForecasts && !this.pendingForecastRecovery) {
+      this.regional.retainForecasts([this.state.activeSettings]);
+    }
+    const forecast = this.regional.prepareForecast(this.state.activeSettings);
+    if (forecast !== 'ready') {
+      blockers.push(forecast === 'pending' ? 'forecast-pending' : 'mechanics-forecast-unavailable');
+      return blockers;
+    }
     const prediction = this.regional.forecastMechanics(this.state.activeSettings);
     if (!prediction.converged) {
       blockers.push('mechanics-forecast-unavailable');
@@ -1486,7 +1535,8 @@ export class SimulationEngine {
     const configuration = this.scenario.gasExchange;
     const { currentMaximum, previousMaximum, attempted } = this.pressureAssessment;
     this.state.success = {
-      ards: this.ards ? { pbwKg: calculatePredictedBodyWeightKg(this.scenario.patientProfile), baseline: this.ards.baseline, final: this.regional!.ardsMeasurements(
+      ards: this.ards ? { pbwKg: calculatePredictedBodyWeightKg(this.scenario.patientProfile), baseline: this.ards.baseline,
+        drivingPressure: this.ards.drivingPressureFeedback(), final: this.regional!.ardsMeasurements(
         this.state.measurements.deliveredTidalVolumeL?.value ?? null, this.ards.plateau) } : undefined,
       timeSeconds,
       initialAutoPeepCmH2O: this.regional?.initialAutoPeepCmH2O ?? calculateAutoPeepCmH2O(
@@ -1507,6 +1557,8 @@ export class SimulationEngine {
       regionalChanges: this.regional?.regionalChanges(this.scenario.initialSettings.peepCmH2O),
     };
     this.state.status = 'completed';
+    this.regional?.retainForecasts([]);
+    this.pendingForecastRecovery = undefined;
     this.state.simulationTimeSeconds = timeSeconds;
     this.state.autoPeepSafety = {
       ...this.state.autoPeepSafety,
@@ -1541,6 +1593,8 @@ export class SimulationEngine {
     if (this.state.status !== 'running' || this.state.sandboxMode) return;
     this.state.error = error;
     this.state.status = 'failed';
+    this.regional?.retainForecasts([]);
+    this.pendingForecastRecovery = undefined;
     this.state.completionBlockers = null;
     this.state.simulationTimeSeconds = error.timeSeconds;
     this.state.autoPeepSafety = {
@@ -1700,12 +1754,31 @@ export class SimulationEngine {
     }
     if (!settingsChanged || this.state.status === 'completed') return;
     if (this.gasExchange && !this.state.sandboxMode) {
-      this.gasExchange.evaluateSettings(previousSettings, this.state.activeSettings);
       this.state.completionBlockers = null;
       this.state.autoPeepSafety.successConditionActive = false;
       this.state.autoPeepSafety.successConditionElapsedSeconds = 0;
+      if (this.regional?.usesBackgroundForecasts) {
+        this.pendingForecastRecovery = previousSettings;
+        this.applyForecastRecovery(timeSeconds);
+        return;
+      }
+      this.gasExchange.evaluateSettings(previousSettings, this.state.activeSettings);
     }
     this.evaluateSettingsForRecovery(timeSeconds);
+  }
+
+  private applyForecastRecovery(timeSeconds = this.state.simulationTimeSeconds): void {
+    const previous = this.pendingForecastRecovery;
+    if (!previous || !this.regional || !this.gasExchange) return;
+    const active = this.state.activeSettings;
+    const compareCo2 = this.gasExchange.needsRecoveryForecast;
+    this.regional.retainForecasts(compareCo2 ? [active, previous] : [active]);
+    const currentForecast = this.regional.prepareForecast(active);
+    const previousForecast = compareCo2 ? this.regional.prepareForecast(previous) : 'ready';
+    if (currentForecast === 'pending' || previousForecast === 'pending') return;
+    this.pendingForecastRecovery = undefined;
+    this.gasExchange.evaluateSettings(previous, active);
+    this.evaluateSettingsForRecovery(timeSeconds, currentForecast === 'unavailable');
   }
 
   private predictedSafetyAutoPeep(forFailure = false): number {
@@ -1731,7 +1804,7 @@ export class SimulationEngine {
     );
   }
 
-  private evaluateSettingsForRecovery(timeSeconds: number): void {
+  private evaluateSettingsForRecovery(timeSeconds: number, forecastFailed = false): void {
     if (this.state.sandboxMode) return;
     const rules = this.scenario.autoPeepSafetyRules;
     const safety = this.state.autoPeepSafety;
@@ -1739,10 +1812,10 @@ export class SimulationEngine {
     const currentAutoPeepCmH2O = this.safetySeverity(globalPressure, safety.regionalWorseningCmH2O, safety.regionalOverdistensionCmH2O);
     if (currentAutoPeepCmH2O <= rules.excessiveAutoPeepCmH2O) return;
 
-    const predictedSafetyAutoPeepCmH2O = this.predictedSafetyAutoPeep(true);
-    let regionalRecoveryEligible = true;
-    let forecastUnavailable = false;
-    if (this.regional) {
+    const predictedSafetyAutoPeepCmH2O = forecastFailed ? Infinity : this.predictedSafetyAutoPeep(true);
+    let regionalRecoveryEligible = !forecastFailed;
+    let forecastUnavailable = forecastFailed;
+    if (this.regional && !forecastFailed) {
       const prediction = this.regional.forecastMechanics(this.state.activeSettings);
       forecastUnavailable = !prediction.converged;
       regionalRecoveryEligible = prediction.converged && prediction.plateauCmH2O < rules.terminalPplatCmH2O &&

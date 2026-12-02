@@ -16,6 +16,8 @@ function objectiveMessage(
       return 'A lung compartment is still more distended than at the start of the case.';
     case 'regional-overdistension':
       return 'A compartment is stiffer and at higher pressure at end inspiration than at the start.';
+    case 'forecast-pending':
+      return 'Calculating the forecast for current settings.';
     case 'mechanics-forecast-unavailable':
       return 'The forecast could not confirm stable lung emptying at these settings.';
     case 'projected-autopeep':
@@ -50,7 +52,6 @@ function ArdsStatus({ session, scenario }: { session: SimulationState; scenario:
   const descriptions: Record<ArdsObjective, string> = {
     volume: 'Keep delivered Vt between ' + low + ' and ' + high + ' mL/kg PBW.',
     plateau: 'Reduce end-inspiratory pressure to ' + rules.plateauLimitCmH2O + ' cmH₂O or less.',
-    'driving-pressure': 'Reduce driving pressure to ' + rules.drivingPressureLimitCmH2O + ' cmH₂O or less.',
     hold: 'Confirm plateau pressure with an equilibrated inspiratory hold on the current settings.',
     oxygenation: 'Maintain a valid SpO₂ reading of at least ' + rules.minimumSpO2Percent + '%.',
     perfusion: 'Maintain MAP of at least ' + rules.minimumMapMmHg + ' mmHg.',
@@ -65,6 +66,11 @@ function ArdsStatus({ session, scenario }: { session: SimulationState; scenario:
       <h2 id="simulation-status-title">Simulation status</h2>
       <div className="simulation-status-content">
         {completed ? <p className="status-success">Objectives met</p> : <>
+          {result.drivingPressureCmH2O !== null && result.drivingPressureCmH2O > rules.drivingPressureWarningCmH2O ? (
+            <p className="status-warning"><strong>High driving pressure</strong>{' · '}
+              Modelled {result.drivingPressureCmH2O.toFixed(1)} cmH₂O. Use inspiratory and expiratory holds to check plateau pressure and total PEEP.
+            </p>
+          ) : null}
           {result.objectives.length ? (
             <div className="status-objectives">
               <strong>{result.objectives.length === 1 ? 'Objective not met' : 'Objectives not met'}</strong>

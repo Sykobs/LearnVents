@@ -5,7 +5,10 @@ export type PressureWaveformAlert = 'alarm' | 'cutoff';
 
 const pressureAlertVisibilitySeconds = 2;
 
-function recentPressureAlerts(session: SimulationState) {
+type PressureAlertState = Pick<SimulationState,
+  'simulationTimeSeconds' | 'pressureLimitedBreath' | 'lastHighPressureAlarmAtSeconds' | 'activeEquipmentAlarms'>;
+
+function recentPressureAlerts(session: PressureAlertState) {
   const recentSince = session.simulationTimeSeconds - pressureAlertVisibilitySeconds;
   return {
     cutoff: (session.pressureLimitedBreath?.timeSeconds ?? -Infinity) > recentSince,
@@ -13,7 +16,7 @@ function recentPressureAlerts(session: SimulationState) {
   };
 }
 
-export function getPressureWaveformAlert(session: SimulationState): PressureWaveformAlert | undefined {
+export function getPressureWaveformAlert(session: PressureAlertState): PressureWaveformAlert | undefined {
   const recent = recentPressureAlerts(session);
   const active = session.activeEquipmentAlarms;
   if (recent.cutoff || active?.includes('pressure-limit')) return 'cutoff';

@@ -1,3 +1,5 @@
+import checkpoint from './asthma-checkpoint.json';
+import type { PeriodicMechanicsCheckpoint } from '../engine/regionalLungModel';
 import type { LungCompartment, PatientMechanics, PatientProfile, SimulationScenario, VentilatorSettings } from '../domain';
 import { requiredAlveolarVentilationLpm } from '../engine/gasExchange';
 import { calculatePredictedBodyWeightKg } from '../engine/tidalVolumeSafety';
@@ -118,8 +120,15 @@ export const sprint7SevereAsthmaScenario: SimulationScenario = {
   ],
 };
 
+const periodicMechanicsCheckpoint: PeriodicMechanicsCheckpoint = {
+  key: checkpoint.key,
+  prediction: { numericalFailure: undefined, tube: undefined, fault: undefined,
+    ...checkpoint.prediction, plateauStatus: 'valid', equilibriumStatus: 'valid' },
+};
+
 export const severeAsthmaScenario: SimulationScenario = {
   ...sprint7SevereAsthmaScenario,
+  periodicMechanicsCheckpoint,
   ventilatorEquipment: defaultVentilatorEquipment,
   initialSettings: { ...initialSettings, highPressureAlarmCmH2O: 35, inspiratoryPressureCutoffCmH2O: 45 },
   autoPeepSafetyRules: {

@@ -532,29 +532,25 @@ export class CoupledDynamics {
         const start = classify(startPressure);
         const middle = classify(middlePressure);
         const end = classify(endPressure);
-        // At a hold threshold, pressure and recruitment can pin recoil together.
-        // Use the midpoint when the sampled pressure span is below 0.001 cmH₂O.
-        const hold = phase.endsWith('-hold');
+        // Recoil and recruitment can pin pressure near a threshold in any phase.
+        // Use the midpoint regime when the sampled pressure span is at most 0.001 cmH₂O.
         const pressureSpan = Math.max(startPressure, middlePressure, endPressure) -
           Math.min(startPressure, middlePressure, endPressure);
-        if ((start !== middle || middle !== end) && (!hold || pressureSpan > 0.001)) refine = true;
+        if ((start !== middle || middle !== end) && pressureSpan > 0.001) refine = true;
         if (middle) {
           state.fraction = approachRecruitment(a.fraction, middle > 0 ? 1 : recruitment.minimumFraction, dt,
             middle > 0 ? recruitment.openingTimeSeconds : recruitment.closingTimeSeconds);
           const endpoint = (fraction: number) => this.recoil(after[i], i, fraction) + endStress[i];
           if (end === middle && classify(endpoint(state.fraction)) !== middle) {
-            if (!hold && dt > resolveToSeconds) refine = true;
-            else {
-              // Stop the update at the threshold reached by recruitment itself.
-              let inside = a.fraction;
-              let outside = state.fraction;
-              for (let n = 0; n < 36; n++) {
-                const mid = (inside + outside) / 2;
-                if (classify(endpoint(mid)) === middle) inside = mid;
-                else outside = mid;
-              }
-              state.fraction = outside;
+            // Stop the update at the threshold reached by recruitment itself.
+            let inside = a.fraction;
+            let outside = state.fraction;
+            for (let n = 0; n < 36; n++) {
+              const mid = (inside + outside) / 2;
+              if (classify(endpoint(mid)) === middle) inside = mid;
+              else outside = mid;
             }
+            state.fraction = outside;
           }
           const delta = state.fraction - a.fraction;
           state.recruited += Math.max(0, delta);

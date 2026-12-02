@@ -5,7 +5,6 @@ export const ardsFailureLabels: Record<ArdsFailureCause, { title: string; measur
   hypoxaemia: { title: 'Severe hypoxaemia', measurement: 'Arterial saturation', unit: '%' },
   hypotension: { title: 'Severe hypotension', measurement: 'MAP', unit: 'mmHg' },
   acidaemia: { title: 'Severe acidaemia', measurement: 'Arterial pH', unit: '' },
-  'driving-pressure': { title: 'Sustained high driving pressure', measurement: 'Driving pressure', unit: 'cmH₂O' },
   'plateau-pressure': { title: 'Sustained high plateau pressure', measurement: 'Plateau pressure', unit: 'cmH₂O' },
 };
 
@@ -15,12 +14,13 @@ export class ArdsAssessment {
   private volume: number | null = null;
   private breathPlateau: number | null = null;
   private breathDrivingPressure: number | null = null;
+  private peakDrivingPressure: number | null = null;
   private cutoff = false;
   private breathSeconds = 0;
   private stableSeconds = 0;
   private current: ArdsCaseMeasurements;
   private readonly unsafe: Record<ArdsFailureCause, number> = {
-    hypoxaemia: 0, hypotension: 0, acidaemia: 0, 'driving-pressure': 0, 'plateau-pressure': 0,
+    hypoxaemia: 0, hypotension: 0, acidaemia: 0, 'plateau-pressure': 0,
   };
 
   constructor(readonly rules: ArdsAssessmentRules, readonly baseline: ArdsCaseMeasurements, private readonly pbwKg: number) {
@@ -30,6 +30,14 @@ export class ArdsAssessment {
   }
 
   get plateau(): number | null { return this.heldPlateau?.value ?? null; }
+
+  drivingPressureFeedback() {
+    return {
+      latestCmH2O: this.breathDrivingPressure,
+      peakCmH2O: this.peakDrivingPressure,
+      warningThresholdCmH2O: this.rules.drivingPressureWarningCmH2O,
+    };
+  }
 
   recordAbg(result: ArterialBloodGas): void { this.confirmation = result; }
 
@@ -42,8 +50,8 @@ export class ArdsAssessment {
     this.breathPlateau = plateau;
     this.breathDrivingPressure = plateau === null || totalPeep === null ? null : plateau - totalPeep;
     if (plateau === null || plateau <= this.rules.plateauLimitCmH2O) this.unsafe['plateau-pressure'] = 0;
-    if (this.breathDrivingPressure === null || this.breathDrivingPressure <= this.rules.drivingPressureLimitCmH2O) {
-      this.unsafe['driving-pressure'] = 0;
+    if (this.breathDrivingPressure !== null) {
+      this.peakDrivingPressure = Math.max(this.peakDrivingPressure ?? -Infinity, this.breathDrivingPressure);
     }
   }
 
@@ -80,12 +88,11 @@ export class ArdsAssessment {
     if (!this.protectiveVolume()) objectives.push('volume');
     if ((this.breathPlateau ?? 0) > this.rules.plateauLimitCmH2O ||
         (this.heldPlateau?.value ?? 0) > this.rules.plateauLimitCmH2O) objectives.push('plateau');
-    if ((this.breathDrivingPressure ?? 0) > this.rules.drivingPressureLimitCmH2O) objectives.push('driving-pressure');
     if (!this.heldPlateau) objectives.push('hold');
     if (!this.confirmation || this.confirmation.pH < this.rules.minimumPH) objectives.push('abg');
     if (this.cutoff) objectives.push('cutoff');
     if (pending) objectives.push('pending');
-    return { objectives, stabilitySeconds: this.stableSeconds, unsafeSeconds: { ...this.unsafe } };
+    return { objectives, drivingPressureCmH2O: this.breathDrivingPressure, stabilitySeconds: this.stableSeconds, unsafeSeconds: { ...this.unsafe } };
   }
 
   observe(measurements: ArdsCaseMeasurements, time: number, seconds: number, hold: boolean): SimulationError | null {
@@ -99,7 +106,6 @@ export class ArdsAssessment {
       ['hypoxaemia', measurements.arterial?.saO2Percent, this.rules.failureSaO2Percent, 'below'],
       ['hypotension', measurements.meanArterialPressureMmHg, this.rules.failureMapMmHg, 'below'],
       ['acidaemia', measurements.arterial?.pH, this.rules.failurePH, 'below'],
-      ['driving-pressure', this.breathDrivingPressure, this.rules.drivingPressureLimitCmH2O, 'above'],
       ['plateau-pressure', this.breathPlateau, this.rules.plateauLimitCmH2O, 'above'],
     ] as const;
     for (const [cause, value, limit, direction] of cases) {
@@ -118,7 +124,6 @@ export class ArdsAssessment {
     this.volume = volume;
     this.cutoff = cutoff;
     if (!this.protectiveVolume() || this.breathPlateau === null || this.breathPlateau > this.rules.plateauLimitCmH2O ||
-        this.breathDrivingPressure === null || this.breathDrivingPressure > this.rules.drivingPressureLimitCmH2O ||
         (this.heldPlateau?.value ?? 0) > this.rules.plateauLimitCmH2O || cutoff || pending) {
       this.clearStability();
     } else {

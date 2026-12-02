@@ -34,20 +34,18 @@ try {
   const assessed = live(ready);
   assert.equal(assessed.status, 'running');
   assert.ok(assessed.equipmentAlarms.filter(({ kind }) => kind === 'pressure-limit').length > 3);
-  assert.equal(assessed.ardsAssessment.unsafeSeconds['driving-pressure'], 0);
   assert.equal(assessed.ardsAssessment.unsafeSeconds['plateau-pressure'], 0);
   ready.advance(29.99);
   const counting = live(ready);
   assert.equal(counting.status, 'running');
-  assert.ok(counting.ardsAssessment.unsafeSeconds['driving-pressure'] > 29.98);
   assert.ok(counting.ardsAssessment.unsafeSeconds['plateau-pressure'] > 29.98);
   ready.advance(0.01);
   const sustained = live(ready);
   assert.equal(sustained.status, 'failed');
-  assert.equal(sustained.error.cause, 'driving-pressure');
+  assert.equal(sustained.error.cause, 'plateau-pressure');
   assert.ok(Math.abs(sustained.error.timeSeconds - 90) < 1e-5);
   report('Unchanged starting VCV', { firstCutoff: assessed.equipmentAlarms.find(({ kind }) => kind === 'pressure-limit').timeSeconds,
-    peak: assessed.measurements.peakInspiratoryPressureCmH2O.value, failureAt: sustained.error.timeSeconds, driving: sustained.error.value });
+    peak: assessed.measurements.peakInspiratoryPressureCmH2O.value, failureAt: sustained.error.timeSeconds, plateau: sustained.error.value });
 
   for (const [name, changes] of [['VCV', vcv], ['PCV', pcv]]) {
     const results = [];

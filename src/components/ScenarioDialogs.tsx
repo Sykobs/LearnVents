@@ -89,7 +89,6 @@ function ArdsBriefing({ scenario, onBegin, onBack }: BriefingProps) {
             <p>Maintain lung-protective ventilation and adequate oxygenation and perfusion for <strong>{rules.stabilitySeconds} seconds</strong>.</p>
             <ul>
               <li>Deliver <strong>{low}–{high} mL/kg PBW</strong> and confirm <strong>Pplat ≤{rules.plateauLimitCmH2O} cmH₂O</strong> with an inspiratory hold. Let the hold finish if pressure is still settling.</li>
-              <li>Keep <strong>driving pressure ≤{rules.drivingPressureLimitCmH2O} cmH₂O</strong>. Check it with the inspiratory and expiratory holds.</li>
               <li>Maintain <strong>SpO₂ ≥{rules.minimumSpO2Percent}%</strong> and <strong>MAP ≥{rules.minimumMapMmHg} mmHg</strong>.</li>
               <li>Draw an ABG on your final settings to confirm <strong>pH ≥{rules.minimumPH.toFixed(2)}</strong>.</li>
             </ul>
@@ -98,7 +97,6 @@ function ArdsBriefing({ scenario, onBegin, onBack }: BriefingProps) {
             <h3>Failure conditions</h3>
             <p>After the first {rules.assessmentSeconds} seconds, any of these conditions ends the simulation if it lasts {rules.unsafeSeconds} continuous seconds.</p>
             <ul>
-              <li>Driving pressure above {rules.drivingPressureLimitCmH2O} cmH₂O.</li>
               <li>Plateau pressure above {rules.plateauLimitCmH2O} cmH₂O.</li>
               <li>Arterial saturation below {rules.failureSaO2Percent}%, MAP below {rules.failureMapMmHg} mmHg, or arterial pH below {rules.failurePH.toFixed(2)}.</li>
             </ul>
@@ -106,7 +104,10 @@ function ArdsBriefing({ scenario, onBegin, onBack }: BriefingProps) {
           </div>
           <div className="briefing-section">
             <h3>Learning objectives</h3>
-            <ul>{scenario.learningObjectives.map((objective) => <li key={objective}>{objective}</li>)}</ul>
+            <ul>
+              {scenario.learningObjectives.map((objective) => <li key={objective}>{objective}</li>)}
+              <li>Investigate driving pressure above {rules.drivingPressureWarningCmH2O} cmH₂O with paired inspiratory and expiratory holds.</li>
+            </ul>
           </div>
         </div>
         <div className="dialog-footer briefing-actions">
@@ -124,7 +125,7 @@ function ArdsFailureDetails({ error }: { error: Extract<SimulationError, { type:
   return (
     <div className="failure-details">
       <h3>{label.title}</h3>
-      <p>{label.measurement} remained {error.cause.endsWith('-pressure') ? 'above' : 'below'} {format(error.limit)} for {error.durationSeconds.toFixed(0)} seconds.</p>
+      <p>{label.measurement} remained {error.cause === 'plateau-pressure' ? 'above' : 'below'} {format(error.limit)} for {error.durationSeconds.toFixed(0)} seconds.</p>
       <dl className="failure-stats">
         <div><dt>{label.measurement} at failure</dt><dd>{format(error.value)}</dd></div>
       </dl>
@@ -275,7 +276,7 @@ function settingChangeRows(success: SimulationSuccess): { label: string; values:
 }
 
 function ArdsDebrief({ success }: { success: SimulationSuccess }) {
-  const { baseline, final } = success.ards!;
+  const { baseline, final, drivingPressure } = success.ards!;
   const { initialSettings: start, settingsAtSuccess: end } = success;
   const format = (value: number | null | undefined, digits = 1) => value?.toFixed(digits) ?? '—';
   const volume = (value: ArdsCaseMeasurements) => value.deliveredVolumeL === null ? '—'
@@ -309,6 +310,12 @@ function ArdsDebrief({ success }: { success: SimulationSuccess }) {
         <table><thead><tr><th scope="col">Measurement</th><th scope="col">Starting</th><th scope="col">Final</th></tr></thead>
           <tbody>{rows.map(([label, initial, last]) => <tr key={label}><th scope="row">{label}</th><td>{initial}</td><td>{last}</td></tr>)}</tbody>
         </table>
+        <p><strong>Driving pressure</strong>{' · '}Modelled peak {format(drivingPressure.peakCmH2O)} cmH₂O,
+          final {format(drivingPressure.latestCmH2O)} cmH₂O.
+          {drivingPressure.peakCmH2O !== null && drivingPressure.peakCmH2O > drivingPressure.warningThresholdCmH2O
+            ? <> The peak exceeded the {drivingPressure.warningThresholdCmH2O} cmH₂O warning threshold. Compare plateau pressure and total PEEP using paired holds.</>
+            : null}
+        </p>
         <p>{oxygenImproved
           ? 'PaO₂ increased. Cardiac output ' + (outputFell ? 'fell' : 'was maintained or increased') +
             ' and oxygen delivery ' + (deliveryFell ? 'fell.' : 'was maintained or increased.')

@@ -229,9 +229,14 @@ export class GasExchangeModel {
     return blockers;
   }
 
+  get needsRecoveryForecast(): boolean {
+    const { safety } = this.configuration;
+    return this.alveolarCo2 > safety.sustainedMmHg && this.recoverySecondsUsed < safety.maximumRecoveryEvaluationSeconds;
+  }
+
   evaluateSettings(previous: VentilatorSettings, next: VentilatorSettings): void {
     const { safety } = this.configuration;
-    if (this.alveolarCo2 <= safety.sustainedMmHg || this.recoverySecondsUsed >= safety.maximumRecoveryEvaluationSeconds) return;
+    if (!this.needsRecoveryForecast) return;
     const before = this.prediction(previous) ?? Infinity;
     const forecast = this.prediction(next);
     const observedTrial = forecast === null && this.observeWhenForecastUnavailable;

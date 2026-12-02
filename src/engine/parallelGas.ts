@@ -89,6 +89,11 @@ export class ParallelGas {
     this.circuitContent = circuitStoredL * systemicCo2MmHg;
   }
 
+  forecastState() {
+    return { configuration: this.configuration, conductance: this.totalConductanceLpm,
+      systemicCo2MmHg: this.systemicCo2MmHg, circuitStoredL: this.circuitStoredL, transport: this.transportState() };
+  }
+
   transportState() {
     return { regional: [...this.regionalContent], circuit: this.circuitContent, packets: this.deadSpaceProfile() };
   }

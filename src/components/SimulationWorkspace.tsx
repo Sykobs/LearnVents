@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import brandIcon from '../assets/learnvents.svg';
 import type { SimulationScenario, SimulationState, VentilatorSettings } from '../domain';
-import { SimulationEngine } from '../engine/simulationEngine';
+import { SimulationEngine, type SimulationMonitorSnapshot } from '../engine/simulationEngine';
 import { calculateBreathTiming } from '../engine/volumeControl';
 import { CircuitMechanicsPanel } from './CircuitMechanicsPanel';
 import { CirculationPanel } from './CirculationPanel';
@@ -19,6 +19,8 @@ import { SimulationToolbar } from './SimulationToolbar';
 import { VentilatorLoops } from './VentilatorLoops';
 import { VentilatorControllerControls } from './VentilatorControllerControls';
 import { WaveformPanel } from './WaveformPanel';
+import { runForecastInWorker } from './runForecastInWorker';
+import { SimulationFrameClock } from './simulationFrameClock';
 
 interface Props {
   scenario: SimulationScenario;
@@ -28,49 +30,147 @@ interface Props {
   teachingMode?: boolean;
 }
 
-function readWorkspaceSnapshot(engine: SimulationEngine, regionalTraces: boolean, pressureBreakdown = false) {
-  return engine.getSnapshot(regionalTraces, true, pressureBreakdown, true);
+type Overlays = { regions: boolean; physics: boolean; pressureBreakdown: boolean };
+
+const defaultOverlays: Overlays = { regions: false, physics: false, pressureBreakdown: false };
+const monitorIntervalMs = 1000 / 30;
+const dashboardIntervalMs = 100;
+const MemoMeasurements = memo(MeasurementsPanel);
+const MemoLoops = memo(VentilatorLoops);
+const MemoRegionalMechanics = memo(RegionalMechanicsPanel);
+const MemoCo2Trend = memo(Co2Trend);
+
+function createMonitorStore(initial: SimulationMonitorSnapshot) {
+  let current = initial;
+  const listeners = new Set<() => void>();
+  return {
+    read: () => current,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    publish(next: SimulationMonitorSnapshot) {
+      current = next;
+      for (const listener of listeners) listener();
+    },
+  };
 }
 
 export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextScenario, teachingMode = false }: Props) {
   const [engine] = useState(() => new SimulationEngine(scenario, teachingMode));
-  const [session, setSession] = useState<SimulationState>(() => readWorkspaceSnapshot(engine, false));
-  const [showRegions, setShowRegions] = useState(false);
-  const [compareExpiration, setCompareExpiration] = useState(false);
-  const [showPhysics, setShowPhysics] = useState(false);
-  const [showPressureBreakdown, setShowPressureBreakdown] = useState(false);
+  const [session, setSession] = useState<SimulationState>(() => engine.getSnapshot(false, true, false, true));
+  const [monitor] = useState(() => createMonitorStore(session));
+  const [panelDetails, setPanelDetails] = useState(() => ({
+    ventilatorLoops: session.ventilatorLoops, regions: session.regions, totalTrappedVolumeL: session.totalTrappedVolumeL,
+    perfusion: session.cardiovascular?.regions, oxygenation: session.oxygenation?.regions,
+  }));
+  const [overlays, setOverlays] = useState(defaultOverlays);
+  const overlayRef = useRef(defaultOverlays);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [briefingOpen, setBriefingOpen] = useState(!teachingMode);
   const [bloodGases, setBloodGases] = useState<readonly BloodGasSample[]>([]);
   const [openBloodGas, setOpenBloodGas] = useState<BloodGasSample | null>(null);
-  const plannedTiming = calculateBreathTiming(session.settings);
+  const plannedTiming = useMemo(() => calculateBreathTiming(session.settings), [session.settings]);
   const pressureMode = session.settings.ventilation?.mode === 'PCV';
   const activePressureMode = session.activeSettings.ventilation?.mode === 'PCV';
+  const loopPanel = useRef<HTMLDivElement>(null);
+  const regionalPanel = useRef<HTMLDivElement>(null);
+  const visible = useRef({ loops: true, regions: true });
+
+  const refreshMonitor = useCallback(() => {
+    const { regions, physics, pressureBreakdown } = overlayRef.current;
+    monitor.publish(engine.getMonitorSnapshot(regions || physics, pressureBreakdown));
+  }, [engine, monitor]);
+
+  const refreshSession = useCallback((forceDetails = false) => {
+    const { loops, regions } = visible.current;
+    const { regions: regionalTrace, physics, pressureBreakdown } = overlayRef.current;
+    const next = engine.getSnapshot(regionalTrace || physics, forceDetails || loops, pressureBreakdown, forceDetails || regions);
+    setSession(next);
+    monitor.publish(next);
+    if (forceDetails || loops || regions) setPanelDetails((current) => ({
+      ...current,
+      ...(forceDetails || loops ? { ventilatorLoops: next.ventilatorLoops } : {}),
+      ...(forceDetails || regions ? {
+        regions: next.regions, totalTrappedVolumeL: next.totalTrappedVolumeL,
+        perfusion: next.cardiovascular?.regions, oxygenation: next.oxygenation?.regions,
+      } : {}),
+    }));
+  }, [engine, monitor]);
+
+  useEffect(() => {
+    if (typeof Worker === 'undefined') return;
+    engine.setForecastExecutor(runForecastInWorker);
+    return () => engine.setForecastExecutor();
+  }, [engine]);
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver((entries) => {
+      let entered = false;
+      for (const { target, isIntersecting } of entries) {
+        const kind = target === loopPanel.current ? 'loops' : 'regions';
+        entered ||= isIntersecting && !visible.current[kind];
+        visible.current[kind] = isIntersecting;
+      }
+      if (entered && engine.status !== 'running') refreshSession();
+    });
+    if (loopPanel.current) observer.observe(loopPanel.current);
+    if (regionalPanel.current) observer.observe(regionalPanel.current);
+    return () => observer.disconnect();
+  }, [engine, refreshSession]);
 
   useEffect(() => {
     if (session.status !== 'running') return;
-    let previousFrameTime: number | null = null;
+    const clock = new SimulationFrameClock();
+    let nextMonitor = 0;
+    let nextDashboard = 0;
     let frameId = 0;
+    const visibilityChanged = () => clock.reset();
     const tick = (timestamp: number) => {
-      if (previousFrameTime !== null) {
+      if (!document.hidden) {
         try {
-          const samples = engine.advance((timestamp - previousFrameTime) / 1000);
-          if (samples > 0) setSession(readWorkspaceSnapshot(engine, showRegions || showPhysics, showPressureBreakdown));
+          const samples = engine.advance(clock.takeElapsedSeconds(timestamp));
+          if (engine.status !== 'running') {
+            refreshSession(true);
+            return;
+          }
+          if (samples > 0) {
+            if (timestamp + 0.5 >= nextDashboard) {
+              refreshSession();
+              nextDashboard = timestamp + dashboardIntervalMs;
+              nextMonitor = timestamp + monitorIntervalMs;
+            } else if (timestamp + 0.5 >= nextMonitor) {
+              refreshMonitor();
+              nextMonitor = timestamp + monitorIntervalMs;
+            }
+          }
         } catch (error) {
           engine.pause();
-          setSession(readWorkspaceSnapshot(engine, showRegions || showPhysics, showPressureBreakdown));
+          refreshSession();
           setSettingsError(error instanceof Error ? error.message : 'The mechanics solver could not continue.');
           return;
         }
       }
-      previousFrameTime = timestamp;
       frameId = window.requestAnimationFrame(tick);
     };
+    document.addEventListener('visibilitychange', visibilityChanged);
     frameId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(frameId);
-  }, [engine, session.status, showRegions, showPhysics, showPressureBreakdown]);
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      document.removeEventListener('visibilitychange', visibilityChanged);
+    };
+  }, [engine, refreshMonitor, refreshSession, session.status]);
 
-  const refreshSession = () => setSession(readWorkspaceSnapshot(engine, showRegions || showPhysics, showPressureBreakdown));
+  const changeOverlay = useCallback((key: keyof Overlays, enabled: boolean) => {
+    const next = { ...overlayRef.current, [key]: enabled };
+    overlayRef.current = next;
+    setOverlays(next);
+    refreshMonitor();
+  }, [refreshMonitor]);
+
+  const freezeLoop = useCallback(() => { engine.freezeLoopReference(); refreshSession(true); }, [engine, refreshSession]);
+  const clearLoop = useCallback(() => { engine.clearLoopReference(); refreshSession(true); }, [engine, refreshSession]);
 
   const updateSetting = (changes: Partial<VentilatorSettings>) => {
     try {
@@ -101,10 +201,10 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
     engine.reset();
     setBloodGases([]);
     setOpenBloodGas(null);
-    setShowRegions(false);
-    setCompareExpiration(false);
-    setShowPhysics(false);
-    setSession(readWorkspaceSnapshot(engine, false, showPressureBreakdown));
+    const next = { ...overlayRef.current, regions: false, physics: false };
+    overlayRef.current = next;
+    setOverlays(next);
+    refreshSession(true);
     setSettingsError(null);
     setBriefingOpen(!teachingMode);
   };
@@ -188,54 +288,15 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
                 intervene={(action) => { engine.interveneOnEquipment(action); refreshSession(); }}
                 disabled={session.status === 'failed' || session.status === 'completed'} />
             ) : null}
-            <WaveformPanel
-              holdActive={session.holdActive}
-              holdRequest={session.holdRequest}
-              waveforms={session.waveforms}
-              measurements={session.measurements}
-              pressureAlert={getPressureWaveformAlert(session)}
-              highEtCo2Alarm={session.activeEquipmentAlarms?.includes('high-etco2')}
-              autoPeepSafety={session.autoPeepSafety}
-              activeTidalVolumeL={activePressureMode ? session.measurements.deliveredTidalVolumeL?.value ?? 0.4 : session.activeSettings.tidalVolumeL}
-              error={session.error}
-              sandboxMode={session.sandboxMode}
-              gasExchangeEnabled={Boolean(scenario.gasExchange)}
-              pressureBreakdown={session.regions?.length ? {
-                checked: showPressureBreakdown,
-                regions: session.regions,
-                samples: session.pressureBreakdown ?? [],
-                measurements: session.measurementHistory,
-                onChange: (checked) => {
-                  setShowPressureBreakdown(checked);
-                  setSession(readWorkspaceSnapshot(engine, showRegions || showPhysics, checked));
-                },
-              } : undefined}
-              regionalOverlay={showRegions ? session.regions : undefined}
-              physicsOverlay={showPhysics ? { circuit: session.circuitTraces, regions: session.regions ?? [] } : undefined}
-              physicsToggle={(session.sandboxMode || scenario.ventilatorEquipment) && (session.circuit || scenario.compartments?.some((region) => region.viscoelasticity?.enabled)) ? {
-                checked: showPhysics,
-                onChange: (checked) => {
-                  setShowPhysics(checked);
-                  setSession(readWorkspaceSnapshot(engine, showRegions || checked, showPressureBreakdown));
-                },
-              } : undefined}
-              regionalToggle={session.regions ? {
-                checked: showRegions,
-                onChange: (checked) => {
-                  setShowRegions(checked);
-                  setSession(readWorkspaceSnapshot(engine, checked || showPhysics, showPressureBreakdown));
-                },
-              } : undefined}
-              compareExpiration={showRegions ? { checked: compareExpiration, onChange: setCompareExpiration } : undefined}
-            />
-            {session.cardiovascular ? <CirculationPanel circulation={session.cardiovascular}
-              oxygenDeliveryMlPerMinute={session.oxygenation?.oxygenDeliveryMlPerMinute} /> : null}
-            {session.oxygenation ? <OxygenationPanel oxygenation={session.oxygenation} /> : null}
-            {session.gasExchange ? <Co2Trend gas={session.gasExchange} arterial={Boolean(session.oxygenation)} /> : null}
+            <LiveMonitor key={session.status === 'ready' ? 'ready' : 'started'} store={monitor} overlays={overlays} onOverlay={changeOverlay}
+              gasExchangeEnabled={Boolean(scenario.gasExchange)} hasRegions={Boolean(scenario.compartments)}
+              hasPhysics={Boolean((session.sandboxMode || scenario.ventilatorEquipment) && (session.circuit ||
+                scenario.compartments?.some((region) => region.viscoelasticity?.enabled)))} />
+            {session.gasExchange ? <MemoCo2Trend gas={session.gasExchange} arterial={Boolean(session.oxygenation)} /> : null}
           </div>
         </div>
 
-        <MeasurementsPanel
+        <MemoMeasurements
           measurements={session.measurements}
           patientProfile={scenario.patientProfile}
           vcvTiming={pressureMode ? undefined : plannedTiming}
@@ -248,12 +309,13 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
           minuteVentilationLpm={session.minuteVentilationLpm}
           showDeliveredVolumePerKg={Boolean(scenario.ardsAssessment)}
         />
-        {session.ventilatorLoops && scenario.compartments ? (
-          <VentilatorLoops history={session.ventilatorLoops} compartments={scenario.compartments}
-            onFreeze={() => { engine.freezeLoopReference(); refreshSession(); }}
-            onClear={() => { engine.clearLoopReference(); refreshSession(); }} />
+        {panelDetails.ventilatorLoops && scenario.compartments ? (
+          <div ref={loopPanel}>
+            <MemoLoops history={panelDetails.ventilatorLoops} compartments={scenario.compartments}
+              onFreeze={freezeLoop} onClear={clearLoop} />
+          </div>
         ) : null}
-        {showPhysics && session.circuit ? <CircuitMechanicsPanel circuit={session.circuit} /> : null}
+        {overlays.physics && session.circuit ? <CircuitMechanicsPanel circuit={session.circuit} /> : null}
         {session.regionalPredictionLimits ? <p className="forecast-limit" role="status">
           {session.regionalPredictionLimits.reason === 'numerical-failure' ? 'Forecast unavailable because the solver could not resolve this configuration.'
             : session.regionalPredictionLimits.reason === 'no-effective-expiration' ? 'CO₂ forecast unavailable because the predicted breath had no effective expiration.'
@@ -261,10 +323,12 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
             ? `Regional mechanics forecast did not settle after ${Math.round(session.regionalPredictionLimits.mechanicsSeconds)} simulated seconds.`
             : `A stable CO₂ forecast was unavailable after ${Math.round(session.regionalPredictionLimits.co2Seconds!)} simulated seconds.`}
         </p> : null}
-        {session.regions && scenario.compartments ? (
-          <RegionalMechanicsPanel regions={session.regions} compartments={scenario.compartments}
-            perfusion={session.cardiovascular?.regions} oxygenation={session.oxygenation?.regions}
-            totalTrappedVolumeL={session.totalTrappedVolumeL ?? 0} />
+        {panelDetails.regions && scenario.compartments ? (
+          <div ref={regionalPanel}>
+            <MemoRegionalMechanics regions={panelDetails.regions} compartments={scenario.compartments}
+              perfusion={panelDetails.perfusion} oxygenation={panelDetails.oxygenation}
+              totalTrappedVolumeL={panelDetails.totalTrappedVolumeL ?? 0} />
+          </div>
         ) : null}
       </div>
 
@@ -283,3 +347,48 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
     </main>
   );
 }
+
+const LiveMonitor = memo(function LiveMonitor({ store, overlays, onOverlay, gasExchangeEnabled, hasRegions, hasPhysics }: {
+  store: ReturnType<typeof createMonitorStore>;
+  overlays: Overlays;
+  onOverlay: (key: keyof Overlays, enabled: boolean) => void;
+  gasExchangeEnabled: boolean;
+  hasRegions: boolean;
+  hasPhysics: boolean;
+}) {
+  const monitor = useSyncExternalStore(store.subscribe, store.read, store.read);
+  const [compareExpiration, setCompareExpiration] = useState(false);
+  const pressureControl = monitor.activeSettings.ventilation?.mode === 'PCV';
+  return (
+    <>
+      <WaveformPanel
+        holdActive={monitor.holdActive}
+        holdRequest={monitor.holdRequest}
+        waveforms={monitor.waveforms}
+        measurements={monitor.measurements}
+        pressureAlert={getPressureWaveformAlert(monitor)}
+        highEtCo2Alarm={monitor.activeEquipmentAlarms?.includes('high-etco2')}
+        autoPeepSafety={monitor.autoPeepSafety}
+        activeTidalVolumeL={pressureControl ? monitor.measurements.deliveredTidalVolumeL?.value ?? 0.4 : monitor.activeSettings.tidalVolumeL}
+        error={monitor.error}
+        sandboxMode={monitor.sandboxMode}
+        gasExchangeEnabled={gasExchangeEnabled}
+        pressureBreakdown={hasRegions ? {
+          checked: overlays.pressureBreakdown,
+          regions: monitor.regions ?? [],
+          samples: monitor.pressureBreakdown ?? [],
+          measurements: monitor.measurementHistory,
+          onChange: (checked) => onOverlay('pressureBreakdown', checked),
+        } : undefined}
+        regionalOverlay={overlays.regions ? monitor.regions : undefined}
+        physicsOverlay={overlays.physics ? { circuit: monitor.circuitTraces, regions: monitor.regions ?? [] } : undefined}
+        physicsToggle={hasPhysics ? { checked: overlays.physics, onChange: (checked) => onOverlay('physics', checked) } : undefined}
+        regionalToggle={hasRegions ? { checked: overlays.regions, onChange: (checked) => onOverlay('regions', checked) } : undefined}
+        compareExpiration={overlays.regions ? { checked: compareExpiration, onChange: setCompareExpiration } : undefined}
+      />
+      {monitor.cardiovascular ? <CirculationPanel circulation={monitor.cardiovascular}
+        oxygenDeliveryMlPerMinute={monitor.oxygenation?.oxygenDeliveryMlPerMinute} /> : null}
+      {monitor.oxygenation ? <OxygenationPanel oxygenation={monitor.oxygenation} /> : null}
+    </>
+  );
+});

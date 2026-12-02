@@ -1,0 +1,134 @@
+{
+  "key": "[[{\"id\":\"fast\",\"name\":\"Fast compartment\",\"complianceLPerCmH2O\":0.01875,\"nonlinearCompliance\":{\"enabled\":true,\"stiffeningThresholdL\":0.25,\"stiffeningScaleL\":0.15},\"viscoelasticity\":{\"enabled\":true,\"stiffnessCmH2OPerL\":12,\"relaxationTimeSeconds\":0.6},\"inspiratoryResistanceCmH2OPerLps\":50,\"expiratoryResistanceCmH2OPerLps\":65,\"baselineGasVolumeL\":0.9,\"perfusionWeight\":0.375,\"nonlinearExpiration\":{\"quadraticResistanceCmH2OPerLpsSquared\":50,\"referenceGasVolumeL\":0.945,\"resistanceVolumeExponent\":1,\"flowLimitationEnabled\":true,\"referenceMaxFlowLps\":0.45,\"flowLimitVolumeExponent\":1},\"referenceLungRecoilCmH2O\":5},{\"id\":\"slow\",\"name\":\"Slow compartment\",\"complianceLPerCmH2O\":0.03125,\"nonlinearCompliance\":{\"enabled\":true,\"stiffeningThresholdL\":0.4,\"stiffeningScaleL\":0.2},\"viscoelasticity\":{\"enabled\":true,\"stiffnessCmH2OPerL\":8,\"relaxationTimeSeconds\":1.2},\"inspiratoryResistanceCmH2OPerLps\":35,\"expiratoryResistanceCmH2OPerLps\":280,\"baselineGasVolumeL\":1.5,\"perfusionWeight\":0.625,\"nonlinearExpiration\":{\"quadraticResistanceCmH2OPerLpsSquared\":200,\"referenceGasVolumeL\":1.575,\"resistanceVolumeExponent\":2,\"flowLimitationEnabled\":true,\"referenceMaxFlowLps\":0.03,\"flowLimitVolumeExponent\":2},\"referenceLungRecoilCmH2O\":5}],[0.045000000000000005,0.07500000000000001],\"0.42|14|3|1|full-ramp|0|0.05|{\\\"mode\\\":\\\"VCV\\\"}|45\",{\"circuitResistanceCmH2OPerLps\":3,\"circuitComplianceLPerCmH2O\":0.002,\"equipment\":{\"sourceResponseSeconds\":0.01,\"valveResponseSeconds\":0.02,\"makeupResponseSeconds\":0.01,\"maximumSourceFlowLps\":3,\"maximumMakeupFlowLps\":0.5,\"pressureGainLpsPerCmH2O\":0.45,\"makeupGainLpsPerCmH2O\":0.2,\"alarms\":{\"minimumInspiredVtL\":0.24,\"minimumExpiredVtL\":0.24,\"minimumMinuteVentilationLpm\":2,\"pressureToleranceCmH2O\":2,\"delaySeconds\":1,\"targetDelaySeconds\":0.25}},\"thoracicMechanics\":{\"enabled\":true,\"chestWallComplianceLPerCmH2O\":0.2,\"referencePleuralPressureCmH2O\":-5,\"referenceTotalDistendingVolumeL\":0}}]",
+  "prediction": {
+    "endInspiratoryVolumesL": [
+      0.24563813395635115,
+      0.534096599629663
+    ],
+    "startExpirationVolumesL": [
+      0.24563813395635115,
+      0.534096599629663
+    ],
+    "plateauCmH2O": 19.62438011776606,
+    "plateauStatus": "valid",
+    "closedSystemPlateauCmH2O": 19.739517098183338,
+    "pipCmH2O": 29.04831843590066,
+    "endInspiratoryTissueCmH2O": [
+      1.189365761813503,
+      0.6716152716264423
+    ],
+    "inspiratoryAeration": [
+      {
+        "fraction": 1,
+        "closed": false,
+        "openingExposure": 0,
+        "closingExposure": 0,
+        "recruited": 0,
+        "derecruited": 0
+      },
+      {
+        "fraction": 1,
+        "closed": false,
+        "openingExposure": 0,
+        "closingExposure": 0,
+        "recruited": 0,
+        "derecruited": 0
+      }
+    ],
+    "sourceTidalVolumeL": 0.41987079151376316,
+    "grossPatientInspiredVolumeL": 0.3717472762666731,
+    "patientTidalVolumeL": 0.37044845725600306,
+    "inspiratorySeconds": 0.84,
+    "pressureLimited": false,
+    "converged": true,
+    "simulatedSeconds": 167.14285714285714,
+    "circuitResistanceCmH2OPerLps": 3,
+    "endExpiratoryVolumesL": [
+      0.03384649375926957,
+      0.3754397833728507
+    ],
+    "excessVolumesL": [
+      -0.011153506240730436,
+      0.3004397833728507
+    ],
+    "dynamicState": {
+      "circuitPressureCmH2O": 3.1537634332875575,
+      "tissuePressureCmH2O": [
+        -0.12491337780105338,
+        -0.36547347004459607
+      ],
+      "aeration": [
+        {
+          "fraction": 1,
+          "closed": false,
+          "openingExposure": 0,
+          "closingExposure": 0,
+          "recruited": 0,
+          "derecruited": 0
+        },
+        {
+          "fraction": 1,
+          "closed": false,
+          "openingExposure": 0,
+          "closingExposure": 0,
+          "recruited": 0,
+          "derecruited": 0
+        }
+      ],
+      "trachealPressureCmH2O": 3.153855889179491,
+      "actuators": {
+        "source": 2.922947321276989e-152,
+        "valve": 0.9999999999999999,
+        "makeup": 0
+      }
+    },
+    "circuitComplianceLPerCmH2O": 0.002,
+    "compensationMaxFlowLps": 0,
+    "equipment": {
+      "sourceResponseSeconds": 0.01,
+      "valveResponseSeconds": 0.02,
+      "makeupResponseSeconds": 0.01,
+      "maximumSourceFlowLps": 3,
+      "maximumMakeupFlowLps": 0.5,
+      "pressureGainLpsPerCmH2O": 0.45,
+      "makeupGainLpsPerCmH2O": 0.2,
+      "alarms": {
+        "minimumInspiredVtL": 0.24,
+        "minimumExpiredVtL": 0.24,
+        "minimumMinuteVentilationLpm": 2,
+        "pressureToleranceCmH2O": 2,
+        "delaySeconds": 1,
+        "targetDelaySeconds": 0.25
+      }
+    },
+    "thoracicMechanics": {
+      "enabled": true,
+      "chestWallComplianceLPerCmH2O": 0.2,
+      "referencePleuralPressureCmH2O": -5,
+      "referenceTotalDistendingVolumeL": 0
+    },
+    "thoracicEnabled": true,
+    "stepSeconds": 0.01,
+    "closedSystemEquilibriumCmH2O": 9.89509057139751,
+    "totalPeepCmH2O": 10.232156928303006,
+    "equilibriumStatus": "valid",
+    "regionalAutoPeepCmH2O": [
+      0.7266643416872616,
+      10.695030983547225
+    ],
+    "regionalEndInspiratoryPressuresCmH2O": [
+      18.18873990741564,
+      22.30439649597519
+    ],
+    "regionalEndInspiratoryTranspulmonaryCmH2O": [
+      19.29006623948557,
+      23.40572282804512
+    ],
+    "regionalEndInspiratoryCompliancesLPerCmH2O": [
+      0.01875,
+      0.021558452593342062
+    ],
+    "totalTrappedVolumeL": 0.2892862771321203,
+    "autoPeepCmH2O": 7.232156928303006
+  }
+}

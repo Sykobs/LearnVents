@@ -28,7 +28,16 @@ export class VentilatorLoopRecorder {
   }
 
   complete(): void {
-    if (this.current?.samples.length) this.previous = this.current;
+    if (this.current?.samples.length) {
+      // Completed and reference breaths share immutable samples across snapshots.
+      for (const sample of this.current.samples) {
+        sample.regions.forEach(Object.freeze);
+        Object.freeze(sample.regions);
+        Object.freeze(sample);
+      }
+      Object.freeze(this.current.samples);
+      this.previous = Object.freeze(this.current);
+    }
     this.current = null;
   }
 
@@ -48,6 +57,6 @@ export class VentilatorLoopRecorder {
       entry: breath.entry && cloneSample(breath.entry),
       samples: breath.samples.map(cloneSample),
     };
-    return { current: clone(this.current), previous: clone(this.previous), reference: clone(this.reference) };
+    return { current: clone(this.current), previous: this.previous, reference: this.reference };
   }
 }

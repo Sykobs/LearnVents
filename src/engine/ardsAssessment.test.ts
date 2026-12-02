@@ -54,7 +54,6 @@ describe('ARDS assessment', () => {
   });
 
   it.each([
-    { plateau: 29, totalPeep: 13, cause: 'driving-pressure', value: 16, limit: 15 },
     { plateau: 31, totalPeep: 17, cause: 'plateau-pressure', value: 31, limit: 30 },
   ] as const)('fails for $cause after 30 seconds and resets on a safe sample', ({ plateau, totalPeep, cause, value, limit }) => {
     const assessment = new ArdsAssessment(rules, good, 70);
@@ -72,6 +71,18 @@ describe('ARDS assessment', () => {
     expect(assessment.observe(good, 112, 1, false)).toMatchObject({
       type: 'ards', cause, value, limit, timeSeconds: 112, durationSeconds: 30,
     });
+  });
+
+  it('reports elevated driving pressure without counting it against completion', () => {
+    const assessment = new ArdsAssessment(rules, good, 70);
+    assessment.recordBreathPressures(29, 11);
+    assessment.recordHold(createMeasurementRecord(29, 1, 60));
+    assessment.recordAbg(gas);
+    expect(assessment.observe(good, 95, 35, false)).toBeNull();
+    expect(assessment.snapshot(false)).toMatchObject({ drivingPressureCmH2O: 18, objectives: [] });
+    expect(assessment.finishBreath(0.42, false, false)).toBe(true);
+    assessment.recordBreathPressures(25, 12);
+    expect(assessment.drivingPressureFeedback()).toEqual({ latestCmH2O: 13, peakCmH2O: 18, warningThresholdCmH2O: 15 });
   });
 
   it('loads the same physical state on reset and excludes alarm edits from assessment progress', () => {
