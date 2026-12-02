@@ -1,4 +1,4 @@
-import type { BreathingEvent, SpontaneousBreathingSettings } from '../domain';
+import type { BreathingEvent, PressureSupportCycle, SpontaneousBreathingSettings } from '../domain';
 import { WAVEFORM_WINDOW_SECONDS } from './waveformGenerator';
 
 export const spontaneousBounds = {
@@ -9,7 +9,7 @@ export const spontaneousBounds = {
 export class SpontaneousDrive {
   settings: SpontaneousBreathingSettings;
   readonly events: BreathingEvent[] = [];
-  lastCycle: BreathingEvent['cycle'] = undefined;
+  lastCycle: PressureSupportCycle | undefined;
   private anchorTime = 0;
   private effortAtAnchor = 0;
   private heartAtAnchor = 0;
@@ -72,17 +72,17 @@ export class SpontaneousDrive {
 
   pleuralPressure = (time: number) => this.musclePressure(time) + this.cardiacPressure(time);
 
-  record(timeSeconds: number, kind: BreathingEvent['kind'], cycle?: BreathingEvent['cycle']): void {
-    if (cycle) this.lastCycle = cycle;
-    this.events.push({ timeSeconds, kind, ...(cycle ? { cycle } : {}) });
+  record(event: BreathingEvent): void {
+    if (event.kind === 'cycle') this.lastCycle = event.cycle;
+    this.events.push(event);
   }
 
   sample(time: number): void {
     const effort = this.isEffortActive(time);
-    if (effort && !this.effortActive) this.record(time, 'effort');
+    if (effort && !this.effortActive) this.record({ timeSeconds: time, kind: 'effort' });
     this.effortActive = effort;
     const heartbeat = Math.floor(this.heartCycles(time) + 1e-9);
-    if (heartbeat !== this.heartbeat && this.settings.cardiacAmplitudeCmH2O > 0) this.record(time, 'heartbeat');
+    if (heartbeat !== this.heartbeat && this.settings.cardiacAmplitudeCmH2O > 0) this.record({ timeSeconds: time, kind: 'heartbeat' });
     this.heartbeat = heartbeat;
     while (this.events.length && this.events[0].timeSeconds < time - WAVEFORM_WINDOW_SECONDS) this.events.shift();
   }

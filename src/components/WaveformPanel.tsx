@@ -307,6 +307,19 @@ export function WaveformPanel({
                   {!path ? <div className="chart-empty"><span className="empty-wave-icon">∿</span><span>Start simulation to generate this trace</span></div> : null}
                 </div>
               </div>
+              {isPressure && breathingEvents ? (
+                <div className="pressure-trigger-markers" role="group" aria-label="PSV trigger markers">
+                  {breathingEvents.map((event) => {
+                    if (event.kind !== 'patient-trigger' && event.kind !== 'auto-trigger') return null;
+                    if (event.timeSeconds < windowStartSeconds || event.timeSeconds > windowEndSeconds) return null;
+                    const position = 100 * (event.timeSeconds - windowStartSeconds) / WAVEFORM_WINDOW_SECONDS;
+                    const label = (event.triggerKind === 'flow' ? 'Flow trigger' : 'Pressure trigger')
+                      + ' · ' + event.timeSeconds.toFixed(2) + ' s';
+                    return <span key={event.timeSeconds} className={'pressure-trigger-marker pressure-trigger-marker--' + event.triggerKind}
+                      style={{ left: position + '%' }} role="img" aria-label={label} title={label} />;
+                  })}
+                </div>
+              ) : null}
               {isCapnography && !measurements.endTidalCo2MmHg ? (
                 <p className="capnography-note">EtCO₂ unavailable until a valid alveolar expiration is detected.</p>
               ) : null}

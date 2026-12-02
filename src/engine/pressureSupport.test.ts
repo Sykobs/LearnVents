@@ -60,6 +60,7 @@ describe('pressure support trigger and cycling', () => {
     const accepted = events(engine).find((event) => event.kind === 'patient-trigger');
     const result = read(engine);
     expect(accepted?.timeSeconds).toBeGreaterThanOrEqual(0.15);
+    expect(accepted).toMatchObject({ triggerKind: kind });
     expect(result.spontaneousBreathing?.lastCycle).toBe('ets');
     expect(result.measurements.deliveredTidalVolumeL?.value).toBeGreaterThan(0);
     expect(result.measurements.peakInspiratoryPressureCmH2O?.value).toBeCloseTo(15, 0);
@@ -139,6 +140,7 @@ describe('apnoea backup and cardiogenic auto-triggering', () => {
       engine.advance(1);
       const auto = events(engine).find((event) => event.kind === 'auto-trigger')!;
       expect(auto.timeSeconds).toBeLessThan(1);
+      expect(auto).toMatchObject({ triggerKind: 'flow' });
       expect(events(engine).some((event) => event.kind === 'heartbeat')).toBe(true);
       expect(events(engine).some((event) => event.kind === 'effort')).toBe(false);
       if (change === 'oscillator off') engine.updateSpontaneousBreathing({ cardiacAmplitudeCmH2O: 0 });

@@ -131,6 +131,27 @@ describe('regional lung mechanics panel', () => {
   });
 });
 
+it('places both PSV trigger types on the pressure time axis even with the teaching overlay off', () => {
+  const engine = new SimulationEngine(cardiacAutoTriggerScenario, true);
+  engine.start();
+  engine.advance(12);
+  const session = engine.getSnapshot(false);
+  const markup = renderToStaticMarkup(createElement(WaveformPanel, {
+    holdActive: null, holdRequest: null, waveforms: session.waveforms, measurements: session.measurements,
+    autoPeepSafety: session.autoPeepSafety, activeTidalVolumeL: 0.42, error: null, sandboxMode: true,
+    gasExchangeEnabled: false, showBreathingMarkers: false, breathingEvents: [
+      { timeSeconds: 1, kind: 'patient-trigger', triggerKind: 'flow' },
+      { timeSeconds: 3, kind: 'auto-trigger', triggerKind: 'flow' },
+      { timeSeconds: 8, kind: 'patient-trigger', triggerKind: 'pressure' },
+      { timeSeconds: 9, kind: 'backup' },
+    ],
+  }));
+  const pressure = markup.match(/aria-label="Pressure waveform".*?<\/article>/)?.[0];
+  expect(pressure).toContain('pressure-trigger-marker--flow" style="left:10%" role="img" aria-label="Flow trigger · 3.00 s"');
+  expect(pressure).toContain('pressure-trigger-marker--pressure" style="left:60%" role="img" aria-label="Pressure trigger · 8.00 s"');
+  expect(markup.match(/class="pressure-trigger-marker pressure-trigger-marker--/g)).toHaveLength(2);
+});
+
 describe('pressure waveform alerts', () => {
   it('clears an alarm raised at 35 when the threshold is changed to 40 during expiration', () => {
     const engine = new SimulationEngine(severeAsthmaScenario, true);

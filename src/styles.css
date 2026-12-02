@@ -133,6 +133,10 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .button-reset, .button-hold { color: #aab5c4; border: 1px solid rgba(167, 185, 207, .14); background: rgba(255,255,255,.025); }
 .button-reset { width: 5.2rem; flex: 0 0 5.2rem; padding-inline: .5rem; }
 .toolbar-holds { padding: 7px 9px; display: flex; align-items: center; gap: 8px; border: 1px solid rgba(93, 224, 186, .17); border-radius: 9px; background: linear-gradient(110deg, rgba(93, 224, 186, .07), rgba(112, 174, 250, .035)); }
+.psv-hold-feedback { flex: 1 0 100%; min-width: 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: .65rem 1rem; padding: .8rem 1rem; border: 1px solid rgba(242, 201, 76, .4); border-radius: .65rem; background: #211e19; }
+.psv-hold-feedback > div { flex: 1 1 22rem; min-width: 0; }
+.psv-hold-feedback strong { color: #ffcf7d; font-size: 1rem; }
+.psv-hold-feedback p { margin: .25rem 0 0; color: #dbe7f3; font-size: .9rem; line-height: 1.45; }
 .maneuver-heading { color: #dce8f2; font-size: .9375rem; font-weight: 650; padding-inline: .25rem; }
 .button-hold { box-sizing: border-box; min-width: 11.375rem; min-height: 3.5rem; padding: 5px 10px; justify-content: flex-start; gap: .6rem; color: #d5e1ec; border: 1px solid rgba(167, 185, 207, .2); background: rgba(8, 15, 24, .48); text-align: left; }
 .button-hold:hover:not(:disabled) { transform: translateY(-1px); }
@@ -382,6 +386,10 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .chart-grid path.pressure-track { stroke-width: 1.65; }
 .chart-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #aabbce; font-size: 0.875rem; background: rgba(10, 17, 27, .26); }
 .empty-wave-icon { color: #68798e; font: 22px Georgia, serif; line-height: .9; }
+.pressure-trigger-markers { position: relative; height: 11px; margin-inline-start: 55px; }
+.pressure-trigger-marker { position: absolute; top: 2px; width: 11px; height: 8px; transform: translateX(-50%); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.pressure-trigger-marker--flow { background: #ff84c0; }
+.pressure-trigger-marker--pressure { background: var(--pressure-color); }
 .x-labels { display: flex; justify-content: space-between; margin: 5px 0 0 54px; color: #a6b5c7; font: 0.8125rem var(--font-mono); }
 
 .measure-heading { margin-bottom: 14px; }
@@ -565,5 +573,6 @@ body:has(.dialog-backdrop) { overflow: hidden; }
   .wave-card { padding-inline: .55rem; }
   .wave-chart { gap: .4rem; }
   .y-labels { width: 2rem; flex-basis: 2rem; }
+  .pressure-trigger-markers { margin-inline-start: calc(2.4rem + 1px); }
   .x-labels { margin-left: 2.4rem; }
 }

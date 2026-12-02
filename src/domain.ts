@@ -36,11 +36,11 @@ export interface SpontaneousBreathingSettings {
 
 export type PressureSupportCycle = 'ets' | 'time-limit' | 'pressure-cutoff';
 
-export interface BreathingEvent {
-  timeSeconds: number;
-  kind: 'heartbeat' | 'effort' | 'patient-trigger' | 'auto-trigger' | 'backup' | 'cycle';
-  cycle?: PressureSupportCycle;
-}
+export type BreathingEvent = { timeSeconds: number } & (
+  | { kind: 'heartbeat' | 'effort' | 'backup' }
+  | { kind: 'patient-trigger' | 'auto-trigger'; triggerKind: PatientTrigger['kind'] }
+  | { kind: 'cycle'; cycle: PressureSupportCycle }
+);
 
 export interface SpontaneousBreathingState {
   settings: SpontaneousBreathingSettings;

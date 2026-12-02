@@ -857,7 +857,7 @@ export class SimulationEngine {
     this.state.lungVolumeL = exactVolume;
     const deliveredVolumeL = this.regional?.hasAerationPhysics ? this.regional.deliveredVolumeL! : exactVolume - breath.startVolumeL;
     const active = this.deliverySettings;
-    if (cycle) this.drive?.record(timeSeconds, 'cycle', cycle);
+    if (cycle) this.drive?.record({ timeSeconds, kind: 'cycle', cycle });
     const pauseSeconds = limited || active.ventilation?.mode === 'PCV' ? 0 : active.inspiratoryPauseSeconds;
     const inspiredSeconds = this.state.phaseElapsedSeconds;
     if (limited) {
@@ -1170,10 +1170,15 @@ export class SimulationEngine {
       const controller = this.pressureSupport ??= new PressureSupportController(timeSeconds);
       if (action === 'trigger') {
         controller.accept(timeSeconds);
-        this.drive!.record(timeSeconds, this.drive!.isEffortActive(timeSeconds) ? 'patient-trigger' : 'auto-trigger');
+        const drive = this.drive!;
+        drive.record({
+          timeSeconds,
+          kind: drive.isEffortActive(timeSeconds) ? 'patient-trigger' : 'auto-trigger',
+          triggerKind: mode.trigger.kind,
+        });
       } else if (action === 'backup') {
         controller.backupActive = true;
-        this.drive!.record(timeSeconds, 'backup');
+        this.drive!.record({ timeSeconds, kind: 'backup' });
       } else if (!controller.backupActive) {
         this.currentBreath = null;
         this.gasExchange?.startBreath(timeSeconds);
