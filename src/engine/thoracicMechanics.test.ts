@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LungCompartment } from '../domain';
-import { sprint8SevereAsthmaScenario } from '../scenarios/archive/sprint8SevereAsthma';
+import { preThoracicAsthmaFixture } from './testFixtures';
 import { severeAsthmaScenario } from '../scenarios/severeAsthma';
 import { thoracicFixtures } from '../scenarios/thoracicFixtures';
 import { ParallelGas } from './parallelGas';
@@ -163,7 +163,7 @@ describe('thoracic pressure and aeration', () => {
   }, 20_000);
 
   it('retains the legacy reference and restores the configured aeration state on reset', () => {
-    const legacy = new SimulationEngine(sprint8SevereAsthmaScenario, true);
+    const legacy = new SimulationEngine(preThoracicAsthmaFixture, true);
     expect(legacy.getSnapshot(false).autoPeepSafety.autoPeepCmH2O).toBeCloseTo(7.7808525632, 8);
     const main = new SimulationEngine(severeAsthmaScenario, true);
     expect(main.getSnapshot(false).regions?.every((r) => r.aeration?.fraction === 1 && !r.aeration.airwayClosed)).toBe(true);

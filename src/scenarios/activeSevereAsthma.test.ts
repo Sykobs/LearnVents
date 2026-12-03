@@ -3,7 +3,7 @@ import type { SimulationState, VentilatorSettings } from '../domain';
 import { calculateBreathTiming } from '../engine/volumeControl';
 import { RegionalLungModel } from '../engine/regionalLungModel';
 import { SimulationEngine } from '../engine/simulationEngine';
-import { sprint8SevereAsthmaScenario as scenario } from './archive/sprint8SevereAsthma';
+import { preThoracicAsthmaFixture as scenario } from '../engine/testFixtures';
 import { sprint7SevereAsthmaScenario } from './severeAsthma';
 
 const elapsed = calculateBreathTiming(scenario.initialSettings);

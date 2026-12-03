@@ -8,7 +8,7 @@ const metabolism = { hemoglobinGdl: 12, oxygenDemandMlPerMinute: 230 };
 export const oxygenationFixtures = {
   lowVq: {
     ...less, id: 'low-vq', title: 'Low V/Q',
-    subtitle: 'Regional gas exchange · Mechanics Lab',
+    subtitle: 'Regional gas exchange',
     initialSettings: { ...less.initialSettings, fio2Percent: 30 },
     compartments: less.compartments!.map((region) => region.id === 'dependent' ? {
       ...region, inspiratoryResistanceCmH2OPerLps: 60, expiratoryResistanceCmH2OPerLps: 35,
@@ -17,7 +17,7 @@ export const oxygenationFixtures = {
   },
   recruitableShunt: {
     ...more, id: 'recruitable-shunt', title: 'Recruitable shunt',
-    subtitle: 'Regional gas exchange · Mechanics Lab',
+    subtitle: 'Regional gas exchange',
     initialSettings: { ...more.initialSettings, fio2Percent: 30 },
     bloodGas: { ...metabolism, shuntByRegion: {
       nondependent: { fixedFraction: 0.12, recruitmentSensitiveFraction: 0.4 },

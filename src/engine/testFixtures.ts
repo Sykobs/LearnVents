@@ -1,6 +1,7 @@
 import type { LungCompartment, SimulationScenario } from '../domain';
 import { sprint7SevereAsthmaScenario as severeAsthmaScenario } from '../scenarios/severeAsthma';
 import { calculatePeriodicSteadyStateResidualVolume } from './respiratoryMechanics';
+import { defaultVentilatorEquipment } from './ventilatorController';
 
 /** Preserves the resistance-only model and its calibration as a separate regression. */
 export const resistanceOnlySevereAsthmaFixture: SimulationScenario = {
@@ -70,3 +71,15 @@ export const loopComparisonPatients: readonly { name: string; compartments: read
   ] },
   { name: 'nonlinear Severe Asthma', compartments: resistanceOnlySevereAsthmaFixture.compartments! },
 ];
+
+/** Active equipment with the pre-thoracic mechanics used in regression comparisons. */
+export const preThoracicAsthmaFixture: SimulationScenario = {
+  ...severeAsthmaScenario,
+  autoPeepSafetyRules: {
+    ...severeAsthmaScenario.autoPeepSafetyRules,
+    initialAssessmentSeconds: 60,
+    maximumUnsafeExposureSeconds: 30,
+  },
+  ventilatorEquipment: defaultVentilatorEquipment,
+  initialSettings: { ...severeAsthmaScenario.initialSettings, highPressureAlarmCmH2O: 35, inspiratoryPressureCutoffCmH2O: 45 },
+};

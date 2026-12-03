@@ -21,7 +21,7 @@ function fixture(recruitable: boolean): SimulationScenario {
     ...base,
     id: recruitable ? 'circulation-recruitable' : 'circulation-limited',
     title: recruitable ? 'PEEP and circulation · more recruitable' : 'PEEP and circulation · less recruitable',
-    subtitle: 'Heart–lung interaction · Mechanics Lab',
+    subtitle: 'Heart–lung interaction',
     initialSettings: { ...base.initialSettings, peepCmH2O: 5, tidalVolumeL: 0.32, flowPattern: 'square' },
     compartments,
     thoracicMechanics: { ...base.thoracicMechanics!, regionalPleuralOffsetsCmH2O: { nondependent: -1, dependent: 2 } },

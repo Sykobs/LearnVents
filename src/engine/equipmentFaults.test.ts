@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { SimulationState, VentilatorSettings } from '../domain';
-import { sprint8SevereAsthmaScenario as severeAsthmaScenario } from '../scenarios/archive/sprint8SevereAsthma';
 import { atmosphereLeak, EquipmentFaultTimeline, equipmentFaultPresets, normalEquipment, obstructionMultiplier,
   syntheticTube, type EquipmentFaultState } from './equipmentFaults';
 import { ParallelMechanics, runRegionalBreath } from './parallelMechanics';
 import { ParallelGas, predictRegionalGas } from './parallelGas';
 import { predictRegionalMechanics } from './parallelMechanics';
 import { SimulationEngine } from './simulationEngine';
-import { normalLoopCompartment } from './testFixtures';
+import { normalLoopCompartment, preThoracicAsthmaFixture as severeAsthmaScenario } from './testFixtures';
 import { defaultVentilatorEquipment, EquipmentAlarmMonitor } from './ventilatorController';
 
 const settings = severeAsthmaScenario.initialSettings;
