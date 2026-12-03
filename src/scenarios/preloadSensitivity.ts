@@ -46,7 +46,8 @@ export const preloadSensitivityScenario: SimulationScenario = {
   ...preloadSensitivityModel,
   regionalInitialState,
   preloadAssessment: {
-    challengePeepCmH2O: 19, minimumMapMmHg: 65, minimumOutputFraction: 0.9, minimumSpO2Percent: 92, minimumPH: 7.25,
+    challengePeepCmH2O: 19, assessmentSeconds: 30, minimumMapMmHg: 65, minimumOutputFraction: 0.9,
+    minimumSpO2Percent: 92, minimumPH: 7.25,
     minimumDeliveredVolumeL: 0.26, minimumExpiredMinuteVentilationLpm: 4,
     failureMapMmHg: 52, failureOutputFraction: 0.7, unsafeSeconds: 16, stabilitySeconds: 30,
   },

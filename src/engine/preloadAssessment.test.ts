@@ -41,18 +41,24 @@ describe('preload-sensitive assessed case', () => {
     const later = engine.getSnapshot(false);
     expect(later.cardiovascular!.meanArterialPressureMmHg).toBeLessThan(rules.failureMapMmHg);
     expect(later.activeEquipmentAlarms).toContain('low-map');
+    expect(later.preloadAssessment!.unsafeSeconds).toBe(0);
     expect(later.oxygenation!.spO2Percent).toBeGreaterThan(95);
   });
 
-  it('ends at sustained collapse even when the MAP alarm is lowered, and resets to the same starting state', () => {
+  it('counts only post-grace collapse exposure even with the MAP alarm lowered, and resets to the same starting state', () => {
     const engine = new SimulationEngine(scenario);
     const baseline = engine.getSnapshot(false).preloadAssessment!.baseline;
     engine.start();
     engine.updateSettings({ lowMapAlarmMmHg: 35 });
-    engine.advance(8);
+    expect(rules.assessmentSeconds).toBe(30);
+    engine.advance(rules.assessmentSeconds);
+    const endOfGrace = engine.getSnapshot(false);
+    expect(endOfGrace.status).toBe('running');
+    expect(endOfGrace.preloadAssessment!.unsafeSeconds).toBe(0);
+    engine.advance(4);
     const exposed = engine.getSnapshot(false);
     expect(exposed.activeEquipmentAlarms).not.toContain('low-map');
-    expect(exposed.preloadAssessment!.unsafeSeconds).toBeGreaterThan(0);
+    expect(exposed.preloadAssessment!.unsafeSeconds).toBeCloseTo(4, 8);
     engine.pause();
     engine.advance(30);
     expect(engine.getSnapshot(false).preloadAssessment!.unsafeSeconds).toBe(exposed.preloadAssessment!.unsafeSeconds);
@@ -60,8 +66,7 @@ describe('preload-sensitive assessed case', () => {
     engine.advance(25);
     const failed = engine.getSnapshot(false);
     expect(failed.error?.type).toBe('circulatory-collapse');
-    expect(failed.simulationTimeSeconds).toBeGreaterThan(17);
-    expect(failed.simulationTimeSeconds).toBeLessThan(25);
+    expect(failed.simulationTimeSeconds).toBeCloseTo(rules.assessmentSeconds + rules.unsafeSeconds, 8);
     expect(failed.cardiovascular!.totalBloodVolumeL).toBeCloseTo(exposed.cardiovascular!.totalBloodVolumeL, 10);
     engine.reset();
     expect(engine.getSnapshot(false).preloadAssessment).toMatchObject({ baseline, unsafeSeconds: 0, escalationAt: null });
@@ -108,7 +113,7 @@ describe('preload-sensitive assessed case', () => {
     const regionalInitialState = regional.precondition(40, normal.initialSettings, 0.01);
     const engine = new SimulationEngine({ ...normal, regionalInitialState, preloadAssessment: rules });
     engine.start();
-    engine.advance(30);
+    engine.advance(60);
     expect(engine.status).toBe('running');
     expect(engine.getSnapshot(false).cardiovascular!.meanArterialPressureMmHg).toBeGreaterThan(60);
   });

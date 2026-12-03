@@ -72,7 +72,8 @@ export class PreloadAssessment {
     }
     const severe = sample.mapMmHg < this.rules.failureMapMmHg &&
       sample.cardiacOutputLpm < this.baseline.cardiacOutputLpm * this.rules.failureOutputFraction;
-    this.unsafeSeconds = severe ? this.unsafeSeconds + seconds : 0;
+    const eligibleSeconds = Math.max(0, Math.min(seconds, sample.timeSeconds - this.rules.assessmentSeconds));
+    this.unsafeSeconds = severe ? this.unsafeSeconds + eligibleSeconds : 0;
     if (this.unsafeSeconds + 1e-8 < this.rules.unsafeSeconds) return null;
     return { type: 'circulatory-collapse', timeSeconds: sample.timeSeconds, durationSeconds: this.unsafeSeconds,
       preload: this.debrief() };

@@ -104,9 +104,10 @@ function PreloadBriefing({ scenario, onBegin, onBack, preloadBaseline }: Briefin
         </div>
         <div className="briefing-section">
           <h3>Failure conditions</h3>
-          <p>The scenario ends if MAP stays below {rules.failureMapMmHg} mmHg and cardiac output stays below{' '}
+          <p>You have {rules.assessmentSeconds} seconds to assess the patient before the collapse timer can start. Alarms stay active.</p>
+          <p>After that, the scenario ends if MAP stays below {rules.failureMapMmHg} mmHg and cardiac output stays below{' '}
             {rules.failureOutputFraction * 100}% of baseline for {rules.unsafeSeconds} continuous seconds.
-            A separate plateau pressure safety limit also applies.</p>
+            The separate plateau pressure safety limit applies from the start.</p>
         </div>
         <div className="briefing-section">
           <h3>Learning objectives</h3>

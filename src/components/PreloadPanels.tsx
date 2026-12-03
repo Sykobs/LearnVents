@@ -40,6 +40,7 @@ export function PreloadBedsidePanel({ assessment, time, check, escalate }: {
 export function PreloadStatus({ session, assessment, rules }: {
   session: SimulationState; assessment: PreloadAssessmentState; rules: PreloadAssessmentRules;
 }) {
+  const assessmentSecondsLeft = rules.assessmentSeconds - session.simulationTimeSeconds;
   const objectives = [
     !assessment.patientChecked && 'Check the patient.',
     assessment.escalationAt === null && 'Escalate to the ICU team.',
@@ -53,6 +54,9 @@ export function PreloadStatus({ session, assessment, rules }: {
     <h2 id="simulation-status-title">Simulation status</h2>
     <div className="simulation-status-content">
       {session.status === 'completed' ? <p className="status-success">Objectives met</p> : <>
+        {assessmentSecondsLeft > 0 ? <p className="status-timer">
+          <span>Assessment window</span><strong>{Math.ceil(assessmentSecondsLeft)} <small>s remaining</small></strong>
+        </p> : null}
         {objectives.length ? <div className="status-objectives"><strong>Objectives not met</strong>
           <ul>{objectives.map((objective) => <li key={String(objective)}>{objective}</li>)}</ul></div> : null}
         {assessment.unsafeSeconds > 0 ? <p className="status-timer status-warning">
