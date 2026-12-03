@@ -55,7 +55,7 @@ export const sprint7SevereAsthmaScenario: SimulationScenario = {
   id: 'severe-asthma',
   title: 'Severe Asthma',
   subtitle: 'Obstructive airway disease · invasive ventilation',
-  level: 'Intermediate',
+  level: 'Advanced',
   durationLabel: '10–15 min',
   mode: 'VC-CMV',
   compartments: severeAsthmaCompartments,
