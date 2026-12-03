@@ -1,4 +1,5 @@
 import { ardsFailureLabels } from '../engine/ardsAssessment';
+import { PreloadStatus } from './PreloadPanels';
 import type { ArdsObjective, GasExchangeConfiguration, ScenarioCompletionBlocker, SimulationScenario, SimulationState } from '../domain';
 
 function objectiveMessage(
@@ -96,6 +97,9 @@ function ArdsStatus({ session, scenario }: { session: SimulationState; scenario:
 
 export function SimulationStatusPanel({ session, scenario }: { session: SimulationState; scenario: SimulationScenario }) {
   if (session.sandboxMode || session.status === 'ready' || session.status === 'failed') return null;
+  if (session.preloadAssessment && scenario.preloadAssessment) {
+    return <PreloadStatus session={session} assessment={session.preloadAssessment} rules={scenario.preloadAssessment} />;
+  }
   if (session.ardsAssessment) return <ArdsStatus session={session} scenario={scenario} />;
 
   const safety = session.autoPeepSafety;

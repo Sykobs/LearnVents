@@ -15,11 +15,12 @@ Use the address printed by Vite. Run `npm test` for the Vitest suite, `npm run b
 
 ## LearnVents
 
-The menu has three assessed simulations in ascending difficulty order.
+The menu has four assessed simulations in ascending difficulty order.
 
 | Assessment | What the learner practises |
 | --- | --- |
 | Troubleshooting Ventilator Dyssynchrony | Identify waveform evidence and verify corrections across four required bedside encounters |
+| Haemodynamic Deterioration | Recognise low perfusion after a PEEP increase, escalate and restore circulation while maintaining gas exchange |
 | ARDS Following Pneumonia | Balance lung protection, oxygenation and perfusion, then confirm the result with an inspiratory hold and ABG |
 | Severe Asthma | Reduce dynamic hyperinflation while keeping effective ventilation within the case objectives |
 
@@ -49,6 +50,6 @@ Deploy `dist/` with directory indexes or an SPA fallback to support direct links
 
 ## Reproduce model assets and validation
 
-The homepage replays a captured ARDS breath without advancing a live model. Regenerate its asset with `node scripts/capture-home-waveform.mjs`. Initial state generation uses `node scripts/asthma-checkpoint.mjs` and `node scripts/sprint12-prehistory.mjs`. Run the matching generator after changing its model inputs.
+The homepage replays a captured ARDS breath without advancing a live model. Regenerate its asset with `node scripts/capture-home-waveform.mjs`. Initial state generation uses `node scripts/asthma-checkpoint.mjs` for Severe Asthma, `node scripts/sprint12-prehistory.mjs` for ARDS, and `node scripts/sprint12-prehistory.mjs preload` for Haemodynamic Deterioration. Run the matching generator after changing its model inputs.
 
 The automated suite covers analytical limits, regional mechanics, gas and blood conservation, sensors, equipment faults, holds, alarms, patient triggering, scenario outcomes and routes. The validation scripts `sprint12-validation.mjs`, `sprint13-validation.mjs` and `sprint14-validation.mjs` in `scripts/` replay the ARDS assessment and benchmark spontaneous breathing and dyssynchrony presets.

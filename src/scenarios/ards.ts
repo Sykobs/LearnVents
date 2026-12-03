@@ -1,4 +1,4 @@
-import ardsInitialState from './ards-prehistory.json';
+import regionalInitialState from './ards-prehistory.json';
 import type { SimulationScenario } from '../domain';
 import { oxygenationFixtures } from './oxygenationFixtures';
 
@@ -19,7 +19,7 @@ export const ardsScenario: SimulationScenario = {
     inspiratoryPauseSeconds: 0, peepCmH2O: 6, fio2Percent: 50,
   },
   initialRegionalDistendingVolumesL: undefined,
-  ardsInitialState,
+  regionalInitialState,
   compartments: base.compartments!.map((region) => {
     const dependent = region.id === 'dependent';
     return { ...region, complianceLPerCmH2O: 0.020,

@@ -439,10 +439,17 @@ export type SimulationError =
       alveolarCo2MmHg: number;
       durationSeconds: number;
       thresholdMmHg: number | null;
+    }
+  | {
+      type: 'circulatory-collapse';
+      timeSeconds: number;
+      durationSeconds: number;
+      preload: PreloadDebrief;
     };
 
 export interface SimulationSuccess {
   ards?: { pbwKg: number; baseline: ArdsCaseMeasurements; final: ArdsCaseMeasurements; drivingPressure: ArdsDrivingPressureFeedback };
+  preload?: PreloadDebrief;
   incompletePressureAssessmentCmH2O?: number;
   timeSeconds: number;
   initialAutoPeepCmH2O: number;
@@ -470,6 +477,7 @@ export interface CardiovascularConfiguration {
   heartRateBpm: number;
   restingCardiacOutputLpm: number;
   pulmonaryResistanceMmHgPerLpm: number;
+  initialVenousVolumeDeficitL?: number;
 }
 
 export interface BloodGasConfiguration {
@@ -638,6 +646,56 @@ export interface ArdsCaseMeasurements {
   cardiacOutputLpm: number;
   oxygenDeliveryMlPerMinute: number;
 }
+
+export interface PreloadAssessmentRules {
+  challengePeepCmH2O: number;
+  minimumMapMmHg: number;
+  minimumOutputFraction: number;
+  minimumSpO2Percent: number;
+  minimumPH: number;
+  minimumDeliveredVolumeL: number;
+  minimumExpiredMinuteVentilationLpm: number;
+  failureMapMmHg: number;
+  failureOutputFraction: number;
+  unsafeSeconds: number;
+  stabilitySeconds: number;
+}
+
+export type PreloadBedsideCheck = 'patient' | 'arterial-line';
+
+export interface PreloadCaseSample {
+  timeSeconds: number;
+  peepCmH2O: number;
+  pleuralCmH2O: number;
+  venousReturnLpm: number;
+  cardiacOutputLpm: number;
+  mapMmHg: number;
+  spO2Percent: number | null;
+  arterialPH: number | null;
+}
+
+export interface PreloadAssessmentState {
+  baseline: PreloadCaseSample;
+  stabilitySeconds: number;
+  unsafeSeconds: number;
+  patientChecked: boolean;
+  lineChecked: boolean;
+  escalationAt: number | null;
+  perfusionAdequate: boolean;
+  gasExchangeAdequate: boolean;
+}
+
+export interface PreloadDebrief {
+  baseline: PreloadCaseSample;
+  lowestMap: PreloadCaseSample;
+  final: PreloadCaseSample;
+  escalationAt: number | null;
+  deteriorationAt: number | null;
+  patientChecked: boolean;
+  lineChecked: boolean;
+  timeline: readonly PreloadCaseSample[];
+}
+
 export interface SimulationScenario {
   id: string;
   title: string;
@@ -662,7 +720,8 @@ export interface SimulationScenario {
   cardiovascular?: CardiovascularConfiguration;
   bloodGas?: BloodGasConfiguration;
   ardsAssessment?: ArdsAssessmentRules;
-  ardsInitialState?: RegionalPrehistory;
+  preloadAssessment?: PreloadAssessmentRules;
+  regionalInitialState?: RegionalPrehistory;
   periodicMechanicsCheckpoint?: PeriodicMechanicsCheckpoint;
   /** Optional absolute limits for a scenario with regional compartments. */
   inflationLimits?: {
@@ -722,6 +781,7 @@ export interface ManeuverEvent {
 
 export interface SimulationState {
   ardsAssessment?: ArdsAssessmentState;
+  preloadAssessment?: PreloadAssessmentState;
   spontaneousBreathing?: SpontaneousBreathingState;
   scenarioId: string;
   status: SimulationStatus;

@@ -238,6 +238,8 @@ QLV       = max(0, Q0 + 0.72[(Pla − Pext) − fillingLV,0] − 0.045[(Psa − 
 
 Pump gains are in L/min/mmHg. Start with `Q0 = 5 L/min` and gauge pressures `Psv = Pla = 8`, `Psa = 8 + 16.4Q0`, `Pra = 8 − Q0`, and `Ppa = 8 + Q0 × PVR`. Use those pressures and the starting pleural pressure to initialise volumes, reference filling pressures and pump loads. `loadLV,0 = 16.4Q0`. With the first mechanical input fixed, these values balance initial circuit flows. Each interval transfers `δBⱼ = min(Bⱼ, Qⱼ Δt/60)` and advances `Bⱼ ← Bⱼ + δBprevious − δBⱼ`. The donor cap keeps volumes nonnegative while preserving paired transfer amounts. Recalculate pressures and measured flows at the updated state. Modelled MAP is `Psa` and cardiac output is `QLV`. During transients pulmonary flow and left-heart output can differ as blood moves between reservoirs.
 
+The optional initial systemic venous deficit changes one blood inventory before the prehistory replay. With configured deficit `Dveno`, seed `Bsv = Bsv,reference − Dveno`, with `0 ≤ Dveno < Bsv,reference`. Derive pump references from the original balanced pressures. During simulation, the same five paired transfers conserve the resulting total blood volume.
+
 #### Regional perfusion
 
 For baseline perfusion weight `wᵢ`, `g0ᵢ = wᵢ / (1.8 Σwᵢ)` in L/min/mmHg. Use the existing fraction-dependent recoil reference `Grec,ᵢ` and anatomical gas volume `Gᵢ`.
@@ -356,6 +358,14 @@ Systemic CO₂ warns above 70 mmHg, fails after 60 s above 90 mmHg or after 15 s
 Completion needs at least 15 s of consecutive qualifying breaths. Delivered VT must be 4–8 mL/kg PBW. Observed and forecast AutoPEEP must be at or below 5 cmH₂O against both active and initial PEEP references, with a forecast plateau below 30 cmH₂O. Observed peak and projected systemic CO₂ must be at or below 85 mmHg. Observed effective alveolar ventilation must reach `0.863 × VCO₂[mL/min]/85 ≈ 1.93 L/min`. The first qualifying breath starts the observation and later qualifying breaths add their actual duration. A missed objective or a settings change resets observation. Unknown forecasts block completion.
 
 The debrief checks `PIP − Pset > 30 cmH₂O` using the set PEEP on each breath. Each pressure-relevant settings period tracks a valid plateau, an incomplete attempt or high peak pressure without an attempt.
+
+### Haemodynamic Deterioration
+
+The case uses a 0.30 L initial systemic venous volume deficit and a chest wall compliance of 0.045 L/cmH₂O. The existing circuit, perfusion and coupled gas equations apply. The checkpoint contains 40 breaths of prehistory at PEEP 5 cmH₂O. The normal settings path applies PEEP 19 cmH₂O on case entry, while circuit and patient inventories evolve continuously. Systemic venous return follows `max(0, Psv − Pra) / Rvenous`. Rising pleural pressure increases the gauge pressure at the right atrium for a fixed right atrial volume. The subsequent changes in right-heart output, pulmonary blood flow and left-heart output follow the conserved blood transfers.
+
+Severe low perfusion is `MAP < 52 mmHg` and `CO < 0.70 × CO_baseline`. While both are true, add the accepted duration to the severe exposure clock. Reset that clock as soon as either condition clears. The case ends after 16 continuous seconds of exposure. The adjustable MAP alarm uses its own limits. The existing proximal pressure cutoff and separate relaxed plateau safeguard remain active.
+
+After a bedside patient check and ICU team call, accrue stability on completed breaths without cutoff or pending delivery settings. Each qualifying interval requires `MAP ≥ 65 mmHg`, `CO ≥ 0.90 × CO_baseline`, `SpO₂ ≥ 92%` and arterial `pH ≥ 7.25`. Each qualifying breath needs delivered VT of at least 0.26 L and expired minute ventilation of at least 4 L/min. Manual holds add no stability time. A missed target or applied ventilation change resets stability. Thirty credited seconds complete the case. The debrief timestamps escalation and aligns applied PEEP, pleural pressure, venous return, output and MAP.
 
 ### ARDS Following Pneumonia
 

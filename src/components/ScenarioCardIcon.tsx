@@ -11,6 +11,10 @@ const icons: Record<string, ReactNode> = {
     <path className="scenario-glyph-rose" d="M5 33h10l4-5 4 11 5-23 5 17h10l4-5 4 11 5-23 5 17h10l4-5 4 11 5-23 3 17" />
     <path className="scenario-glyph-mint" d="M5 43h24V8h13v35h14V8h13v35h18" />
   </>,
+  'haemodynamic-deterioration': <>
+    <path className="scenario-glyph-gold" d="M5 16h26V7h55" />
+    <path className="scenario-glyph-rose" d="M5 30h7l3-11 5 5 4 6h10l3-9 5 6 4 6h9l3-6 5 5 4 6h9l3-3 6 6" />
+  </>,
   'severe-asthma': <>
     <path d="M4 28h84" className="scenario-trace-axis scenario-trace-baseline" />
     <path className="scenario-trace-line" d="M4 32h12C20 31 21 9 28 9s15 8 25 19c2 3 1 14 4 14 9-4 19-8 31-9" />

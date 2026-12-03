@@ -1,4 +1,4 @@
-import type { PressureBreakdownSample, RegionalMechanicsState, SimulationScenario, SimulationState, VentilatorLoopSample, VentilatorSettings, ArdsCaseMeasurements } from '../domain';
+import type { PressureBreakdownSample, RegionalMechanicsState, SimulationScenario, SimulationState, VentilatorLoopSample, VentilatorSettings, ArdsCaseMeasurements, PreloadCaseSample } from '../domain';
 import type { RegionalGasSample } from './gasExchange';
 import type { SpontaneousDrive } from './spontaneousDrive';
 import type { RegionalForecastExecutor } from './regionalForecast';
@@ -140,7 +140,7 @@ export class RegionalLungModel {
       throw new RangeError('Inflation limits require valid region IDs and finite positive limits.');
     }
     const settings = scenario.initialSettings;
-    const seed = scenario.ardsInitialState;
+    const seed = scenario.regionalInitialState;
     const circuitResistanceCmH2OPerLps = scenario.expiratoryCircuitResistanceCmH2OPerLps ?? 0;
     this.forecastHorizon = scenario.regionalForecastHorizonSeconds;
     if (this.forecastHorizon !== undefined && (!Number.isFinite(this.forecastHorizon) || this.forecastHorizon <= 0)) {
@@ -262,6 +262,14 @@ export class RegionalLungModel {
     const gas = this.bloodGas!.readings(circulation.cardiacOutputLpm);
     return { ...gas, deliveredVolumeL, plateauCmH2O, meanArterialPressureMmHg: circulation.meanArterialPressureMmHg,
       cardiacOutputLpm: circulation.cardiacOutputLpm };
+  }
+
+  preloadSample(timeSeconds: number, peepCmH2O: number): PreloadCaseSample {
+    const circulation = this.cardiovascular!;
+    const gas = this.bloodGas!.readings(circulation.cardiacOutputLpm);
+    return { timeSeconds, peepCmH2O, pleuralCmH2O: this.mechanics.dynamics!.pleural(this.mechanics.volumesL),
+      venousReturnLpm: circulation.venousReturnLpm, cardiacOutputLpm: circulation.cardiacOutputLpm,
+      mapMmHg: circulation.meanArterialPressureMmHg, spO2Percent: gas.spO2Percent, arterialPH: gas.arterial?.pH ?? null };
   }
 
   private displayExcessVolumes(peep: number): number[] {

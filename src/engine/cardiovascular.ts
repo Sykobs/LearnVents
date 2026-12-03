@@ -45,7 +45,8 @@ export class CardiovascularModel {
   constructor(private readonly configuration: CardiovascularConfiguration,
     private readonly compartments: readonly LungCompartment[], pleuralCmH2O: number,
     distendingVolumes: readonly number[], aeration: readonly AerationState[]) {
-    if (Object.values(configuration).some((value) => !Number.isFinite(value) || value <= 0)) {
+    const { initialVenousVolumeDeficitL = 0, ...circulation } = configuration;
+    if (Object.values(circulation).some((value) => !Number.isFinite(value) || value <= 0)) {
       throw new RangeError('Circulation requires positive finite heart rate, resting output and pulmonary resistance.');
     }
     this.pleuralMmHg = MMHG_PER_CMH2O * pleuralCmH2O;
@@ -62,6 +63,10 @@ export class CardiovascularModel {
     this.referenceRightFilling = initialPressure[2] - this.pleuralMmHg;
     this.referenceLeftFilling = initialPressure[4] - this.pleuralMmHg;
     this.volume = initialPressure.map((p, i) => unstressedVolume[i] + compliance[i] * (p - (i >= 2 ? this.pleuralMmHg : 0)));
+    if (!Number.isFinite(initialVenousVolumeDeficitL) || initialVenousVolumeDeficitL < 0 || initialVenousVolumeDeficitL >= this.volume[1]) {
+      throw new RangeError('The initial venous volume deficit must leave a positive systemic venous inventory.');
+    }
+    this.volume[1] -= initialVenousVolumeDeficitL;
     this.readPressuresAndFlows();
     this.record(0);
   }
@@ -122,6 +127,7 @@ export class CardiovascularModel {
   get meanArterialPressureMmHg(): number { return this.pressure[0]; }
 
   get cardiacOutputLpm(): number { return this.cardiacOutput; }
+  get venousReturnLpm(): number { return this.venousReturn; }
   bloodVolumesL(): readonly number[] { return this.volume.slice(); }
 
   restorePrehistory(bloodVolumes: readonly number[], pleuralCmH2O: number, volumes: readonly number[],

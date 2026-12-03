@@ -3,8 +3,9 @@ import { pathFor } from './waveformChart';
 
 const identity = (value: number) => value;
 
-export function CirculationPanel({ circulation, oxygenDeliveryMlPerMinute }: {
+export function CirculationPanel({ circulation, oxygenDeliveryMlPerMinute, paired = false, spO2Percent, urgentLowMap }: {
   circulation: CardiovascularState; oxygenDeliveryMlPerMinute?: number;
+  paired?: boolean; spO2Percent?: number | null; urgentLowMap?: boolean;
 }) {
   const { arterialPressure, trend, meanArterialPressureMmHg: map, cardiacOutputLpm: output } = circulation;
   const bound = arterialPressure.reduce((highest, point) => Math.max(highest, point.value), 130);
@@ -27,8 +28,13 @@ export function CirculationPanel({ circulation, oxygenDeliveryMlPerMinute }: {
       </figure>
     );
   };
+  const trends = <div className="circulation-trends">
+    {trendChart('cardiacOutputLpm', 'Cardiac output trend', 'L/min')}
+    {trendChart('meanArterialPressureMmHg', 'MAP trend', 'mmHg')}
+  </div>;
   return (
-    <section className="waveforms-panel circulation-panel" aria-labelledby="arterial-line-title">
+    <section className={`${paired ? 'wave-card preload-arterial-card' : 'waveforms-panel'} circulation-panel${urgentLowMap ? ' pressure-alert--cutoff' : ''}`}
+      aria-labelledby="arterial-line-title">
       <div className="section-heading wave-heading">
         <h2 id="arterial-line-title">Arterial pressure</h2>
         <span className="monitor-status">Simulated arterial line</span>
@@ -37,7 +43,8 @@ export function CirculationPanel({ circulation, oxygenDeliveryMlPerMinute }: {
         <div><dt>Arterial pressure</dt><dd>{Math.round(circulation.systolicPressureMmHg)}/{Math.round(circulation.diastolicPressureMmHg)} <small>mmHg</small></dd></div>
         <div><dt>MAP</dt><dd>{Math.round(map)} <small>mmHg</small></dd></div>
         <div><dt>Cardiac output</dt><dd>{output.toFixed(2)} <small>L/min</small></dd></div>
-        {oxygenDeliveryMlPerMinute !== undefined ? <div><dt>Oxygen delivery</dt><dd>
+        {paired ? <div><dt>SpO₂</dt><dd>{spO2Percent == null ? '—' : spO2Percent.toFixed(1) + '%'}</dd></div> : null}
+        {!paired && oxygenDeliveryMlPerMinute !== undefined ? <div><dt>Oxygen delivery</dt><dd>
           {Math.round(oxygenDeliveryMlPerMinute)} <small>mL/min</small></dd></div> : null}
       </dl>
       <div className="wave-chart">
@@ -49,12 +56,9 @@ export function CirculationPanel({ circulation, oxygenDeliveryMlPerMinute }: {
         </div>
       </div>
       <div className="x-labels"><span>oldest</span><span>10 s rolling window</span><span>now</span></div>
-      <div className="circulation-trends">
-        {trendChart('cardiacOutputLpm', 'Cardiac output trend', 'L/min')}
-        {trendChart('meanArterialPressureMmHg', 'MAP trend', 'mmHg')}
-      </div>
+      {paired ? <details className="preload-monitor-trends"><summary>MAP and cardiac output trends</summary>{trends}</details> : <>{trends}
       <p className="regional-note">Venous return <strong>{circulation.venousReturnLpm.toFixed(2)} L/min</strong>
-        {' · '}Pulmonary vascular resistance <strong>{circulation.pulmonaryResistanceMmHgPerLpm.toFixed(2)} mmHg/(L/min)</strong></p>
+        {' · '}Pulmonary vascular resistance <strong>{circulation.pulmonaryResistanceMmHgPerLpm.toFixed(2)} mmHg/(L/min)</strong></p></>}
     </section>
   );
 }

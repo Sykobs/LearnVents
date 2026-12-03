@@ -36,14 +36,18 @@ function compactPackets(packets) {
 
 const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
 try {
+  const preload = process.argv[2] === 'preload';
   const { ardsScenario } = await server.ssrLoadModule('/src/scenarios/ards.ts');
+  const { preloadSensitivityModel } = await server.ssrLoadModule('/src/scenarios/preloadSensitivity.ts');
   const { RegionalLungModel } = await server.ssrLoadModule('/src/engine/regionalLungModel.ts');
-  const simulation = new RegionalLungModel({ ...ardsScenario, ardsInitialState: undefined });
-  const state = simulation.precondition(ardsScenario.ardsAssessment.prehistoryBreaths, ardsScenario.initialSettings, 0.01);
+  const scenario = preload ? preloadSensitivityModel : ardsScenario;
+  const simulation = new RegionalLungModel({ ...scenario, regionalInitialState: undefined });
+  const state = simulation.precondition(preload ? 40 : ardsScenario.ardsAssessment.prehistoryBreaths, scenario.initialSettings, 0.01);
   for (const tracer of [state.airwayCarbon, state.bloodGas.airwayOxygen]) {
     tracer.packets = compactPackets(tracer.packets);
   }
-  fs.writeFileSync(new URL('../src/scenarios/ards-prehistory.json', import.meta.url), JSON.stringify(state) + '\n');
+  const file = preload ? 'preload-prehistory.json' : 'ards-prehistory.json';
+  fs.writeFileSync(new URL('../src/scenarios/' + file, import.meta.url), JSON.stringify(state) + '\n');
   console.log(simulation.ardsMeasurements(state.deliveredVolumeL, state.plateauCmH2O));
 } finally {
   await server.close();

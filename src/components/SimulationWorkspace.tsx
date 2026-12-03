@@ -10,6 +10,7 @@ import { Co2Trend } from './Co2Panel';
 import { FlowPatternControl } from './FlowPatternControl';
 import { EquipmentAlarmPanel, getPressureWaveformAlert } from './EquipmentAlarmPanel';
 import { EquipmentAssessment } from './EquipmentAssessment';
+import { PreloadBedsidePanel } from './PreloadPanels';
 import { assessmentObservationSeconds, DyssynchronyBriefing, DyssynchronyEncounterPanel,
   type DyssynchronyAttempt, type DyssynchronyAssessmentRecord } from './DyssynchronyAssessmentPanels';
 import type { DyssynchronyPattern, DyssynchronyEncounter, WaveformClue } from '../scenarios/dyssynchronyAssessment';
@@ -350,7 +351,12 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
                 intervene={(action) => { engine.interveneOnEquipment(action); refreshSession(); }}
                 disabled={session.status === 'failed' || session.status === 'completed'} />
             ) : null}
+            {session.preloadAssessment && (session.status === 'running' || session.status === 'paused') ? <PreloadBedsidePanel
+              assessment={session.preloadAssessment} time={session.simulationTimeSeconds}
+              check={(kind) => { const finding = engine.checkPreloadPatient(kind); refreshSession(); return finding; }}
+              escalate={() => { engine.escalatePreload(); refreshSession(); }} /> : null}
             <LiveMonitor key={session.status === 'ready' ? 'monitor-ready' : 'monitor-started'} store={monitor} overlays={overlays} onOverlay={changeOverlay}
+              compareArterialPressure={Boolean(scenario.preloadAssessment)}
               showBreathingMarkers={showBreathingMarkers} onShowBreathingMarkers={setShowBreathingMarkers} assessed={Boolean(assessedDyssynchrony)}
               gasExchangeEnabled={Boolean(scenario.gasExchange)} hasRegions={Boolean(scenario.compartments)}
               hasPhysics={Boolean((session.sandboxMode || scenario.ventilatorEquipment) && (session.circuit ||
@@ -399,7 +405,8 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
       {openBloodGas ? <BloodGasDialog sample={openBloodGas} previous={bloodGases[openBloodGas.id - 2]} onClose={() => setOpenBloodGas(null)} /> : null}
       {briefingOpen && !session.error ? assessedDyssynchrony
         ? <DyssynchronyBriefing encounter={assessedDyssynchrony.encounter} onBegin={beginSimulation} onBack={onBack} />
-        : <ScenarioBriefingModal scenario={scenario} onBegin={beginSimulation} onBack={onBack} /> : null}
+        : <ScenarioBriefingModal scenario={scenario} onBegin={beginSimulation} onBack={onBack}
+          preloadBaseline={session.preloadAssessment?.baseline} /> : null}
       {session.error ? <SimulationErrorModal error={session.error} onRetry={reset} /> : null}
       {session.status === 'completed' && session.success ? (
         <SimulationSuccessModal
@@ -415,7 +422,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
 }
 
 const LiveMonitor = memo(function LiveMonitor({ store, overlays, onOverlay, gasExchangeEnabled, hasRegions, hasPhysics,
-  showBreathingMarkers, onShowBreathingMarkers, assessed }: {
+  showBreathingMarkers, onShowBreathingMarkers, assessed, compareArterialPressure }: {
   store: ReturnType<typeof createMonitorStore>;
   overlays: Overlays;
   onOverlay: (key: keyof Overlays, enabled: boolean) => void;
@@ -424,11 +431,16 @@ const LiveMonitor = memo(function LiveMonitor({ store, overlays, onOverlay, gasE
   hasPhysics: boolean;
   showBreathingMarkers: boolean;
   assessed: boolean;
+  compareArterialPressure: boolean;
   onShowBreathingMarkers: (show: boolean) => void;
 }) {
   const monitor = useSyncExternalStore(store.subscribe, store.read, store.read);
   const [compareExpiration, setCompareExpiration] = useState(false);
   const pressureControl = monitor.activeSettings.ventilation && monitor.activeSettings.ventilation.mode !== 'VCV';
+  const arterial = monitor.cardiovascular ? <CirculationPanel circulation={monitor.cardiovascular}
+    oxygenDeliveryMlPerMinute={monitor.oxygenation?.oxygenDeliveryMlPerMinute}
+    paired={compareArterialPressure} spO2Percent={monitor.oxygenation?.spO2Percent}
+    urgentLowMap={compareArterialPressure && monitor.activeEquipmentAlarms?.includes('low-map')} /> : null;
   return (
     <>
       <WaveformPanel
@@ -446,6 +458,7 @@ const LiveMonitor = memo(function LiveMonitor({ store, overlays, onOverlay, gasE
         breathingEvents={monitor.spontaneousBreathing?.events}
         dyssynchrony={assessed ? undefined : monitor.spontaneousBreathing?.dyssynchrony}
         pressureScaleMax={assessed ? 40 : undefined}
+        pressureCompanion={compareArterialPressure ? arterial : undefined}
         showBreathingMarkers={!assessed && showBreathingMarkers}
         onShowBreathingMarkers={assessed ? undefined : onShowBreathingMarkers}
         pressureBreakdown={hasRegions && !assessed ? {
@@ -461,8 +474,7 @@ const LiveMonitor = memo(function LiveMonitor({ store, overlays, onOverlay, gasE
         regionalToggle={hasRegions && !assessed ? { checked: overlays.regions, onChange: (checked) => onOverlay('regions', checked) } : undefined}
         compareExpiration={overlays.regions ? { checked: compareExpiration, onChange: setCompareExpiration } : undefined}
       />
-      {monitor.cardiovascular ? <CirculationPanel circulation={monitor.cardiovascular}
-        oxygenDeliveryMlPerMinute={monitor.oxygenation?.oxygenDeliveryMlPerMinute} /> : null}
+      {compareArterialPressure ? null : arterial}
       {monitor.oxygenation ? <OxygenationPanel oxygenation={monitor.oxygenation} /> : null}
     </>
   );

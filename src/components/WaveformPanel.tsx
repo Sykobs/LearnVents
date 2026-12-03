@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type {
   AutoPeepSafetyState,
   BreathingEvent,
@@ -40,6 +40,7 @@ interface Props {
   showBreathingMarkers?: boolean;
   assessmentReplay?: boolean;
   pressureScaleMax?: number;
+  pressureCompanion?: ReactNode;
   onShowBreathingMarkers?: (show: boolean) => void;
 }
 
@@ -103,6 +104,7 @@ export function WaveformPanel({
   onShowBreathingMarkers,
   assessmentReplay = false,
   pressureScaleMax,
+  pressureCompanion,
 }: Props) {
   const [selectedPressureRegion, setSelectedPressureRegion] = useState('');
   const missedEffortOnsets = showBreathingMarkers && dyssynchrony
@@ -239,7 +241,7 @@ export function WaveformPanel({
           const errorPosition = error
             ? `${Math.max(0, Math.min(100, ((error.timeSeconds - windowStartSeconds) / WAVEFORM_WINDOW_SECONDS) * 100))}%`
             : '0%';
-          return (
+          const card = (
             <article className={`wave-card${isVolume && safetyClass ? ` ${safetyClass}` : ''}${alert ? ` pressure-alert--${alert}` : ''}${capnographyAlert ? ' etco2-alert' : ''}`}
               key={wave.key} aria-label={`${wave.title} waveform`}>
               <div className="wave-card-head">
@@ -328,7 +330,7 @@ export function WaveformPanel({
                   ) : null}
                   {holdMarkers.map((marker) => <span className={`pressure-hold-dot${marker.incompleteEquilibration ? ' hold-reading-incomplete' : ''}`}
                     key={marker.key} style={{ left: `${marker.position}%`, top: `${100 * (bounds.max - marker.value) / (bounds.max - bounds.min)}%` }} />)}
-                  {error && error.type !== 'co2' && isVolume ? <div className="failure-marker" style={{ left: errorPosition }}><span>Simulation Failed · {error.timeSeconds.toFixed(2)} s</span></div> : null}
+                  {error && error.type !== 'co2' && error.type !== 'circulatory-collapse' && isVolume ? <div className="failure-marker" style={{ left: errorPosition }}><span>Simulation Failed · {error.timeSeconds.toFixed(2)} s</span></div> : null}
                   {!path ? <div className="chart-empty"><span className="empty-wave-icon">∿</span><span>Start simulation to generate this trace</span></div> : null}
                 </div>
               </div>
@@ -363,6 +365,7 @@ export function WaveformPanel({
               {breakdown ? <PressureComponents breakdown={breakdown} index={selectedPressureIndex} end={windowEndSeconds} /> : null}
             </article>
           );
+          return isPressure && pressureCompanion ? <div className="preload-pressure-pair" key={wave.key}>{card}{pressureCompanion}</div> : card;
         })}
         {physicsOverlay?.circuit?.valveOpening ? (
           <article className="wave-card" aria-label="Expiratory valve opening">
