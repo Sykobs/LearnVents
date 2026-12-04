@@ -82,14 +82,46 @@ try {
 
   await command('Runtime.enable');
   await command('Emulation.setDeviceMetricsOverride', { width: 375, height: 850, deviceScaleFactor: 1, mobile: false });
-  await waitFor('document.querySelectorAll(".scenario-track").length === 3');
+  await waitFor('document.querySelectorAll("[role=tab]").length === 3');
+  const visibleCards = (count) => waitFor('document.querySelectorAll(".catalogue-grid .scenario-card").length === ' + count);
+  const gridColumns = () => evaluate('getComputedStyle(document.querySelector(".catalogue-grid")).gridTemplateColumns.split(" ").length');
+  const filter = (level) => evaluate(`(() => {
+    const control = document.querySelector('.catalogue-filter select');
+    control.value = ${JSON.stringify(level)};
+    control.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  assert.deepEqual(await evaluate('[...document.querySelectorAll("[role=tab]")].map(tab => tab.textContent.trim())'),
+    ['Quizzes (5)', 'Assessed Simulations (4)', 'Focused Simulations (11)']);
+  await visibleCards(5);
+  assert.equal(await gridColumns(), 1);
   assert.equal(await evaluate('document.documentElement.clientWidth === document.documentElement.scrollWidth'), true);
-  await waitFor('!document.querySelector(".track-tutorial button:last-child").disabled');
-  await evaluate('document.querySelector(".track-tutorial button:last-child").click()');
-  await waitFor('document.querySelector(".track-tutorial ol").scrollLeft > 20');
-  assert.equal(await evaluate('getComputedStyle(document.querySelector(".track-tutorial li"), "::after").borderTopStyle'), 'dotted');
+  await command('Emulation.setDeviceMetricsOverride', { width: 768, height: 900, deviceScaleFactor: 1, mobile: false });
+  assert.equal(await gridColumns(), 2);
+  await command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  assert.equal(await gridColumns(), 3);
+  for (const [level, count] of [['Foundational', 1], ['Intermediate', 2], ['Advanced', 1], ['Beginner', 1]]) {
+    await filter(level);
+    await visibleCards(count);
+    assert.equal(await evaluate(`[...document.querySelectorAll(".scenario-card-difficulty")].every(badge => badge.textContent === ${JSON.stringify(level)})`), true);
+  }
+  await evaluate('document.querySelector("#tutorial-tab").focus()');
+  await command('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+  await waitFor('document.activeElement.id === "assessed-tab" && document.activeElement.getAttribute("aria-selected") === "true"');
+  await waitFor('document.querySelector(".catalogue-empty")');
+  await click('Show all levels');
+  await visibleCards(4);
+  await filter('Advanced');
+  await visibleCards(3);
+  await click('Focused Simulations');
+  await visibleCards(11);
+  assert.equal(await evaluate('Boolean(document.querySelector(".catalogue-filter"))'), false);
+  await waitFor('document.querySelector(".demonstrator-catalogue a")');
 
-  await evaluate('document.querySelector(".track-tutorial a").click()');
+  await click('Quizzes');
+  await filter('');
+  await visibleCards(5);
+  await command('Emulation.setDeviceMetricsOverride', { width: 375, height: 850, deviceScaleFactor: 1, mobile: false });
+  await evaluate('document.querySelector("#tutorial-catalogue a").click()');
   await click('Release the hold immediately');
   await waitFor('document.querySelector(".tutorial-feedback")?.textContent.includes("before a settled")');
   await click('Hold until pressure settles');
@@ -113,7 +145,8 @@ try {
   await waitFor('document.activeElement.classList.contains("button-pause")');
 
   await command('Page.navigate', { url: origin + '/learnvents' });
-  await waitFor('document.querySelector(".track-sandbox + .demonstrator-catalogue a")');
+  await click('Focused Simulations');
+  await waitFor('document.querySelector(".demonstrator-catalogue a")');
   await evaluate('document.querySelector(".demonstrator-catalogue a").click()');
   await waitFor('document.querySelector("h1")?.textContent === "Sandbox"');
   assert.equal(await evaluate('Boolean(document.querySelector("dialog[open]"))'), false);
@@ -159,7 +192,7 @@ try {
   assert.equal(await evaluate('Boolean(document.querySelector(".sandbox-display .waveforms-panel"))'), true);
 
   await command('Page.navigate', { url: origin + '/learnvents' });
-  await waitFor('document.querySelector(".demonstrator-catalogue a")');
+  await waitFor('document.querySelector("#tutorial-tab[aria-selected=true]")');
   const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
   assert.equal(targets.some(target => target.title.endsWith('LearnVents Sandbox')), false);
   await command('Browser.close');

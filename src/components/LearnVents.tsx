@@ -1,6 +1,6 @@
 import { lazy, useEffect } from 'react';
 import { libraryPath, type readSiteRoute } from '../siteRoutes';
-import { catalogueTracks, demonstratorCard } from '../suiteCatalog';
+import { catalogueSections, demonstratorCard } from '../suiteCatalog';
 import { ScenarioSelection } from './ScenarioSelection';
 
 const AssessmentRoute = lazy(() => import('./AssessmentRoute'));
@@ -12,7 +12,7 @@ type SuiteRoute = Exclude<ReturnType<typeof readSiteRoute>, { page: 'home' | 'mi
 
 export default function LearnVents({ route }: { route: SuiteRoute }) {
   const card = route.page === 'demonstrator' ? demonstratorCard
-    : route.page === 'library' ? undefined : catalogueTracks.find(({ suite }) => suite === route.page)
+    : route.page === 'library' ? undefined : catalogueSections.find(({ suite }) => suite === route.page)
     ?.cards.find(({ id }) => id === route.id);
   useEffect(() => {
     document.title = card ? card.title + ' - LearnVents'

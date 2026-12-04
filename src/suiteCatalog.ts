@@ -1,71 +1,74 @@
 import type { ScenarioSuite } from './siteRoutes';
 
+export const difficulties = ['Beginner', 'Foundational', 'Intermediate', 'Advanced'] as const;
+export type Difficulty = typeof difficulties[number];
+
 export interface CatalogueCard {
   id: string;
   title: string;
   description: string;
   graphic: string;
-  difficulty?: 'Intermediate' | 'Advanced';
+  difficulty?: Difficulty;
 }
 
 export const demonstratorCard = {
   id: 'demonstrator',
   title: 'Sandbox',
   graphic: 'demonstrator',
-  description: 'Build a patient model for a teaching session and show how ventilator changes affect waveforms, gas exchange and circulation.',
+  description: 'Build a patient model and demonstrate how ventilator changes affect physiology.',
 } satisfies CatalogueCard;
 
 export const tutorialCards = [
-  { id: 'peak-and-plateau', title: 'Peak and plateau pressure', graphic: 'peak-and-plateau',
-    description: 'Predict what happens when inspiratory flow rises, then use a hold to compare peak and plateau pressure.' },
-  { id: 'cuff-leak-or-obstruction', title: 'Cuff leak or ETT obstruction?', graphic: 'cuff-leak-or-obstruction',
-    description: 'Read pressure and volume, inspect the airway and use the next breaths to verify your intervention.' },
-  { id: 'auto-peep', title: 'Auto-PEEP and dynamic hyperinflation', graphic: 'auto-peep',
-    description: 'Shorten expiration in a passive obstructive lung and use an expiratory hold to measure auto-PEEP.' },
-  { id: 'driving-pressure', title: 'Driving pressure', graphic: 'driving-pressure',
-    description: 'Use paired holds to measure driving pressure, then compare two tidal volumes.' },
-  { id: 'breath-timing', title: 'Respiratory rate, inspiratory time and I:E', graphic: 'breath-timing',
-    description: 'Change respiratory rate and inspiratory time in pressure control. Predict what happens to the I:E ratio.' },
+  { id: 'peak-and-plateau', title: 'Peak and plateau pressure', graphic: 'peak-and-plateau', difficulty: 'Foundational',
+    description: 'Change inspiratory flow and compare peak and plateau pressures using holds.' },
+  { id: 'cuff-leak-or-obstruction', title: 'Cuff leak or ETT obstruction?', graphic: 'cuff-leak-or-obstruction', difficulty: 'Intermediate',
+    description: 'Read pressure and volume, inspect the airway, and verify your intervention.' },
+  { id: 'auto-peep', title: 'Auto-PEEP and dynamic hyperinflation', graphic: 'auto-peep', difficulty: 'Advanced',
+    description: 'Shorten expiration and use an expiratory hold to reveal trapped gas.' },
+  { id: 'driving-pressure', title: 'Driving pressure', graphic: 'driving-pressure', difficulty: 'Intermediate',
+    description: 'Measure driving pressure with paired holds and compare two tidal volumes.' },
+  { id: 'breath-timing', title: 'Respiratory rate, inspiratory time and I:E', graphic: 'breath-timing', difficulty: 'Beginner',
+    description: 'Change respiratory rate and inspiratory time to predict the I:E ratio.' },
 ] as const satisfies readonly CatalogueCard[];
 
 export const assessedCards = [
   { id: 'dyssynchrony-assessment', title: 'Troubleshooting Ventilator Dyssynchrony', graphic: 'dyssynchrony-assessment', difficulty: 'Intermediate',
-    description: 'Identify waveform clues across four beds, adjust the ventilator and verify each correction.' },
+    description: 'Read waveform clues across four beds and verify each ventilator adjustment.' },
   { id: 'haemodynamic-deterioration', title: 'Haemodynamic Deterioration', graphic: 'haemodynamic-deterioration', difficulty: 'Advanced',
-    description: 'Recognise falling perfusion after a ventilator change, assess at the bedside and restore circulation.' },
+    description: 'Recognise falling perfusion, assess the patient, and restore circulation after deterioration.' },
   { id: 'ards', title: 'ARDS Following Pneumonia', graphic: 'ards', difficulty: 'Advanced',
-    description: 'Balance lung protection, oxygenation and circulation, then confirm your settings with a hold and an ABG.' },
+    description: 'Balance lung protection, oxygenation and circulation. Confirm settings with an ABG.' },
   { id: 'severe-asthma', title: 'Severe Asthma', graphic: 'severe-asthma', difficulty: 'Advanced',
-    description: 'Reduce dynamic hyperinflation while maintaining effective alveolar ventilation.' },
+    description: 'Reduce dynamic hyperinflation while maintaining effective alveolar ventilation in severe obstruction.' },
 ] as const satisfies readonly CatalogueCard[];
 
 export const sandboxCards = [
   { id: 'linear', title: 'Linear lung and chest wall', graphic: 'linear-thorax',
-    description: 'Explore how lung and chest wall recoil contribute to airway pressure during inflation.' },
+    description: 'Explore how lung and chest wall recoil shape airway pressure during inflation.' },
   { id: 'stiff', title: 'Stiff chest wall', graphic: 'stiff-chest-wall',
-    description: 'Compare plateau and transpulmonary pressures as chest wall stiffness changes.' },
+    description: 'Compare plateau and transpulmonary pressures as the chest wall becomes stiffer.' },
   { id: 'recruitable', title: 'Heterogeneous recruitment', graphic: 'recruitable-lung',
-    description: 'Follow recruitment and derecruitment in three lung regions as you adjust PEEP.' },
+    description: 'Adjust PEEP and track which of three lung regions open or close.' },
   { id: 'closure', title: 'Regional airway closure', graphic: 'airway-closure-asthma',
-    description: 'Compare an expiratory hold with the gas trapped behind a closed regional airway.' },
+    description: 'Use an expiratory hold and compare the gas trapped behind airway closure.' },
   { id: 'circulationRecruitable', title: 'PEEP and circulation · more recruitable', graphic: 'circulation-recruitable',
-    description: 'Explore how recruitment, pulmonary vascular resistance and circulation respond to PEEP.' },
+    description: 'Trace how recruitment and pulmonary vascular resistance affect circulation as PEEP rises.' },
   { id: 'circulationLimited', title: 'PEEP and circulation · less recruitable', graphic: 'circulation-limited',
-    description: 'Observe the circulation when an increase in PEEP recruits less lung.' },
+    description: 'Raise PEEP and observe circulation when little additional lung is recruited.' },
   { id: 'lowVq', title: 'Low V/Q', graphic: 'low-vq',
-    description: 'Compare blood gases before and after an FiO₂ change in a lung with uneven ventilation.' },
+    description: 'Change FiO₂ and compare blood gases in a lung with uneven ventilation.' },
   { id: 'recruitableShunt', title: 'Recruitable shunt', graphic: 'recruitable-shunt',
-    description: 'See how recruitment changes shunt, oxygen delivery and cardiac output.' },
+    description: 'Recruit lung units and observe changes in shunt, oxygen delivery and cardiac output.' },
   { id: 'dyssynchrony', title: 'Ventilator dyssynchrony', graphic: 'sandbox-dyssynchrony',
-    description: 'Explore patient–ventilator dyssynchrony one pattern at a time or in combinations.' },
+    description: 'Explore patient–ventilator dyssynchrony one waveform pattern at a time or in combination.' },
   { id: 'ards', title: 'ARDS Following Pneumonia', graphic: 'ards',
-    description: 'Experiment with PEEP, FiO₂ and lung-protective settings in a recruitable model.' },
+    description: 'Experiment with PEEP, FiO₂ and lung-protective settings in a recruitable lung.' },
   { id: 'asthma', title: 'Severe Asthma', graphic: 'severe-asthma',
-    description: 'Watch fast and slow regions empty as you vary expiratory time and perform holds.' },
+    description: 'Vary expiratory time and use holds to compare fast and slow lung regions.' },
 ] as const satisfies readonly CatalogueCard[];
 
-export const catalogueTracks = [
-  { suite: 'tutorial', title: 'Interactive Tutorials', cards: tutorialCards },
-  { suite: 'assessed', title: 'Assessed Simulations', cards: assessedCards },
-  { suite: 'sandbox', title: 'Focused Simulations', cards: sandboxCards },
-] as const satisfies readonly { suite: ScenarioSuite; title: string; cards: readonly CatalogueCard[] }[];
+export const catalogueSections: readonly { suite: ScenarioSuite; title: string; subtitle: string; cards: readonly CatalogueCard[] }[] = [
+  { suite: 'tutorial', title: 'Quizzes', subtitle: 'Practise with guided waveform exercises.', cards: tutorialCards },
+  { suite: 'assessed', title: 'Assessed Simulations', subtitle: 'Manage a case and review your decisions.', cards: assessedCards },
+  { suite: 'sandbox', title: 'Focused Simulations', subtitle: 'Explore individual ventilation concepts.', cards: sandboxCards },
+];

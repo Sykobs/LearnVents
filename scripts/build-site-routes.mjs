@@ -11,7 +11,7 @@ const server = await createServer({ configFile: false, appType: 'custom',
 
 try {
   const { demonstratorPath, libraryPath, scenarioPath } = await server.ssrLoadModule('/src/siteRoutes.ts');
-  const { catalogueTracks, assessedCards, sandboxCards, tutorialCards, demonstratorCard } = await server.ssrLoadModule('/src/suiteCatalog.ts');
+  const { catalogueSections, assessedCards, sandboxCards, tutorialCards, demonstratorCard } = await server.ssrLoadModule('/src/suiteCatalog.ts');
   const { assessedCases } = await server.ssrLoadModule('/src/scenarios/assessedCases.ts');
   const { sandboxModels } = await server.ssrLoadModule('/src/scenarios/sandboxes.ts');
   const { dyssynchronyEncounters } = await server.ssrLoadModule('/src/scenarios/dyssynchronyAssessment.ts');
@@ -48,7 +48,7 @@ try {
   const routes = [
     [libraryPath, 'LearnVents — ICU ventilator simulation'],
     [demonstratorPath, demonstratorCard.title + ' - LearnVents'],
-    ...catalogueTracks.flatMap(({ suite, cards }) => cards.map(({ id, title }) => [scenarioPath(suite, id), title + ' - LearnVents'])),
+    ...catalogueSections.flatMap(({ suite, cards }) => cards.map(({ id, title }) => [scenarioPath(suite, id), title + ' - LearnVents'])),
   ];
   for (const [route, title] of routes) {
     const directory = join(dist, route.slice(1));
