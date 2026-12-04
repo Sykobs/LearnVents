@@ -656,7 +656,6 @@ export interface ArdsCaseMeasurements {
 
 export interface PreloadAssessmentRules {
   challengePeepCmH2O: number;
-  challengeStartSeconds: number;
   assessmentSeconds: number;
   minimumMapMmHg: number;
   minimumOutputFraction: number;

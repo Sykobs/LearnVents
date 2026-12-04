@@ -31,18 +31,15 @@ describe('preload-sensitive assessed case', () => {
     const engine = new SimulationEngine(scenario);
     expect(engine.getSnapshot(false).activeSettings.peepCmH2O).toBe(5);
     expect(engine.checkPreloadPatient('patient')).toBeNull();
-    engine.start();
     expect(() => engine.updateSettings({ highPressureAlarmCmH2O: 15 })).toThrow('The planned PEEP increase conflicts');
-    engine.advance(2);
-    expect(engine.getSnapshot(false).activeSettings.peepCmH2O).toBe(5);
+    engine.start();
     expect(engine.getSnapshot(false).cardiovascular!.meanArterialPressureMmHg).toBeGreaterThan(rules.minimumMapMmHg);
-    engine.advance(1.1);
     expect(engine.getSnapshot(false).activeSettings.peepCmH2O).toBe(rules.challengePeepCmH2O);
     engine.advance(1);
     const early = engine.getSnapshot(false);
     expect(early.cardiovascular!.venousReturnLpm).toBeLessThan(before.venousReturnLpm * 0.25);
     expect(early.cardiovascular!.cardiacOutputLpm).toBeGreaterThan(before.cardiacOutputLpm * 0.9);
-    engine.advance(5.9);
+    engine.advance(9);
     const later = engine.getSnapshot(false);
     expect(later.cardiovascular!.meanArterialPressureMmHg).toBeLessThan(rules.failureMapMmHg);
     expect(later.activeEquipmentAlarms).toContain('low-map');
@@ -105,7 +102,7 @@ describe('preload-sensitive assessed case', () => {
     expect(result.success!.preload!.lowestMap.mapMmHg).toBeLessThan(52);
     expect(result.success!.preload!.final.mapMmHg).toBeGreaterThanOrEqual(65);
     expect(result.success!.preload!.timeline).toEqual(expect.arrayContaining([
-      expect.objectContaining({ timeSeconds: rules.challengeStartSeconds, peepCmH2O: rules.challengePeepCmH2O }),
+      expect.objectContaining({ timeSeconds: 0, peepCmH2O: rules.challengePeepCmH2O }),
     ]));
     expect(engine.continueInSandbox()).toBe(true);
     engine.updateSettings({ peepCmH2O: rules.challengePeepCmH2O });

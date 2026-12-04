@@ -376,7 +376,7 @@ export function WaveformPanel({
               {breakdown ? <PressureComponents breakdown={breakdown} index={selectedPressureIndex} end={windowEndSeconds} /> : null}
             </article>
           );
-          return isPressure && pressureCompanion ? <div className="preload-pressure-pair" key={wave.key}>{card}{pressureCompanion}</div> : card;
+          return isPressure && pressureCompanion ? <div className="preload-pressure-pair" key={wave.key}>{pressureCompanion}{card}</div> : card;
         })}
         {physicsOverlay?.circuit?.valveOpening ? (
           <article className="wave-card" aria-label="Expiratory valve opening">

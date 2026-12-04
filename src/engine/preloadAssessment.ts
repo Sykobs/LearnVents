@@ -2,7 +2,6 @@ import type { PreloadAssessmentRules, PreloadAssessmentState, PreloadBedsideChec
   PreloadDebrief, SimulationError } from '../domain';
 
 export class PreloadAssessment {
-  private challengeStarted = false;
   private stabilitySeconds = 0;
   private breathSeconds = 0;
   private unsafeSeconds = 0;
@@ -51,16 +50,6 @@ export class PreloadAssessment {
   }
 
   escalate(time: number): void { this.escalationAt ??= time; }
-
-  get pendingChallengePeep(): number | undefined {
-    return this.challengeStarted ? undefined : this.rules.challengePeepCmH2O;
-  }
-
-  startChallenge(time: number): boolean {
-    if (this.challengeStarted || time + 1e-8 < this.rules.challengeStartSeconds) return false;
-    this.challengeStarted = true;
-    return true;
-  }
 
   checkPeepAdjustment(timeSeconds: number): SimulationError | null {
     if (this.escalationAt !== null || this.latest.mapMmHg >= this.rules.minimumMapMmHg) return null;

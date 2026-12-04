@@ -86,7 +86,7 @@ function PreloadBriefing({ scenario, onBegin, onBack, preloadBaseline }: Briefin
         <BriefingPatientProfile scenario={scenario} />
         <div className="briefing-section">
           <h3>Handover before the change</h3>
-          <p>Set PEEP is {scenario.initialSettings.peepCmH2O} cmH₂O, with an increase to {rules.challengePeepCmH2O} cmH₂O planned.
+          <p>Set PEEP was increased from {scenario.initialSettings.peepCmH2O} to {rules.challengePeepCmH2O} cmH₂O.
             FiO₂ is {scenario.initialSettings.fio2Percent}%.</p>
           {preloadBaseline ? <p>Before the increase, MAP was {preloadBaseline.mapMmHg.toFixed(0)} mmHg, cardiac output was{' '}
             {preloadBaseline.cardiacOutputLpm.toFixed(1)} L/min and SpO₂ was {preloadBaseline.spO2Percent?.toFixed(0)}%.</p> : null}

@@ -33,7 +33,7 @@ export const preloadSensitivityModel: SimulationScenario = {
   autoPeepSafetyRules: { ...base.autoPeepSafetyRules, terminalPplatCmH2O: 40, enforceRegionalDistension: false },
   scriptedObservations: [{
     id: 'handover', label: 'Handover',
-    text: 'You take over care of an intubated postoperative patient with recent fluid losses. A PEEP increase is planned to improve oxygenation. Watch how the patient responds as the monitors update.',
+    text: 'You take over care of an intubated postoperative patient with recent fluid losses. PEEP was increased just before handover to improve oxygenation. Watch how the patient responds as the monitors update.',
   }],
   learningObjectives: [
     'Recognise falling perfusion after an increase in positive-pressure ventilation.',
@@ -46,7 +46,7 @@ export const preloadSensitivityScenario: SimulationScenario = {
   ...preloadSensitivityModel,
   regionalInitialState,
   preloadAssessment: {
-    challengePeepCmH2O: 19, challengeStartSeconds: 3, assessmentSeconds: 30, minimumMapMmHg: 65, minimumOutputFraction: 0.9,
+    challengePeepCmH2O: 19, assessmentSeconds: 30, minimumMapMmHg: 65, minimumOutputFraction: 0.9,
     minimumSpO2Percent: 92, minimumPH: 7.25,
     minimumDeliveredVolumeL: 0.26, minimumExpiredMinuteVentilationLpm: 4,
     failureMapMmHg: 52, failureOutputFraction: 0.7, unsafeSeconds: 16, stabilitySeconds: 30,
