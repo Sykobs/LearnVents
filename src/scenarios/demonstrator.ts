@@ -120,7 +120,7 @@ export function demonstratorPreset(preset: Preset = 'linear'): DemonstratorConfi
       exchangeConductanceLpm: model.regionalExchangeConductanceLpm ?? 24 },
     circulationEnabled: true,
     circulation: { heartRateBpm: 75, restingCardiacOutputLpm: 5, pulmonaryResistanceMmHgPerLpm: 1.8,
-      ...model.cardiovascular, initialVenousVolumeDeficitL: model.cardiovascular?.initialVenousVolumeDeficitL ?? 0 },
+      ...model.cardiovascular, initialVenousVolumeDeficitL: model.cardiovascular?.initialVenousVolumeDeficitL ?? (preset === 'linear' ? 0.35 : 0) },
     oxygenationEnabled: true,
     oxygenation: { hemoglobinGdl: model.bloodGas?.hemoglobinGdl ?? 13,
       oxygenDemandMlPerMinute: model.bloodGas?.oxygenDemandMlPerMinute ?? 230 },

@@ -4,6 +4,23 @@ import { createDemonstrator, demonstratorInitialEffort, demonstratorInitialSetti
   demonstratorPresets, newDemonstratorRegion } from './demonstrator';
 
 describe('educator demonstrator', () => {
+  it('maintains MAP above 65 at low PEEP and drops into the 50s at PEEP 20', () => {
+    const { engine } = createDemonstrator(demonstratorPreset());
+    engine.start();
+    const mapAtPeep = (peepCmH2O: number) => {
+      engine.updateSettings({ peepCmH2O });
+      engine.advance(30);
+      return engine.getSnapshot(false).cardiovascular!.meanArterialPressureMmHg;
+    };
+    for (const peep of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9.99]) {
+      expect(mapAtPeep(peep), `MAP at PEEP ${peep}`).toBeGreaterThan(65);
+    }
+    const highPeepMap = mapAtPeep(20);
+    expect(highPeepMap).toBeGreaterThanOrEqual(50);
+    expect(highPeepMap).toBeLessThan(60);
+    expect(mapAtPeep(9)).toBeGreaterThan(65);
+  }, 20_000);
+
   it.each(demonstratorPresets)('runs the $label template with measured ventilation and a patient monitor', ({ id }) => {
     const { engine } = createDemonstrator(demonstratorPreset(id));
     engine.start();
