@@ -15,7 +15,7 @@ export const patternLabels: Record<DyssynchronyPattern, string> = {
 export const waveformClues: Record<WaveformClue, string> = {
   'inspiratory-dip': 'Airway pressure dips during inspiration while set flow continues.',
   'paired-inflations': 'Two inflations follow close together with little exhalation between them.',
-  'missed-deflection': 'A pressure or flow deflection during expiration is followed by no assisted breath.',
+  'missed-deflection': 'A pressure or flow deflection during expiration does not trigger an inspiratory cycle.',
   'pulse-linked': 'Small, regularly spaced deflections precede extra breaths and match the pulse interval.',
 };
 
@@ -35,6 +35,7 @@ export interface DyssynchronyEncounter {
   patterns: readonly DyssynchronyPattern[];
   clues: readonly WaveformClue[];
   explanation: string;
+  recordInitialObservation?: boolean;
 }
 
 const title = 'Troubleshooting Ventilator Dyssynchrony';
@@ -90,15 +91,16 @@ export const dyssynchronyEncounters: readonly DyssynchronyEncounter[] = [
   },
   {
     label: 'Bed 4',
+    recordInitialObservation: true,
     handover: 'A post-operative patient on pressure support has intermittent visible inspiratory efforts. The pulse is regular at 75/min. Compare the timing of the small waveform deflections with the pulse and with the delivered breaths.',
     scenario: forAssessment({
       ...cardiacAutoTriggerScenario,
       initialSettings: { ...cardiacAutoTriggerScenario.initialSettings,
-        ventilation: { ...mixedMode, trigger: { kind: 'flow', thresholdLps: 2 / 60 } } },
-      spontaneousBreathing: { ...cardiacAutoTriggerScenario.spontaneousBreathing!, inspiratoryEffortCmH2O: 7 },
+        ventilation: { ...mixedMode, expiratoryTriggerPercent: 24, trigger: { kind: 'flow', thresholdLps: 2.15 / 60 } } },
+      spontaneousBreathing: { ...cardiacAutoTriggerScenario.spontaneousBreathing!, respiratoryRateBpm: 12, inspiratoryEffortCmH2O: 7 },
     }, 'dyssynchrony-assessment-mixed'),
     patterns: ['auto-trigger', 'ineffective-trigger'],
     clues: ['pulse-linked', 'missed-deflection'],
-    explanation: 'Cardiac oscillations sometimes crossed the flow-trigger threshold. Other visible efforts went unassisted. A suitable trigger discriminates between these signals while maintaining ventilation.',
+    explanation: 'In the opening recording, some breaths follow cardiac oscillations without patient effort. A separate expiratory deflection occurs during a patient effort without starting inspiration. A suitable trigger discriminates between these signals while maintaining ventilation.',
   },
 ];

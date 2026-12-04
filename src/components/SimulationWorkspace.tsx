@@ -87,6 +87,8 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   const [reducedPace, setReducedPace] = useState(false);
   const [briefingOpen, setBriefingOpen] = useState(!teachingMode);
   const [assessment, setAssessment] = useState<DyssynchronyAssessmentRecord | null>(null);
+  const openingObservation = useRef<SimulationState | null>(null);
+  const recordInitialObservation = assessedDyssynchrony?.encounter.recordInitialObservation;
   const [bloodGases, setBloodGases] = useState<readonly BloodGasSample[]>([]);
   const [openBloodGas, setOpenBloodGas] = useState<BloodGasSample | null>(null);
   const plannedTiming = useMemo(() => calculateBreathTiming(session.settings), [session.settings]);
@@ -111,6 +113,10 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
     const { loops, regions } = visible.current;
     const { regions: regionalTrace, physics, pressureBreakdown } = overlayRef.current;
     const next = engine.getSnapshot(regionalTrace || physics, forceDetails || loops, pressureBreakdown, forceDetails || regions, false);
+    if (recordInitialObservation && !openingObservation.current && next.simulationTimeSeconds >= assessmentObservationSeconds) {
+      openingObservation.current = { ...next, simulationTimeSeconds: assessmentObservationSeconds,
+        waveforms: engine.captureWaveforms(0, assessmentObservationSeconds) };
+    }
     setSession(next);
     monitor.publish(next);
     if (forceDetails || loops || regions) setPanelDetails((current) => ({
@@ -121,7 +127,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
         perfusion: next.cardiovascular?.regions, oxygenation: next.oxygenation?.regions,
       } : {}),
     }));
-  }, [engine, monitor]);
+  }, [engine, monitor, recordInitialObservation]);
 
   useEffect(() => {
     if (typeof Worker === 'undefined') return;
@@ -275,6 +281,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   const reset = () => {
     engine.reset();
     setAssessment(null);
+    openingObservation.current = null;
     setEffortError(null);
     setShowBreathingMarkers(false);
     setBloodGases([]);
@@ -287,7 +294,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
     setBriefingOpen(!teachingMode);
   };
   const submitAssessment = (patterns: readonly DyssynchronyPattern[], clues: readonly WaveformClue[]) => {
-    const before = engine.getSnapshot(false, false);
+    const before = openingObservation.current ?? engine.getSnapshot(false, false);
     if (assessment || before.simulationTimeSeconds < assessmentObservationSeconds) return;
     setAssessment({ patterns, clues, before });
     engine.beginDyssynchronyVerification();

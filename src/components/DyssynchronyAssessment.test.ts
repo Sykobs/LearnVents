@@ -31,9 +31,16 @@ it('reveals the before and after waveform replays and scores the waveform assess
   const attempt = { encounter, patterns: encounter.patterns, clues: encounter.clues, before: captured, after: captured };
   const wrongClue = renderToStaticMarkup(createElement(DyssynchronyDebrief,
     { attempt: { ...attempt, clues: ['missed-deflection'] }, actions: null }));
-  expect(wrongClue).toContain('Review the pattern or the supporting waveform findings');
+  expect(wrongClue).toContain('Correct pattern and incorrect supporting evidence');
+  const wrongPattern = renderToStaticMarkup(createElement(DyssynchronyDebrief,
+    { attempt: { ...attempt, patterns: ['double-trigger'] }, actions: null }));
+  expect(wrongPattern).toContain('Incorrect pattern and correct supporting evidence');
+  const neither = renderToStaticMarkup(createElement(DyssynchronyDebrief,
+    { attempt: { ...attempt, patterns: ['double-trigger'], clues: ['missed-deflection'] }, actions: null }));
+  expect(neither).toContain('Incorrect pattern and incorrect supporting evidence');
   const review = renderToStaticMarkup(createElement(DyssynchronyDebrief, { attempt, actions: null }));
   expect(review).toContain('Correct pattern and supporting evidence');
+  expect(review.indexOf('Your answer')).toBeLessThan(review.indexOf('Correct answer'));
   expect(review).toContain('Correction was not verified');
   expect(review).toContain('Shading shows the duration of patient effort');
   expect(review).toContain('Before adjustments');

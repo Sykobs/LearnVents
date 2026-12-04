@@ -17,7 +17,7 @@ describe.each([0.01, 0.005])('assessed encounters at a %s s engine step', (step)
   ] as const)('requires genuine bedside correction for $label', (encounter, settings: Partial<VentilatorSettings>, startingProblem) => {
     const engine = new SimulationEngine(encounter.scenario, false, step);
     engine.start();
-    engine.advance(14);
+    engine.advance(16);
     const initial = outcome(engine);
     expect(initial[startingProblem]).toBeGreaterThan(0);
     if (encounter === mixed) expect(initial.unassistedEfforts).toBeGreaterThan(0);
@@ -36,6 +36,31 @@ describe.each([0.01, 0.005])('assessed encounters at a %s s engine step', (step)
     engine.updateSettings({ peepCmH2O: engine.getSnapshot(false, false).settings.peepCmH2O + 1 });
     expect(outcome(engine).passed).toBe(false);
     expect(outcome(engine).observedEfforts).toBe(0);
+  });
+
+  it('records pulse-linked auto-triggering and a separate missed effort in the first ten seconds of Bed 4', () => {
+    const engine = new SimulationEngine(mixed.scenario, false, step);
+    engine.start();
+    engine.advance(10);
+    const state = snapshot(engine);
+    const { events, dyssynchrony } = state.spontaneousBreathing!;
+    const { breaths, efforts, events: findings } = dyssynchrony!;
+    const heartbeats = events.filter(({ kind }) => kind === 'heartbeat');
+    expect(breaths.some((breath) => breath.origin === 'trigger' && breath.effortId === null && heartbeats.some((beat) => {
+      const delay = breath.timeSeconds - beat.timeSeconds;
+      return delay >= 0 && delay < 0.25;
+    }))).toBe(true);
+
+    const intervals = breaths.slice(1).map((breath, index) => breath.timeSeconds - breaths[index].timeSeconds);
+    expect(intervals.length).toBeGreaterThanOrEqual(2);
+    expect(Math.max(...intervals) - Math.min(...intervals)).toBeGreaterThan(0.5);
+
+    const missedEffort = efforts.find((effort) => findings.some((event) =>
+      event.kind === 'ineffective-trigger' && event.effortId === effort.id))!;
+    expect(missedEffort.endSeconds).not.toBeNull();
+    expect(breaths.some(({ timeSeconds }) => timeSeconds >= missedEffort.startSeconds && timeSeconds <= missedEffort.endSeconds!)).toBe(false);
+    const effortPressure = engine.captureWaveforms(missedEffort.startSeconds, missedEffort.endSeconds!).pressureCmH2O;
+    expect(Math.min(...effortPressure.map(({ value }) => value))).toBeLessThan(state.activeSettings.peepCmH2O - 0.1);
   });
 
   it('distinguishes resolution of double triggering from volume-safe correction', () => {

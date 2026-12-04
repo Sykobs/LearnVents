@@ -210,8 +210,18 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .dyssynchrony-choices label { display: flex; align-items: baseline; gap: .5rem; cursor: pointer; }
 .dyssynchrony-choices input { flex: none; accent-color: #5de0ba; }
 .dialog-card.dyssynchrony-review-dialog { width: min(66rem, 100%); }
-.dyssynchrony-review-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: .75rem; }
-.dyssynchrony-review-grid > div { display: grid; align-content: start; gap: .55rem; padding: 1rem; border: 1px solid var(--line); border-radius: .75rem; }
+.dyssynchrony-review-result { margin: .45rem 0 .8rem; font-size: 1.15rem; }
+.dyssynchrony-review-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.dyssynchrony-answer, .dyssynchrony-correction { padding: .85rem 1rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--panel); }
+.dyssynchrony-answer { display: grid; grid-row: span 3; grid-template-rows: subgrid; align-items: start; }
+.dyssynchrony-answer h4, .dyssynchrony-correction h3 { margin: 0; color: var(--mint); }
+.dyssynchrony-review-explanation { margin: .8rem 0; }
+.dyssynchrony-correction { display: grid; gap: .35rem; }
+.dyssynchrony-correction p, .dyssynchrony-correction ul { margin: 0; }
+@media (max-width: 560px) {
+  .dyssynchrony-review-grid { grid-template-columns: minmax(0, 1fr); }
+  .dyssynchrony-answer { grid-row: auto; grid-template-rows: auto; gap: .55rem; }
+}
 .dyssynchrony-review-grid ul { margin: 0; padding-inline-start: 1.2rem; }
 .dyssynchrony-review-traces { margin-block: 1rem .65rem; }
 .dyssynchrony-review-traces [aria-pressed="true"] { border-color: #5de0ba; color: #a9f1df; }
@@ -249,6 +259,12 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .ventilator-alarm-limits { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr)); gap: .65rem; min-width: 0; margin: .15rem 0 0; padding: .45rem .75rem .75rem; border: 1px solid var(--line); border-radius: .65rem; }
 .ventilator-alarm-pair { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
 .psv-settings > .regional-toggle, .psv-settings > .regional-note { grid-column: 1 / -1; margin: .1rem 0; }
+.psv-settings { align-items: start; }
+.psv-settings > .ventilator-number-field,
+.psv-settings > .ventilator-number { align-self: stretch; }
+.psv-settings > .ventilator-number-field { display: grid; grid-template-rows: 1fr auto; }
+.psv-settings > .ventilator-number-field > .ventilator-number,
+.psv-settings > .ventilator-number { grid-template-rows: 1fr auto; align-content: stretch; }
 .patient-drive-settings { margin: .9rem 0 0; }
 .psv-status { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem 1rem; padding: .7rem 1rem; border: 1px solid var(--line); border-radius: .65rem; color: var(--muted); background: #121e2b; }
 .psv-status strong { color: var(--mint); font-size: .95rem; }

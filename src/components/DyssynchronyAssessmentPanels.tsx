@@ -199,26 +199,38 @@ export function DyssynchronyDebrief({ attempt, actions }: { attempt: Dyssynchron
   const result = after.dyssynchronyAssessment!;
   const findings = verificationFindings(result, encounter.scenario.dyssynchronyAssessment!.minimumInspiredMinuteVentilationLpm);
   const changes = changedSettings(before.activeSettings, after.activeSettings);
+  const patternCorrect = matchChoices(attempt.patterns, encounter.patterns);
+  const evidenceCorrect = matchChoices(attempt.clues, encounter.clues);
+  const assessmentResult = patternCorrect && evidenceCorrect ? 'Correct pattern and supporting evidence'
+    : (patternCorrect ? 'Correct pattern' : 'Incorrect pattern') + ' and ' +
+      (evidenceCorrect ? 'correct supporting evidence' : 'incorrect supporting evidence');
+
   return <AssessmentDialog title={encounter.label + ' debrief'} kicker="Encounter review" wide actions={actions}>
+    <h3 className="dyssynchrony-review-result">{assessmentResult}</h3>
     <div className="dyssynchrony-review-grid">
-      <div>
-        <h3>Waveform assessment</h3>
-        <p>{assessmentCorrect(attempt) ? 'Correct pattern and supporting evidence.' : 'Review the pattern or the supporting waveform findings.'}</p>
-        <p><strong>Patterns you identified</strong> · {attempt.patterns.map((key) => patternLabels[key]).join(', ')}</p>
-        <p><strong>Modelled pattern</strong> · {encounter.patterns.map((key) => patternLabels[key]).join(', ')}</p>
-        <p><strong>Your waveform evidence</strong> · {attempt.clues.map((key) => waveformClues[key]).join(' ')}</p>
-        <p>{encounter.explanation}</p>
-        <h3>Supporting waveform evidence</h3>
-        <ul>{encounter.clues.map((key) => <li key={key}>{waveformClues[key]}</li>)}</ul>
-      </div>
-      <div>
-        <h3>Correction</h3>
-        <p>{result.passed ? 'Verified across three consecutive patient efforts.' : 'Correction was not verified on the submitted settings.'}</p>
-        {result.inspiredMinuteVentilationLpm !== null ? <p>Inspired ventilation · {result.inspiredMinuteVentilationLpm.toFixed(1)} L/min</p> : null}
-        {findings.length ? <ul>{findings.map((item) => <li key={item}>{item}</li>)}</ul> : null}
-        {changes.length ? <><h3>Settings applied</h3><ul>{changes.map((item) => <li key={item}>{item}</li>)}</ul></> : <p>No ventilator setting changes applied.</p>}
-      </div>
+      {[
+        { title: 'Your answer', patterns: attempt.patterns, clues: attempt.clues },
+        { title: 'Correct answer', patterns: encounter.patterns, clues: encounter.clues },
+      ].map(({ title, patterns, clues }) => <div className="dyssynchrony-answer" key={title}>
+        <h4>{title}</h4>
+        <div>
+          <p><strong>Pattern</strong></p>
+          <ul>{patterns.map((key) => <li key={key}>{patternLabels[key]}</li>)}</ul>
+        </div>
+        <div>
+          <p><strong>Supporting waveform evidence</strong></p>
+          <ul>{clues.map((key) => <li key={key}>{waveformClues[key]}</li>)}</ul>
+        </div>
+      </div>)}
     </div>
+    <p className="dyssynchrony-review-explanation">{encounter.explanation}</p>
+    <section className="dyssynchrony-correction">
+      <h3>Correction</h3>
+      <p>{result.passed ? 'Verified across three consecutive patient efforts.' : 'Correction was not verified on the submitted settings.'}</p>
+      {result.inspiredMinuteVentilationLpm !== null ? <p>Inspired ventilation · {result.inspiredMinuteVentilationLpm.toFixed(1)} L/min</p> : null}
+      {findings.length ? <ul>{findings.map((item) => <li key={item}>{item}</li>)}</ul> : null}
+      {changes.length ? <><h3>Settings applied</h3><ul>{changes.map((item) => <li key={item}>{item}</li>)}</ul></> : <p>No ventilator setting changes applied.</p>}
+    </section>
     <div className="dyssynchrony-panel-actions dyssynchrony-review-traces" role="group" aria-label="Waveform comparison">
       <button type="button" className="button button-secondary" aria-pressed={trace === 'before'} onClick={() => setTrace('before')}>Before adjustments</button>
       <button type="button" className="button button-secondary" aria-pressed={trace === 'after'} onClick={() => setTrace('after')}>After adjustments</button>
