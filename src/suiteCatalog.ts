@@ -5,6 +5,7 @@ export interface CatalogueCard {
   title: string;
   description: string;
   graphic: string;
+  difficulty?: 'Intermediate' | 'Advanced';
 }
 
 export const demonstratorCard = {
@@ -22,13 +23,13 @@ export const tutorialCards = [
 ] as const satisfies readonly CatalogueCard[];
 
 export const assessedCards = [
-  { id: 'dyssynchrony-assessment', title: 'Troubleshooting Ventilator Dyssynchrony', graphic: 'dyssynchrony-assessment',
+  { id: 'dyssynchrony-assessment', title: 'Troubleshooting Ventilator Dyssynchrony', graphic: 'dyssynchrony-assessment', difficulty: 'Intermediate',
     description: 'Identify waveform clues across four beds, adjust the ventilator and verify each correction.' },
-  { id: 'haemodynamic-deterioration', title: 'Haemodynamic Deterioration', graphic: 'haemodynamic-deterioration',
+  { id: 'haemodynamic-deterioration', title: 'Haemodynamic Deterioration', graphic: 'haemodynamic-deterioration', difficulty: 'Advanced',
     description: 'Recognise falling perfusion after a ventilator change, assess at the bedside and restore circulation.' },
-  { id: 'ards', title: 'ARDS Following Pneumonia', graphic: 'ards',
+  { id: 'ards', title: 'ARDS Following Pneumonia', graphic: 'ards', difficulty: 'Advanced',
     description: 'Balance lung protection, oxygenation and circulation, then confirm your settings with a hold and an ABG.' },
-  { id: 'severe-asthma', title: 'Severe Asthma', graphic: 'severe-asthma',
+  { id: 'severe-asthma', title: 'Severe Asthma', graphic: 'severe-asthma', difficulty: 'Advanced',
     description: 'Reduce dynamic hyperinflation while maintaining effective alveolar ventilation.' },
 ] as const satisfies readonly CatalogueCard[];
 

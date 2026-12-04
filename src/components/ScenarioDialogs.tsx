@@ -102,7 +102,6 @@ function PreloadBriefing({ scenario, onBegin, onBack, preloadBaseline }: Briefin
         </div>
         <div className="briefing-section">
           <h3>Failure conditions</h3>
-          <p>Call the ICU team before adjusting PEEP if MAP falls below {rules.minimumMapMmHg} mmHg.</p>
           <p>You have {rules.assessmentSeconds} seconds to assess the patient before the collapse timer can start. Alarms stay active.</p>
           <p>After that, the scenario ends if MAP stays below {rules.failureMapMmHg} mmHg and cardiac output stays below{' '}
             {rules.failureOutputFraction * 100}% of baseline for {rules.unsafeSeconds} continuous seconds.
@@ -221,7 +220,7 @@ export function SimulationErrorModal({ error, onRetry }: FailureProps) {
             </div>
           ) : error.type === 'failure-to-escalate' ? <div className="failure-details">
             <h3>Failure to escalate</h3>
-            <p>Failure to escalate: You adjusted the PEEP on a deteriorating patient without first seeking medical advice.</p>
+            <p>You adjusted the PEEP on a deteriorating patient without first seeking medical advice.</p>
             <PreloadOutcomeDetails result={error.preload} />
           </div> : error.type === 'circulatory-collapse' ? <div className="failure-details">
             <h3>Circulatory collapse</h3>

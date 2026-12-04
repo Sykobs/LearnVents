@@ -96,6 +96,9 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .scenario-glyph-solid { fill: currentColor; }
 .scenario-card-copy { min-width: 0; padding: 0 .1rem; }
 .scenario-card-copy h3 { margin: 0; color: #f0f4fa; font-size: 1.02rem; font-weight: 680; line-height: 1.2; }
+.scenario-card-difficulty { display: inline-block; margin-top: .35rem; font-size: .78rem; font-weight: 680; }
+.scenario-card-difficulty[data-difficulty="Intermediate"] { color: #f7d66d; }
+.scenario-card-difficulty[data-difficulty="Advanced"] { color: #ff929b; }
 .scenario-card-copy p { margin: .35rem 0 0; color: var(--muted); font-size: .82rem; line-height: 1.36; }
 .arrow-circle { width: 1.75rem; height: 1.75rem; display: grid; place-items: center; align-self: end; border-radius: 50%; color: var(--track-accent); border: 1px solid var(--line); }
 .demonstrator-catalogue { --track-accent: #acb9ff; border-top: 1px solid var(--line); }

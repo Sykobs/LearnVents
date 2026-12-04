@@ -9,6 +9,7 @@ function ScenarioCard({ card, href }: { card: CatalogueCard; href: string }) {
     <div className="scenario-card-graphic"><ScenarioCardIcon scenarioId={card.graphic} /></div>
     <div className="scenario-card-copy">
       <h3>{card.title}</h3>
+      {card.difficulty ? <span className="scenario-card-difficulty" data-difficulty={card.difficulty}>{card.difficulty}</span> : null}
       <p>{card.description}</p>
     </div>
     <span className="arrow-circle" aria-hidden="true">→</span>
