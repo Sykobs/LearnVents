@@ -82,7 +82,7 @@ try {
 
   await command('Runtime.enable');
   await command('Emulation.setDeviceMetricsOverride', { width: 375, height: 850, deviceScaleFactor: 1, mobile: false });
-  await waitFor('document.querySelectorAll("[role=tab]").length === 3');
+  await waitFor('document.querySelectorAll("[role=tab]").length === 4');
   const visibleCards = (count) => waitFor('document.querySelectorAll(".catalogue-grid .scenario-card").length === ' + count);
   const gridColumns = () => evaluate('getComputedStyle(document.querySelector(".catalogue-grid")).gridTemplateColumns.split(" ").length');
   const filter = (level) => evaluate(`(() => {
@@ -91,7 +91,7 @@ try {
     control.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
   assert.deepEqual(await evaluate('[...document.querySelectorAll("[role=tab]")].map(tab => tab.textContent.trim())'),
-    ['Quizzes (5)', 'Assessed Simulations (4)', 'Focused Simulations (11)']);
+    ['Quizzes (5)', 'Assessed Simulations (4)', 'Focused Simulations (11)', 'Sandbox (1)']);
   await visibleCards(5);
   assert.equal(await gridColumns(), 1);
   assert.equal(await evaluate('document.documentElement.clientWidth === document.documentElement.scrollWidth'), true);
@@ -115,7 +115,8 @@ try {
   await click('Focused Simulations');
   await visibleCards(11);
   assert.equal(await evaluate('Boolean(document.querySelector(".catalogue-filter"))'), false);
-  await waitFor('document.querySelector(".demonstrator-catalogue a")');
+  await click('Sandbox (1)');
+  await waitFor('document.querySelector("#demonstrator-catalogue a")');
 
   await click('Quizzes');
   await filter('');
@@ -146,8 +147,9 @@ try {
 
   await command('Page.navigate', { url: origin + '/learnvents' });
   await click('Focused Simulations');
-  await waitFor('document.querySelector(".demonstrator-catalogue a")');
-  await evaluate('document.querySelector(".demonstrator-catalogue a").click()');
+  await click('Sandbox (1)');
+  await waitFor('document.querySelector("#demonstrator-catalogue a")');
+  await evaluate('document.querySelector("#demonstrator-catalogue a").click()');
   await waitFor('document.querySelector("h1")?.textContent === "Sandbox"');
   assert.equal(await evaluate('Boolean(document.querySelector("dialog[open]"))'), false);
   await evaluate("window.testPopups = []; window.originalOpen = window.open.bind(window); window.open = (...args) => { const popup = window.originalOpen(...args); if (popup) window.testPopups.push(popup); return popup; };");

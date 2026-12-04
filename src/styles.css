@@ -103,24 +103,15 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
   margin: .45rem 0 0; color: var(--muted); font-size: .875rem; line-height: 1.4;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
-.demonstrator-catalogue { margin-top: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
-.demonstrator-catalogue > h2 { margin: 0 0 .75rem; font-size: 1.2rem; }
-.demonstrator-catalogue > .scenario-card {
-  width: min(100%, 40rem); grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) auto; grid-template-rows: auto;
-  align-items: center; gap: .85rem; min-height: auto;
-}
-.demonstrator-catalogue .scenario-card-copy { grid-column: 2; grid-row: 1; }
-.demonstrator-catalogue .scenario-card-arrow { grid-column: 3; grid-row: 1; }
 @media (max-width: 880px) {
   .catalogue-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 580px) {
   .catalogue-navigation { gap: .35rem; }
-  .catalogue-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; margin-bottom: 0; }
+  .catalogue-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; margin-bottom: 0; }
   .catalogue-tabs button { font-size: .85rem; padding-inline: .25rem; }
   .catalogue-grid { grid-template-columns: minmax(0, 1fr); }
   .scenario-card { min-height: 0; }
-  .demonstrator-catalogue > .scenario-card { grid-template-columns: 4.2rem minmax(0, 1fr) auto; gap: .65rem; }
 }
 
 /* Interactive tutorials */
