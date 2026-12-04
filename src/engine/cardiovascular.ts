@@ -7,11 +7,17 @@ const MMHG_PER_CMH2O = 0.73556;
 const compliance = [0.0016, 0.075, 0.024, 0.006, 0.014];
 const unstressedVolume = [0.8, 2.8, 0.075, 0.15, 0.25];
 const pulseSamples = 128;
+const dicroticLobe = (phase: number, center: number) => {
+  const distance = Math.abs(phase - center) / 0.065;
+  return distance < 1 ? (1 + Math.cos(Math.PI * distance)) / 2 : 0;
+};
 const beat = Array.from({ length: pulseSamples }, (_, i) => {
   const phase = i / pulseSamples;
   if (phase < 0.15) return Math.sin(Math.PI * phase / 0.30) ** 2;
   const elapsed = (phase - 0.15) / 0.85;
-  return (Math.exp(-4 * elapsed) - Math.exp(-4)) / (1 - Math.exp(-4));
+  const decay = (Math.exp(-4 * elapsed) - Math.exp(-4)) / (1 - Math.exp(-4));
+  // The dip and rebound have equal area so their contributions to the pulse average cancel.
+  return decay + 0.13 * (dicroticLobe(phase, 0.44) - dicroticLobe(phase, 0.365));
 });
 const pulseMean = beat.reduce((total, value) => total + value, 0) / beat.length;
 const pulsePeak = Math.max(...beat);

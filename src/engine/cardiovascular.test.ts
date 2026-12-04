@@ -13,6 +13,18 @@ const zeros = [0, 0];
 const make = () => new CardiovascularModel(fixture.cardiovascular!, lungs, -5, volumes, aeration);
 
 describe('optional circulation', () => {
+  it.each([75, 98, 140])('records a dicrotic dip and rebound on each pulse at %s bpm', (heartRateBpm) => {
+    const model = new CardiovascularModel({ ...fixture.cardiovascular!, heartRateBpm }, lungs, -5, volumes, aeration);
+    for (let sample = 1; sample <= 150; sample++) model.record(sample * 0.02);
+    const { arterialPressure } = model.snapshot();
+    for (let beat = 0; beat < 3; beat++) {
+      const phase = (timeSeconds: number) => timeSeconds * heartRateBpm / 60 - beat;
+      const downslope = arterialPressure.filter(({ timeSeconds }) => phase(timeSeconds) >= 0.25 && phase(timeSeconds) <= 0.56);
+      expect(downslope.some((point, i) => i > 0 && i < downslope.length - 1 &&
+        point.value < downslope[i - 1].value && point.value < downslope[i + 1].value)).toBe(true);
+    }
+  });
+
   it('restricts venous return with a rise in pleural pressure while lung geometry is fixed', () => {
     const model = make();
     const baseline = model.snapshot();
