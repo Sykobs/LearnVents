@@ -51,6 +51,8 @@ The [engine architecture and equations](docs/engine-equations.md) follows the en
 - `/learnvents` opens the LearnVents menu.
 - `/learnvents/tutorial/<tutorial-id>` opens a guided tutorial.
 - `/learnvents/demonstrator` opens the Sandbox.
+
+In the Sandbox, use **Pop out** to open patient settings, ventilator settings, ventilator waveforms or the patient monitor in a separate browser window. All panels share the same run. Use **Return to Sandbox** in a pop-out to dock it again.
 - `/learnvents/assessed/<scenario-id>` and `/learnvents/sandbox/<model-id>` open fresh briefings.
 
 Deploy `dist/` with directory indexes or an SPA fallback to support direct links and refreshes. The production build emits a directory index for each known route and a fallback `404.html`.

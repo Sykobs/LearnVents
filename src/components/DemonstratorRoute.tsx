@@ -3,12 +3,14 @@ import type { SimulationState } from '../domain';
 import { createDemonstrator, demonstratorPreset, type DemonstratorConfiguration } from '../scenarios/demonstrator';
 import { libraryPath } from '../siteRoutes';
 import { PatientMechanicsPanel } from './PatientMechanicsPanel';
+import { useSandboxWindows } from './SandboxWindows';
 import { SimulationWorkspace } from './SimulationWorkspace';
 import './demonstrator.css';
 
 const back = () => window.location.assign(libraryPath);
 
 export default function DemonstratorRoute() {
+  const windows = useSandboxWindows();
   const [model, setModel] = useState(() => {
     const configuration = demonstratorPreset();
     return { configuration, ...createDemonstrator(configuration), revision: 0 };
@@ -37,6 +39,7 @@ export default function DemonstratorRoute() {
   return <SimulationWorkspace key={model.revision} scenario={model.scenario} teachingMode
       onBack={back} hasNextScenario={false} onNextScenario={back} demonstrator={{
         engine: model.engine,
+        windows,
         renderPatientControls: ({ session, effort }) => <PatientMechanicsPanel configuration={draft}
           effort={effort} dirty={draft !== model.configuration} running={session.status === 'running'} error={error} notice={notice}
           onChange={(changes) => revise((current) => ({ ...current, ...changes }))}

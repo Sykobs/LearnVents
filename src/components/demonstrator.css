@@ -1,18 +1,11 @@
-/* Educator demonstrator */
-.demonstrator-layout {
-  display: grid;
-  grid-template-columns: minmax(12rem, .95fr) minmax(22rem, 1.8fr) minmax(13rem, 1fr) minmax(14rem, 1.05fr);
-  grid-template-areas: 'patient ventilator monitor controls';
-  align-items: start;
-  gap: clamp(.65rem, 1.5vw, 1.2rem);
-}
+/* Sandbox panel layout */
 .demonstrator-panel {
   min-width: 0;
   border: 1px solid var(--line);
   border-radius: .875rem;
   background: var(--panel);
 }
-.demonstrator-patient { grid-area: patient; }
+
 .demonstrator-patient > .section-heading {
   padding: .9rem 1rem;
   border-bottom: 1px solid var(--line);
@@ -47,17 +40,22 @@
 .demonstrator-apply p { margin: 0; }
 .demonstrator-apply .button { white-space: normal; }
 .demonstrator-apply [role="status"] { color: var(--mint); }
-.demonstrator-ventilator { grid-area: ventilator; min-width: 0; display: grid; gap: .9rem; }
-.demonstrator-controls { grid-area: controls; min-width: 0; }
-.demonstrator-panel-links { display: none; }
+.demonstrator-ventilator { min-width: 0; display: grid; gap: .9rem; }
+.demonstrator-controls { min-width: 0; }
 .demonstrator-view-heading { margin: 0; color: #e8edf5; font-size: 1.12rem; letter-spacing: -.015em; line-height: 1.25; }
 .demonstrator-ventilator .monitor-stack, .demonstrator-monitor { gap: .55rem; }
 .demonstrator-ventilator .waveforms-panel, .demonstrator-monitor .waveforms-panel { padding: .75rem; }
 .demonstrator-ventilator .wave-chart, .demonstrator-monitor .wave-chart { height: clamp(4.9rem, 8.4vh, 7.3rem); }
 .demonstrator-ventilator .wave-card { padding: .45rem .6rem .25rem; }
 .demonstrator-ventilator .wave-card-head { margin-bottom: .35rem; }
+.demonstrator-ventilator .waveforms-panel > details { margin: 0 0 .55rem; font-size: .84rem; }
+.demonstrator-ventilator .waveforms-panel > details > summary { cursor: pointer; color: var(--muted); }
+.demonstrator-ventilator .equipment-alarm-panel:has(.equipment-alarm-empty) {
+  display: flex; align-items: baseline; gap: .65rem; padding-block: .5rem;
+}
+.demonstrator-ventilator .equipment-alarm-panel .equipment-alarm-empty { margin: 0; }
 .demonstrator-ventilator-fields { margin: 0 0 .8rem; }
-.demonstrator-monitor { grid-area: monitor; min-width: 0; display: grid; }
+.demonstrator-monitor { min-width: 0; display: grid; }
 .demonstrator-monitor .abg-controls { border: 0; margin: 0; padding: .75rem; }
 .demonstrator-monitor .wave-heading { flex-wrap: wrap; }
 .demonstrator-monitor .x-labels { gap: .4rem; }
@@ -74,35 +72,40 @@
 .demonstrator-vitals div:nth-child(4) dd { color: var(--coral); }
 .demonstrator-vitals small { color: var(--muted); font: .63rem var(--font-sans); }
 
-@media (min-width: 1221px) {
-  .demonstrator-patient { position: sticky; top: .65rem; max-height: calc(100dvh - 1.3rem); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
-  .demonstrator-patient-body { overflow-y: auto; }
-  .demonstrator-controls { position: sticky; top: .65rem; max-height: calc(100dvh - 1.3rem); overflow-y: auto; border-radius: .875rem; }
+
+.sandbox-launcher {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem;
 }
-@media (max-width: 1220px) {
-  .demonstrator-layout {
-    grid-template-columns: minmax(14rem, 1fr) minmax(0, 1.8fr) minmax(13rem, 1fr);
-    grid-template-areas: 'patient ventilator monitor' '. controls monitor';
-  }
-  .demonstrator-panel-links { display: flex; flex-wrap: wrap; gap: .4rem .55rem; }
-  .demonstrator-panel-links a {
-    padding: .3rem .5rem;
-    border: 1px solid var(--line);
-    border-radius: .45rem;
-    color: var(--sky);
-    font-size: .8rem;
-    text-decoration: none;
-  }
+.sandbox-launch-card, .sandbox-detached-card {
+  min-width: 0; border: 1px solid var(--line); border-radius: .75rem; background: var(--panel); padding: .85rem;
 }
-@media (max-width: 960px) {
-  .demonstrator-layout {
-    grid-template-columns: minmax(14rem, 1fr) minmax(0, 1.55fr);
-    grid-template-areas: 'patient ventilator' 'controls monitor';
-  }
+.sandbox-launch-card { display: flex; flex-direction: column; align-items: flex-start; }
+.sandbox-launch-card h2, .sandbox-detached-card h2 { margin: 0; font-size: 1rem; }
+.sandbox-launch-card p, .sandbox-detached-card p { margin: .3rem 0 .8rem; color: var(--muted); font-size: .82rem; }
+.sandbox-launch-actions { margin-top: auto; display: flex; flex-wrap: wrap; gap: .4rem; }
+.sandbox-launch-actions .button, .sandbox-detached-card .button { padding: .44rem .68rem; font-size: .84rem; min-height: 2.2rem; }
+.sandbox-popout-notice { margin: 0; }
+.sandbox-inline-settings { width: min(100%, 46rem); }
+.sandbox-displays { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: .85rem; align-items: start; }
+.sandbox-display { min-width: 0; }
+.demonstrator-workspace .case-header { padding-block: .75rem; }
+.demonstrator-workspace .workspace-grid > details {
+  min-width: 0; padding: .7rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--panel);
 }
-@media (max-width: 720px) {
-  .demonstrator-layout {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'patient' 'ventilator' 'controls' 'monitor';
-  }
+.demonstrator-workspace .workspace-grid > details > summary { cursor: pointer; font-weight: 650; }
+.demonstrator-workspace .workspace-grid > details[open] > :not(summary) { margin-top: .7rem; }
+.sandbox-popout { background: var(--bg); }
+.sandbox-floating-panel { max-width: 100rem; margin-inline: auto; padding: clamp(.65rem, 2.4vw, 1.25rem); }
+.sandbox-floating-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .65rem; margin-bottom: .9rem; }
+.sandbox-floating-header h1 { font-size: clamp(1.18rem, 3.4vw, 1.65rem); margin: 0; }
+.sandbox-floating-panel .demonstrator-view-heading,
+.sandbox-floating-panel .demonstrator-patient > .section-heading,
+.sandbox-floating-panel .demonstrator-controls > .settings-panel > .section-heading { display: none; }
+.sandbox-floating-panel .simulation-toolbar { margin: 0 0 .8rem; }
+.sandbox-floating-panel .wave-chart { height: clamp(4.6rem, 11vh, 9rem); }
+@media (max-width: 900px) {
+  .sandbox-launcher { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+  .sandbox-displays { grid-template-columns: minmax(0, 1fr); }
 }

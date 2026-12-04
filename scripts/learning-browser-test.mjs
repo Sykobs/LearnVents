@@ -67,7 +67,7 @@ try {
     socket.send(JSON.stringify({ id, method, params }));
   });
   const evaluate = async (expression) => {
-    const result = await command('Runtime.evaluate', { expression, returnByValue: true })
+    const result = await command('Runtime.evaluate', { expression, returnByValue: true, userGesture: true })
       .catch((error) => { throw new Error(error.message + ' while evaluating ' + expression, { cause: error }); });
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
     return result.result.value;
@@ -117,40 +117,53 @@ try {
   await evaluate('document.querySelector(".demonstrator-catalogue a").click()');
   await waitFor('document.querySelector("h1")?.textContent === "Sandbox"');
   assert.equal(await evaluate('Boolean(document.querySelector("dialog[open]"))'), false);
-  for (const title of ['Patient mechanics', 'Ventilator controls', 'Ventilator view', 'Patient monitor']) {
-    await waitFor(heading(title));
+  await evaluate("window.testPopups = []; window.originalOpen = window.open.bind(window); window.open = (...args) => { const popup = window.originalOpen(...args); if (popup) window.testPopups.push(popup); return popup; };");
+  const views = ['Patient settings', 'Ventilator settings', 'Ventilator waveforms', 'Patient monitor'];
+  const query = (selector) => 'document.querySelector(' + JSON.stringify(selector) + ')';
+  const popup = (index, selector) => 'window.testPopups[' + index + ']?.' + query(selector);
+  for (const title of views) await evaluate(query('[aria-label="Pop out ' + title.toLowerCase() + '"]') + '.click()');
+  for (const [index, title] of views.entries()) {
+    await waitFor(popup(index, 'h1') + '?.textContent === ' + JSON.stringify(title));
+    assert.equal(await evaluate('window.testPopups[' + index + '].document.styleSheets.length > 0'), true);
   }
   await click('Start simulation');
-  await click('Draw ABG');
-  await waitFor('document.querySelector("dialog[open] #abg-dialog-title")');
-  await click('Close results');
-  const peep = '[...document.querySelectorAll(".demonstrator-controls label")].find(label => label.textContent.trim().startsWith("PEEP")).querySelector("input")';
-  await evaluate(peep + '.focus()');
-  for (const type of ['rawKeyDown', 'keyUp']) {
-    await command('Input.dispatchKeyEvent', { type, key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 });
-  }
-  await waitFor(peep + '.value !== "5"');
-  await evaluate(peep + '.blur()');
-  const selectedPeep = await evaluate(peep + '.value');
-  await evaluate(`(() => {
-    const select = document.querySelector(".demonstrator-patient select");
-    select.value = "recruitable";
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-  })()`);
-  await waitFor('document.querySelectorAll(".demonstrator-region").length === 2');
-  await click('Apply patient and restart');
-  await waitFor('document.querySelector(".demonstrator-apply [role=status]")?.textContent.includes("restarted")');
-  assert.equal(await evaluate(peep + '.value'), selectedPeep);
-  assert.match(await evaluate('document.querySelector(".run-state").textContent'), /Running/);
+  await evaluate("Object.defineProperty(document, 'hidden', { configurable: true, value: true }); document.dispatchEvent(new Event('visibilitychange'));");
+  await waitFor(popup(2, '.elapsed-time') + '?.textContent.includes("00:01")');
+  await evaluate("delete document.hidden; document.dispatchEvent(new Event('visibilitychange'));");
+
+  await evaluate(popup(3, '.abg-controls button') + '.click()');
+  await waitFor(popup(3, 'dialog[open] #abg-dialog-title'));
+  await evaluate(popup(3, 'dialog[open] button') + '.click()');
+
+  const peep = '[...window.testPopups[1].document.querySelectorAll("label")].find(label => label.textContent.trim().startsWith("PEEP")).querySelector("input")';
+  await evaluate('(() => { const input = ' + peep + "; const win = input.ownerDocument.defaultView; input.focus(); Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set.call(input, '7'); input.dispatchEvent(new win.Event('input', { bubbles: true })); input.blur(); })()");
+  await waitFor(peep + '.value === "7"');
+  await evaluate('(() => { const select = ' + popup(0, '.demonstrator-patient select') + '; select.value = "recruitable"; select.dispatchEvent(new Event("change", { bubbles: true })); })()');
+  await waitFor('window.testPopups[0].document.querySelectorAll(".demonstrator-region").length === 2');
+  await evaluate(popup(0, '.demonstrator-apply button') + '.click()');
+  await waitFor(popup(0, '.demonstrator-apply [role=status]') + '?.textContent.includes("restarted")');
+  assert.equal(await evaluate(peep + '.value'), '7');
+  assert.equal(await evaluate('window.testPopups.length'), 4);
+
+  await evaluate('window.testPopups[2].close()');
+  await waitFor('document.querySelector(".sandbox-display .waveforms-panel")');
+  await evaluate(popup(3, '.sandbox-floating-header button') + '.click()');
+  await waitFor('document.querySelector(".sandbox-display .demonstrator-monitor")');
   assert.equal(await evaluate('document.documentElement.clientWidth === document.documentElement.scrollWidth'), true);
   await command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await evaluate('window.scrollTo(0, 0)');
-  assert.equal(await evaluate(`(() => {
-    const boxes = [...document.querySelector(".demonstrator-layout").children].map(panel => panel.getBoundingClientRect());
-    return boxes.length === 4 && boxes.every((box, index) => box.top < innerHeight && (!index || box.left >= boxes[index - 1].right));
-  })()`), true);
+  assert.equal(await evaluate('getComputedStyle(document.querySelector(".sandbox-displays")).gridTemplateColumns.split(" ").length'), 2);
+  await evaluate('window.open = () => null');
+  await evaluate(query('[aria-label="Pop out ventilator waveforms"]') + '.click()');
+  await waitFor('document.querySelector(".sandbox-popout-notice")?.textContent.includes("blocked")');
+  assert.equal(await evaluate('Boolean(document.querySelector(".sandbox-display .waveforms-panel"))'), true);
+
+  await command('Page.navigate', { url: origin + '/learnvents' });
+  await waitFor('document.querySelector(".demonstrator-catalogue a")');
+  const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
+  assert.equal(targets.some(target => target.title.endsWith('LearnVents Sandbox')), false);
   await command('Browser.close');
-  console.log('Catalogue, tutorial, assessed briefing and educator demonstrator checks passed.');
+  console.log('Catalogue, tutorial, assessed briefing and Sandbox pop-out checks passed.');
 } finally {
   socket?.close();
   if (browser.exitCode === null) browser.kill();

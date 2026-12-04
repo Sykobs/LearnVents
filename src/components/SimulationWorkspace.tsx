@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import brandIcon from '../assets/learnvents.svg';
 import type { SimulationScenario, SimulationState, SpontaneousBreathingSettings, VentilatorSettings } from '../domain';
 import { SimulationEngine, type SimulationMonitorSnapshot } from '../engine/simulationEngine';
@@ -25,6 +25,7 @@ import { NumericControl, SpontaneousBreathingControls, VentilatorControllerContr
 import { WaveformPanel } from './WaveformPanel';
 import { runForecastInWorker } from './runForecastInWorker';
 import { SimulationFrameClock } from './simulationFrameClock';
+import { SandboxPanels, type SandboxWindows } from './SandboxWindows';
 
 interface Props {
   scenario: SimulationScenario;
@@ -34,6 +35,7 @@ interface Props {
   teachingMode?: boolean;
   demonstrator?: {
     engine: SimulationEngine;
+    windows: SandboxWindows;
     renderPatientControls: (props: { session: SimulationState; effort: ReactNode }) => ReactNode;
   };
   assessedDyssynchrony?: {
@@ -97,6 +99,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   const regionalPanel = useRef<HTMLDivElement>(null);
   const focusPauseAfterBriefing = useRef(false);
   const pauseButton = useRef<HTMLButtonElement>(null);
+  const popupWindows = demonstrator?.windows.windows;
   const visible = useRef({ loops: true, regions: true });
 
   const refreshMonitor = useCallback(() => {
@@ -154,15 +157,24 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
     let frameId = 0;
     let paceStarted: number | undefined;
     let simulatedSeconds = 0;
-    const visibilityChanged = () => {
+    const hosts = [window, ...Object.values(popupWindows ?? {}).map((panel) => panel.window)];
+    let frameHost: Window | undefined;
+    const canRender = (host: Window) => !host.closed && !host.document.hidden;
+    const selectFrameHost = () => {
+      const nextHost = hosts.find((host) => canRender(host) && host.document.hasFocus()) ?? hosts.find(canRender);
+      if (nextHost === frameHost) return;
+      frameHost?.cancelAnimationFrame(frameId);
+      frameHost = nextHost;
       clock.reset();
       paceStarted = undefined;
       simulatedSeconds = 0;
       setReducedPace(false);
+      if (frameHost) frameId = frameHost.requestAnimationFrame(tick);
     };
-    const tick = (timestamp: number) => {
-      if (!document.hidden) {
+    const tick = () => {
+      if (frameHost && canRender(frameHost)) {
         try {
+          const timestamp = performance.now();
           paceStarted ??= timestamp;
           const elapsed = clock.takeElapsedSeconds(timestamp);
           const samples = engine.advance(elapsed);
@@ -193,15 +205,19 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
           return;
         }
       }
-      frameId = window.requestAnimationFrame(tick);
+      if (frameHost && canRender(frameHost)) frameId = frameHost.requestAnimationFrame(tick);
+      else selectFrameHost();
     };
-    document.addEventListener('visibilitychange', visibilityChanged);
-    frameId = window.requestAnimationFrame(tick);
+    const documents = hosts.filter((host) => !host.closed).map((host) => host.document);
+    for (const doc of documents) doc.addEventListener('visibilitychange', selectFrameHost);
+    for (const host of hosts) host.addEventListener('focus', selectFrameHost);
+    selectFrameHost();
     return () => {
-      window.cancelAnimationFrame(frameId);
-      document.removeEventListener('visibilitychange', visibilityChanged);
+      frameHost?.cancelAnimationFrame(frameId);
+      for (const doc of documents) doc.removeEventListener('visibilitychange', selectFrameHost);
+      for (const host of hosts) host.removeEventListener('focus', selectFrameHost);
     };
-  }, [engine, refreshMonitor, refreshSession, session.status]);
+  }, [engine, popupWindows, refreshMonitor, refreshSession, session.status]);
 
   const changeOverlay = useCallback((key: keyof Overlays, enabled: boolean) => {
     const next = { ...overlayRef.current, [key]: enabled };
@@ -352,7 +368,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   );
   const ventilatorView = (
     <div className="monitor-stack" id={demonstrator ? 'demonstrator-ventilator' : undefined}>
-      {demonstrator ? <h2 className="demonstrator-view-heading" tabIndex={-1}>Ventilator view</h2>
+      {demonstrator ? null
         : assessedDyssynchrony ? session.status === 'ready' ? null :
         <DyssynchronyEncounterPanel encounter={assessedDyssynchrony.encounter} session={session} recorded={Boolean(assessment)}
           submit={submitAssessment} finish={finishEncounter} />
@@ -390,6 +406,15 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
     </div>
   );
 
+  const transport = {
+    session, reducedPace, onStart: start, onPause: pause, onReset: reset,
+    onInspiratoryHold: requestInspiratoryHold, onExpiratoryHold: requestExpiratoryHold,
+    hideHolds: Boolean(assessedDyssynchrony),
+  };
+  const bloodGasDialog = openBloodGas
+    ? <BloodGasDialog sample={openBloodGas} previous={bloodGases[openBloodGas.id - 2]} onClose={() => setOpenBloodGas(null)} /> : null;
+  const Diagnostics = demonstrator ? 'details' : Fragment;
+
   return (
     <main className={demonstrator ? "app-shell demonstrator-workspace" : "app-shell"}>
       <header className="topbar workspace-topbar">
@@ -414,77 +439,65 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
         </div></div>
       </section>
 
-      <SimulationToolbar
-        session={session}
-        pauseButton={pauseButton}
-        reducedPace={reducedPace}
-        onStart={start}
-        onPause={pause}
-        onReset={reset}
-        onInspiratoryHold={requestInspiratoryHold}
-        onExpiratoryHold={requestExpiratoryHold}
-        hideHolds={Boolean(assessedDyssynchrony)}
-      />
+      <SimulationToolbar {...transport} pauseButton={pauseButton} />
 
       <div className="workspace-grid">
         {demonstrator ? <>
-          <nav className="demonstrator-panel-links" aria-label="Jump to a demonstrator panel">
-            <a href="#demonstrator-patient-title">Patient setup</a>
-            <a href="#demonstrator-ventilator">Ventilator</a>
-            <a href="#demonstrator-monitor-title">Monitor</a>
-            <a href="#ventilator-settings-title">Controls</a>
-          </nav>
-          <div className="demonstrator-layout">
-            {demonstrator.renderPatientControls({ session, effort: <>{effortControls}
-              {effortError ? <p className="settings-error" role="alert">{effortError}</p> : null}</> })}
-            <div className="demonstrator-ventilator">{ventilatorView}</div>
-            <PatientMonitor store={monitor} heartRate={scenario.cardiovascular?.heartRateBpm}
-              gas={session.gasExchange} bloodGasControls={arterialBloodGases} />
-            <div className="demonstrator-controls">{ventilatorControls}</div>
-          </div>
+          <SandboxPanels manager={demonstrator.windows} transport={<SimulationToolbar {...transport} />} content={{
+            patient: demonstrator.renderPatientControls({ session, effort: <>{effortControls}
+              {effortError ? <p className="settings-error" role="alert">{effortError}</p> : null}</> }),
+            controls: <div className="demonstrator-controls">{ventilatorControls}</div>,
+            ventilator: <div className="demonstrator-ventilator">{ventilatorView}</div>,
+            monitor: <><PatientMonitor store={monitor} heartRate={scenario.cardiovascular?.heartRateBpm}
+              gas={session.gasExchange} bloodGasControls={arterialBloodGases} />{bloodGasDialog}</>,
+          }} />
+          {settingsError ? <p className="settings-error" role="alert">{settingsError}</p> : null}
         </> : <div className="monitor-layout">
           {ventilatorControls}
           {ventilatorView}
         </div>}
 
-        <MemoMeasurements
-          measurements={session.measurements}
-          patientProfile={scenario.patientProfile}
-          vcvTiming={pressureMode || psv ? undefined : plannedTiming}
-          measuredTiming={activeMode === 'PSV'}
-          maneuverEvents={session.maneuverEvents}
-          gasExchangeEnabled={Boolean(session.gasExchange)}
-          squareFlow={(session.activeSettings.flowPattern ?? 'square') === 'square'}
-          parallel={Boolean((session.regions && session.regions.length > 1) || session.circuit ||
-            scenario.compartments?.some((region) => region.viscoelasticity?.enabled))}
-          circuit={session.circuit}
-          minuteVentilationLpm={session.minuteVentilationLpm}
-          showDeliveredVolumePerKg={Boolean(scenario.ardsAssessment || demonstrator)}
-        />
-        {panelDetails.ventilatorLoops && scenario.compartments ? (
-          <div ref={loopPanel}>
-            <MemoLoops history={panelDetails.ventilatorLoops} compartments={scenario.compartments}
-              onFreeze={freezeLoop} onClear={clearLoop} />
-          </div>
-        ) : null}
-        {overlays.physics && session.circuit ? <CircuitMechanicsPanel circuit={session.circuit} /> : null}
-        {session.regionalPredictionLimits ? <p className="forecast-limit" role="status">
-          {session.regionalPredictionLimits.reason === 'numerical-failure' ? 'Forecast unavailable because the solver could not resolve this configuration.'
-            : session.regionalPredictionLimits.reason === 'no-effective-expiration' ? 'CO₂ forecast unavailable because the predicted breath had no effective expiration.'
-            : session.regionalPredictionLimits.mechanicsSeconds !== undefined
-            ? `Regional mechanics forecast did not settle after ${Math.round(session.regionalPredictionLimits.mechanicsSeconds)} simulated seconds.`
-            : `A stable CO₂ forecast was unavailable after ${Math.round(session.regionalPredictionLimits.co2Seconds!)} simulated seconds.`}
-        </p> : null}
-        {panelDetails.regions && scenario.compartments ? (
-          <div ref={regionalPanel}>
-            <MemoRegionalMechanics regions={panelDetails.regions} compartments={scenario.compartments}
-              perfusion={panelDetails.perfusion} oxygenation={panelDetails.oxygenation}
-              totalTrappedVolumeL={panelDetails.totalTrappedVolumeL ?? 0} />
-          </div>
-        ) : null}
+        <Diagnostics>
+          {demonstrator ? <summary className="sandbox-diagnostics-summary">Measurements, loops and model details</summary> : null}
+          <MemoMeasurements
+            measurements={session.measurements}
+            patientProfile={scenario.patientProfile}
+            vcvTiming={pressureMode || psv ? undefined : plannedTiming}
+            measuredTiming={activeMode === 'PSV'}
+            maneuverEvents={session.maneuverEvents}
+            gasExchangeEnabled={Boolean(session.gasExchange)}
+            squareFlow={(session.activeSettings.flowPattern ?? 'square') === 'square'}
+            parallel={Boolean((session.regions && session.regions.length > 1) || session.circuit ||
+              scenario.compartments?.some((region) => region.viscoelasticity?.enabled))}
+            circuit={session.circuit}
+            minuteVentilationLpm={session.minuteVentilationLpm}
+            showDeliveredVolumePerKg={Boolean(scenario.ardsAssessment || demonstrator)}
+          />
+          {panelDetails.ventilatorLoops && scenario.compartments ? (
+            <div ref={loopPanel}>
+              <MemoLoops history={panelDetails.ventilatorLoops} compartments={scenario.compartments}
+                onFreeze={freezeLoop} onClear={clearLoop} />
+            </div>
+          ) : null}
+          {overlays.physics && session.circuit ? <CircuitMechanicsPanel circuit={session.circuit} /> : null}
+          {session.regionalPredictionLimits ? <p className="forecast-limit" role="status">
+            {session.regionalPredictionLimits.reason === 'numerical-failure' ? 'Forecast unavailable because the solver could not resolve this configuration.'
+              : session.regionalPredictionLimits.reason === 'no-effective-expiration' ? 'CO₂ forecast unavailable because the predicted breath had no effective expiration.'
+              : session.regionalPredictionLimits.mechanicsSeconds !== undefined
+              ? `Regional mechanics forecast did not settle after ${Math.round(session.regionalPredictionLimits.mechanicsSeconds)} simulated seconds.`
+              : `A stable CO₂ forecast was unavailable after ${Math.round(session.regionalPredictionLimits.co2Seconds!)} simulated seconds.`}
+          </p> : null}
+          {panelDetails.regions && scenario.compartments ? (
+            <div ref={regionalPanel}>
+              <MemoRegionalMechanics regions={panelDetails.regions} compartments={scenario.compartments}
+                perfusion={panelDetails.perfusion} oxygenation={panelDetails.oxygenation}
+                totalTrappedVolumeL={panelDetails.totalTrappedVolumeL ?? 0} />
+            </div>
+          ) : null}
+        </Diagnostics>
       </div>
 
-      {openBloodGas ? <BloodGasDialog sample={openBloodGas} previous={bloodGases[openBloodGas.id - 2]} onClose={() => setOpenBloodGas(null)} /> : null}
+      {!demonstrator ? bloodGasDialog : null}
       {briefingOpen && !session.error ? assessedDyssynchrony
         ? <DyssynchronyBriefing encounter={assessedDyssynchrony.encounter} onBegin={beginSimulation} onBack={onBack} />
         : <ScenarioBriefingModal scenario={scenario} onBegin={beginSimulation} onBack={onBack}
@@ -536,6 +549,7 @@ const LiveMonitor = memo(function LiveMonitor({ store, overlays, onOverlay, gasE
         autoPeepSafety={monitor.autoPeepSafety}
         activeTidalVolumeL={pressureControl ? monitor.measurements.deliveredTidalVolumeL?.value ?? 0.4 : monitor.activeSettings.tidalVolumeL}
         error={monitor.error}
+        collapseOptions={hidePatientMonitor}
         sandboxMode={monitor.sandboxMode}
         gasExchangeEnabled={gasExchangeEnabled}
         breathingEvents={monitor.spontaneousBreathing?.events}

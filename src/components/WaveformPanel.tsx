@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import type {
   AutoPeepSafetyState,
   BreathingEvent,
@@ -39,6 +39,7 @@ interface Props {
   dyssynchrony?: DyssynchronyState;
   showBreathingMarkers?: boolean;
   assessmentReplay?: boolean;
+  collapseOptions?: boolean;
   replayWindow?: { start: number; end: number };
   pressureScaleMax?: number;
   pressureCompanion?: ReactNode;
@@ -104,6 +105,7 @@ export function WaveformPanel({
   showBreathingMarkers,
   onShowBreathingMarkers,
   assessmentReplay = false,
+  collapseOptions = false,
   replayWindow,
   pressureScaleMax,
   pressureCompanion,
@@ -135,50 +137,55 @@ export function WaveformPanel({
           ? 'LIVE TRACE'
           : 'AWAITING DATA';
 
+  const DisplayOptions = collapseOptions ? 'details' : Fragment;
+
   return (
     <section className="waveforms-panel" aria-label="Waveforms">
       <div className="section-heading wave-heading">
         <h2>Waveforms</h2>
         <span className="monitor-status"><span /> {monitorStatus}</span>
       </div>
-      {regionalToggle ? (
-        <label className="regional-toggle">
-          <input type="checkbox" checked={regionalToggle.checked} onChange={(event) => regionalToggle.onChange(event.currentTarget.checked)} />
-          Show regional lung mechanics
-        </label>
-      ) : null}
-      {regionalOverlay ? (
-        <div className="regional-legend">
-          {regionalOverlay.map((region, index) => <span key={region.id} style={{ color: regionalColor(index) }}>{region.name}</span>)}
-        </div>
-      ) : null}
-      {compareExpiration || physicsToggle ? (
-        <div className="diagnostic-toggles">
-          {compareExpiration ? (
-            <label className="regional-toggle">
-              <input type="checkbox" checked={compareExpiration.checked} onChange={(event) => compareExpiration.onChange(event.currentTarget.checked)} />
-              Compare expiratory flows
-            </label>
-          ) : null}
-          {physicsToggle ? (
-            <label className="regional-toggle">
-              <input type="checkbox" checked={physicsToggle.checked} onChange={(event) => physicsToggle.onChange(event.currentTarget.checked)} />
-              Show circuit and tissue traces
-            </label>
-          ) : null}
-        </div>
-      ) : null}
-      {breathingEvents ? <>
-        {!assessmentReplay && onShowBreathingMarkers ? <label className="regional-toggle">
-          <input type="checkbox" checked={showBreathingMarkers} onChange={(event) => onShowBreathingMarkers(event.currentTarget.checked)} />
-          Show breathing event markers
-        </label> : null}
-        {showBreathingMarkers ? <div className="regional-legend">
-          {Object.values(breathingMarkers).map(({ label, color }) => <span key={label} style={{ color }}>{label}</span>)}
-          {assessmentReplay ? <span className="dyssynchrony-effort-key">Shading shows the duration of patient effort</span> : null}
-          {missedEffortOnsets?.size ? <span style={{ color: '#f5ae71' }}>Ineffective effort</span> : null}
-        </div> : null}
-      </> : null}
+      <DisplayOptions>
+        {collapseOptions ? <summary>Waveform options</summary> : null}
+        {regionalToggle ? (
+          <label className="regional-toggle">
+            <input type="checkbox" checked={regionalToggle.checked} onChange={(event) => regionalToggle.onChange(event.currentTarget.checked)} />
+            Show regional lung mechanics
+          </label>
+        ) : null}
+        {regionalOverlay ? (
+          <div className="regional-legend">
+            {regionalOverlay.map((region, index) => <span key={region.id} style={{ color: regionalColor(index) }}>{region.name}</span>)}
+          </div>
+        ) : null}
+        {compareExpiration || physicsToggle ? (
+          <div className="diagnostic-toggles">
+            {compareExpiration ? (
+              <label className="regional-toggle">
+                <input type="checkbox" checked={compareExpiration.checked} onChange={(event) => compareExpiration.onChange(event.currentTarget.checked)} />
+                Compare expiratory flows
+              </label>
+            ) : null}
+            {physicsToggle ? (
+              <label className="regional-toggle">
+                <input type="checkbox" checked={physicsToggle.checked} onChange={(event) => physicsToggle.onChange(event.currentTarget.checked)} />
+                Show circuit and tissue traces
+              </label>
+            ) : null}
+          </div>
+        ) : null}
+        {breathingEvents ? <>
+          {!assessmentReplay && onShowBreathingMarkers ? <label className="regional-toggle">
+            <input type="checkbox" checked={showBreathingMarkers} onChange={(event) => onShowBreathingMarkers(event.currentTarget.checked)} />
+            Show breathing event markers
+          </label> : null}
+          {showBreathingMarkers ? <div className="regional-legend">
+            {Object.values(breathingMarkers).map(({ label, color }) => <span key={label} style={{ color }}>{label}</span>)}
+            {assessmentReplay ? <span className="dyssynchrony-effort-key">Shading shows the duration of patient effort</span> : null}
+            {missedEffortOnsets?.size ? <span style={{ color: '#f5ae71' }}>Ineffective effort</span> : null}
+          </div> : null}
+        </> : null}
+      </DisplayOptions>
       {showBreathingMarkers && dyssynchrony ? <DyssynchronyFeedback events={dyssynchrony.events} breathingEvents={breathingEvents} /> : null}
       <div className="waveform-stack">
         {visibleWaves.map((wave) => {
