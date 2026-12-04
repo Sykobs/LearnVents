@@ -111,8 +111,46 @@ try {
   await click('Begin simulation');
   await waitFor('document.querySelector(".run-state")?.textContent.includes("Running")');
   await waitFor('document.activeElement.classList.contains("button-pause")');
+
+  await command('Page.navigate', { url: origin + '/learnvents' });
+  await waitFor('document.querySelector(".track-sandbox + .demonstrator-catalogue a")');
+  await evaluate('document.querySelector(".demonstrator-catalogue a").click()');
+  await waitFor('document.querySelector("#demonstrator-briefing-title")?.closest("dialog").open');
+  await click('Open demonstrator');
+  for (const title of ['Patient mechanics', 'Ventilator controls', 'Ventilator view', 'Patient monitor']) {
+    await waitFor(heading(title));
+  }
+  await click('Start simulation');
+  await click('Draw ABG');
+  await waitFor('document.querySelector("dialog[open] #abg-dialog-title")');
+  await click('Close results');
+  const peep = '[...document.querySelectorAll(".demonstrator-controls label")].find(label => label.textContent.trim().startsWith("PEEP")).querySelector("input")';
+  await evaluate(peep + '.focus()');
+  for (const type of ['rawKeyDown', 'keyUp']) {
+    await command('Input.dispatchKeyEvent', { type, key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 });
+  }
+  await waitFor(peep + '.value !== "5"');
+  await evaluate(peep + '.blur()');
+  const selectedPeep = await evaluate(peep + '.value');
+  await evaluate(`(() => {
+    const select = document.querySelector(".demonstrator-patient select");
+    select.value = "recruitable";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
+  await waitFor('document.querySelectorAll(".demonstrator-region").length === 2');
+  await click('Apply patient and restart');
+  await waitFor('document.querySelector(".demonstrator-apply [role=status]")?.textContent.includes("restarted")');
+  assert.equal(await evaluate(peep + '.value'), selectedPeep);
+  assert.match(await evaluate('document.querySelector(".run-state").textContent'), /Running/);
+  assert.equal(await evaluate('document.documentElement.clientWidth === document.documentElement.scrollWidth'), true);
+  await command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await evaluate('window.scrollTo(0, 0)');
+  assert.equal(await evaluate(`(() => {
+    const boxes = [...document.querySelector(".demonstrator-layout").children].map(panel => panel.getBoundingClientRect());
+    return boxes.length === 4 && boxes.every((box, index) => box.top < innerHeight && (!index || box.left >= boxes[index - 1].right));
+  })()`), true);
   await command('Browser.close');
-  console.log('Catalogue scrolling, tutorial retry and resumption, and assessed briefing focus passed.');
+  console.log('Catalogue, tutorial, assessed briefing and educator demonstrator checks passed.');
 } finally {
   socket?.close();
   if (browser.exitCode === null) browser.kill();

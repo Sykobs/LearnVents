@@ -98,6 +98,18 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .scenario-card-copy h3 { margin: 0; color: #f0f4fa; font-size: 1.02rem; font-weight: 680; line-height: 1.2; }
 .scenario-card-copy p { margin: .35rem 0 0; color: var(--muted); font-size: .82rem; line-height: 1.36; }
 .arrow-circle { width: 1.75rem; height: 1.75rem; display: grid; place-items: center; align-self: end; border-radius: 50%; color: var(--track-accent); border: 1px solid var(--line); }
+.demonstrator-catalogue { --track-accent: #acb9ff; border-top: 1px solid var(--line); }
+.demonstrator-catalogue > .scenario-card {
+  margin: .35rem var(--catalogue-inset) 0; width: min(40rem, calc(100% - var(--catalogue-inset) * 2));
+  grid-template-columns: 6.5rem minmax(0, 1fr) 1.75rem; grid-template-rows: auto; align-items: center;
+  gap: .85rem; min-height: auto; padding: .75rem;
+}
+.demonstrator-catalogue .scenario-card-graphic { grid-column: 1; }
+.demonstrator-catalogue .arrow-circle { align-self: center; }
+@media (max-width: 520px) {
+  .demonstrator-catalogue > .scenario-card { grid-template-columns: 4.75rem minmax(0, 1fr) 1.75rem; gap: .65rem; }
+  .demonstrator-catalogue .scenario-card-trace { width: 100%; }
+}
 
 /* Interactive tutorials */
 .tutorial-shell { width: min(76rem, calc(100% - 2rem)); margin: 0 auto; padding: clamp(1.5rem, 4vw, 3rem) 0; }

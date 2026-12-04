@@ -1,16 +1,18 @@
 import { lazy, useEffect } from 'react';
 import { libraryPath, type readSiteRoute } from '../siteRoutes';
-import { catalogueTracks } from '../suiteCatalog';
+import { catalogueTracks, demonstratorCard } from '../suiteCatalog';
 import { ScenarioSelection } from './ScenarioSelection';
 
 const AssessmentRoute = lazy(() => import('./AssessmentRoute'));
 const SandboxRoute = lazy(() => import('./SandboxRoute'));
 const TutorialWorkspace = lazy(() => import('./TutorialWorkspace'));
+const DemonstratorRoute = lazy(() => import('./DemonstratorRoute'));
 
 type SuiteRoute = Exclude<ReturnType<typeof readSiteRoute>, { page: 'home' | 'missing' }>;
 
 export default function LearnVents({ route }: { route: SuiteRoute }) {
-  const card = route.page === 'library' ? undefined : catalogueTracks.find(({ suite }) => suite === route.page)
+  const card = route.page === 'demonstrator' ? demonstratorCard
+    : route.page === 'library' ? undefined : catalogueTracks.find(({ suite }) => suite === route.page)
     ?.cards.find(({ id }) => id === route.id);
   useEffect(() => {
     document.title = card ? card.title + ' - LearnVents'
@@ -18,6 +20,7 @@ export default function LearnVents({ route }: { route: SuiteRoute }) {
   }, [card, route.page]);
 
   if (route.page === 'library') return <ScenarioSelection />;
+  if (route.page === 'demonstrator') return <DemonstratorRoute />;
   if (!card) return <main className="site-message">
     <h1>Simulation not found</h1>
     <a className="button button-start" href={libraryPath}>Back to LearnVents</a>

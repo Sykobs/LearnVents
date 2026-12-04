@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { libraryPath, readSiteRoute, scenarioPath } from './siteRoutes';
+import { demonstratorPath, libraryPath, readSiteRoute, scenarioPath } from './siteRoutes';
 import { catalogueTracks } from './suiteCatalog';
 
 describe('LearnCCRN navigation', () => {
@@ -7,6 +7,7 @@ describe('LearnCCRN navigation', () => {
     expect(readSiteRoute('/')).toEqual({ page: 'home' });
     expect(readSiteRoute(libraryPath)).toEqual({ page: 'library' });
     expect(readSiteRoute(libraryPath + '/')).toEqual({ page: 'library' });
+    expect(readSiteRoute(demonstratorPath + '/')).toEqual({ page: 'demonstrator' });
   });
 
   it('round-trips every tutorial, assessment and sandbox deep link', () => {

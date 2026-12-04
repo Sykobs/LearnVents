@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import brandIcon from '../assets/learnvents.svg';
 import type { SimulationScenario, SimulationState, SpontaneousBreathingSettings, VentilatorSettings } from '../domain';
 import { SimulationEngine, type SimulationMonitorSnapshot } from '../engine/simulationEngine';
@@ -21,7 +21,7 @@ import { SettingControl } from './SettingControl';
 import { SimulationStatusPanel } from './SimulationStatusPanel';
 import { SimulationToolbar } from './SimulationToolbar';
 import { VentilatorLoops } from './VentilatorLoops';
-import { SpontaneousBreathingControls, VentilatorControllerControls } from './VentilatorControllerControls';
+import { NumericControl, SpontaneousBreathingControls, VentilatorControllerControls } from './VentilatorControllerControls';
 import { WaveformPanel } from './WaveformPanel';
 import { runForecastInWorker } from './runForecastInWorker';
 import { SimulationFrameClock } from './simulationFrameClock';
@@ -32,6 +32,11 @@ interface Props {
   hasNextScenario: boolean;
   onNextScenario: () => void;
   teachingMode?: boolean;
+  demonstrator?: {
+    engine: SimulationEngine;
+    openBriefing: () => void;
+    renderPatientControls: (props: { session: SimulationState; effort: ReactNode }) => ReactNode;
+  };
   assessedDyssynchrony?: {
     encounter: DyssynchronyEncounter;
     onFinish: (attempt: DyssynchronyAttempt) => void;
@@ -65,8 +70,8 @@ function createMonitorStore(initial: SimulationMonitorSnapshot) {
   };
 }
 
-export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextScenario, teachingMode = false, assessedDyssynchrony }: Props) {
-  const [engine] = useState(() => new SimulationEngine(scenario, teachingMode));
+export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextScenario, teachingMode = false, assessedDyssynchrony, demonstrator }: Props) {
+  const [engine] = useState(() => demonstrator?.engine ?? new SimulationEngine(scenario, teachingMode));
   const [session, setSession] = useState<SimulationState>(() => engine.getSnapshot(false, true, false, true, false));
   const [monitor] = useState(() => createMonitorStore(session));
   const [showBreathingMarkers, setShowBreathingMarkers] = useState(false);
@@ -76,6 +81,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   }));
   const [overlays, setOverlays] = useState(defaultOverlays);
   const overlayRef = useRef(defaultOverlays);
+  const [effortError, setEffortError] = useState<string | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [reducedPace, setReducedPace] = useState(false);
   const [briefingOpen, setBriefingOpen] = useState(!teachingMode);
@@ -219,12 +225,13 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   };
 
   const updateEffort = (changes: Partial<SpontaneousBreathingSettings>) => {
+    const setError = demonstrator ? setEffortError : setSettingsError;
     try {
       engine.updateSpontaneousBreathing(changes);
       refreshSession();
-      setSettingsError(null);
+      setError(null);
     } catch (error) {
-      setSettingsError(error instanceof Error ? error.message : 'Invalid patient effort settings.');
+      setError(error instanceof Error ? error.message : 'Invalid patient effort settings.');
     }
   };
 
@@ -253,6 +260,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   const reset = () => {
     engine.reset();
     setAssessment(null);
+    setEffortError(null);
     setShowBreathingMarkers(false);
     setBloodGases([]);
     setOpenBloodGas(null);
@@ -286,21 +294,119 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
     refreshSession();
   };
 
+  const effortControls = breathing && !assessedDyssynchrony
+    ? <SpontaneousBreathingControls state={breathing} onChange={updateEffort} /> : null;
+  const arterialBloodGases = (
+    session.oxygenation ? <section className="abg-controls" aria-label="Arterial blood gases">
+      <button type="button" className="button button-secondary" disabled={!session.oxygenation.arterial} onClick={drawBloodGas}>Draw ABG</button>
+      <ul className="abg-history" aria-label="Past ABGs">
+        {bloodGases.slice().reverse().map((sample) => <li key={sample.id}>
+          <button type="button" className="button button-secondary" onClick={() => setOpenBloodGas(sample)}>
+            <span>ABG {sample.id}</span><span>{formatSampleTime(sample.timeSeconds)}</span>
+          </button>
+        </li>)}
+      </ul>
+    </section> : null
+  );
+  const ventilatorControls = (
+    <aside className="settings-panel" aria-labelledby="ventilator-settings-title">
+      <div className="section-heading settings-heading"><h2 id="ventilator-settings-title">{demonstrator ? 'Ventilator controls' : 'Ventilator settings'}</h2></div>
+      {assessedDyssynchrony && !assessment ? <p className="dyssynchrony-settings-lock">Record your assessment to unlock the settings.</p> : null}
+      <fieldset className="workspace-settings-fields" aria-label="Adjust ventilator settings" disabled={Boolean(assessedDyssynchrony && !assessment)}>
+        {demonstrator ? <div className="demonstrator-fields demonstrator-ventilator-fields">
+          {!pressureMode && !psv ? <NumericControl label="Tidal volume" value={Math.round(session.settings.tidalVolumeL * 1000)}
+            unit="mL" min={250} max={800} step={10} onChange={(value) => updateSetting({ tidalVolumeL: value / 1000 })} /> : null}
+          {!psv ? <NumericControl label="Respiratory rate" value={session.settings.respiratoryRateBpm}
+            unit="/min" min={6} max={35} step={1} onChange={(respiratoryRateBpm) => updateSetting({ respiratoryRateBpm })} /> : null}
+          <NumericControl label="PEEP" value={session.settings.peepCmH2O} unit="cmH₂O"
+            min={0} max={20} step={1} onChange={(peepCmH2O) => updateSetting({ peepCmH2O })} />
+          <NumericControl label="FiO₂" value={session.settings.fio2Percent} unit="%"
+            min={21} max={100} step={1} onChange={(fio2Percent) => updateSetting({ fio2Percent })} />
+          {!pressureMode && !psv ? <>
+            <NumericControl label="Peak inspiratory flow" value={Math.round(session.settings.inspiratoryFlowLps * 60)}
+              unit="L/min" min={20} max={120} step={1} onChange={(value) => updateSetting({ inspiratoryFlowLps: value / 60 })} />
+            <NumericControl label="Inspiratory pause" value={session.settings.inspiratoryPauseSeconds}
+              unit="s" min={0} max={2} step={0.05} onChange={(inspiratoryPauseSeconds) => updateSetting({ inspiratoryPauseSeconds })} />
+          </> : null}
+        </div> : <div className={`settings-list ${pressureMode ? 'settings-list--pressure' : ''}`}>
+          {!pressureMode && !psv ? <SettingControl label="Tidal volume" value={Math.round(session.settings.tidalVolumeL * 1000)} unit="mL" min={250} max={800} step={10} accent="blue" onChange={(value) => updateSetting({ tidalVolumeL: value / 1000 })} /> : null}
+          {!psv ? <SettingControl label="Respiratory rate" value={session.settings.respiratoryRateBpm} unit="/min" min={6} max={35} step={1} accent="teal" onChange={(value) => updateSetting({ respiratoryRateBpm: value })} /> : null}
+          <SettingControl label="PEEP" value={session.settings.peepCmH2O} unit="cmH₂O" min={0} max={20} step={1} accent="teal" onChange={(value) => updateSetting({ peepCmH2O: value })} />
+          {session.oxygenation ? <SettingControl label="FiO₂" value={session.settings.fio2Percent} unit="%" min={21} max={100} step={1} accent="blue" onChange={(value) => updateSetting({ fio2Percent: value })} /> : null}
+          {!pressureMode && !psv ? <SettingControl label="Peak inspiratory flow" value={Math.round(session.settings.inspiratoryFlowLps * 60)} unit="L/min" min={20} max={120} step={scenario.dyssynchronyTraining ? 1 : 5} accent="blue" onChange={(value) => updateSetting({ inspiratoryFlowLps: value / 60 })} /> : null}
+        </div>}
+        <VentilatorControllerControls scenario={scenario} settings={session.settings} onChange={updateSetting} />
+        {!pressureMode && !psv ? <FlowPatternControl
+          selected={session.settings.flowPattern ?? 'square'}
+          active={session.activeSettings.flowPattern ?? 'square'}
+          riseTimeMs={(session.settings.inspiratoryRiseTimeSeconds ?? 0) * 1000}
+          onChange={(flowPattern) => updateSetting({ flowPattern })}
+          onRiseTimeChange={(milliseconds) => updateSetting({ inspiratoryRiseTimeSeconds: milliseconds / 1000 })}
+        /> : null}
+        {!demonstrator ? effortControls : null}
+      </fieldset>
+      {session.pendingSettings ? <div className="pending-settings-note">{activeMode === 'PSV'
+        ? 'Changes apply during expiration.' : 'These changes take effect at the next breath boundary.'}</div> : null}
+      {settingsError ? <div className="settings-error" role="alert">{settingsError}</div> : null}
+      {!demonstrator ? arterialBloodGases : null}
+    </aside>
+  );
+  const ventilatorView = (
+    <div className="monitor-stack" id={demonstrator ? 'demonstrator-ventilator' : undefined}>
+      {demonstrator ? <h2 className="demonstrator-view-heading" tabIndex={-1}>Ventilator view</h2>
+        : assessedDyssynchrony ? session.status === 'ready' ? null :
+        <DyssynchronyEncounterPanel encounter={assessedDyssynchrony.encounter} session={session} recorded={Boolean(assessment)}
+          submit={submitAssessment} finish={finishEncounter} />
+        : <SimulationStatusPanel session={session} scenario={scenario} />}
+      {activeMode === 'PSV' && breathing && session.status !== 'ready' ? (
+        <div className={breathing.backupActive ? 'psv-status psv-status-backup' : 'psv-status'}>
+          <strong role="status">{breathing.backupActive ? 'Apnoea backup active'
+            : breathing.awaitingTrigger ? 'Waiting for inspiratory trigger' : session.holdActive ? 'Measurement hold' : 'Pressure support breath'}</strong>
+          {breathing.backupActive && session.activeSettings.ventilation?.mode === 'PSV'
+            ? <span>{session.activeSettings.ventilation.backup.mode === 'VCV' ? 'Volume control' : 'Pressure control'}</span> : null}
+          {breathing.apneaRemainingSeconds !== null ? <span>Time to backup {Math.ceil(breathing.apneaRemainingSeconds)} s</span> : null}
+          {breathing.lastCycle && !breathing.backupActive ? <span>Last cycle {cycleNames[breathing.lastCycle]}</span> : null}
+        </div>
+      ) : null}
+      <EquipmentAlarmPanel key={session.status === 'ready' ? 'alarms-ready' : 'alarms-started'} session={session}
+        gasSafety={scenario.gasExchange?.safety}
+        onAcknowledge={() => { engine.acknowledgeEquipmentAlarms(); refreshSession(); }} />
+      {scenario.equipmentFaults ? (
+        <EquipmentAssessment key={session.status === 'ready' ? 'equipment-ready' : 'equipment-active'}
+          assess={(kind) => engine.assessEquipment(kind)}
+          intervene={(action) => { engine.interveneOnEquipment(action); refreshSession(); }}
+          disabled={session.status === 'failed' || session.status === 'completed'} />
+      ) : null}
+      {session.preloadAssessment && (session.status === 'running' || session.status === 'paused') ? <PreloadBedsidePanel
+        assessment={session.preloadAssessment} time={session.simulationTimeSeconds}
+        check={(kind) => { const finding = engine.checkPreloadPatient(kind); refreshSession(); return finding; }}
+        escalate={() => { engine.escalatePreload(); refreshSession(); }} /> : null}
+      <LiveMonitor key={session.status === 'ready' ? 'monitor-ready' : 'monitor-started'} store={monitor} overlays={overlays} onOverlay={changeOverlay}
+        compareArterialPressure={Boolean(scenario.preloadAssessment)} hidePatientMonitor={Boolean(demonstrator)}
+        showBreathingMarkers={showBreathingMarkers} onShowBreathingMarkers={setShowBreathingMarkers} assessed={Boolean(assessedDyssynchrony)}
+        gasExchangeEnabled={Boolean(scenario.gasExchange)} hasRegions={Boolean(scenario.compartments)}
+        hasPhysics={Boolean((session.sandboxMode || scenario.ventilatorEquipment) && (session.circuit ||
+          scenario.compartments?.some((region) => region.viscoelasticity?.enabled)))} />
+      {!demonstrator && session.gasExchange ? <MemoCo2Trend gas={session.gasExchange} arterial={Boolean(session.oxygenation)} /> : null}
+    </div>
+  );
+
   return (
-    <main className="app-shell">
+    <main className={demonstrator ? "app-shell demonstrator-workspace" : "app-shell"}>
       <header className="topbar workspace-topbar">
         <div className="workspace-brand-row">
           <button className="back-button" type="button" aria-label="Back to scenarios" onClick={onBack}>←</button>
           <a className="brand compact-brand" href="/learnvents" aria-label="LearnVents scenario library"><img className="brand-mark" src={brandIcon} alt="" /><span>LearnVents</span></a>
           <span className="topbar-divider" />
-          <div className="crumb"><span>SIMULATIONS</span><span>›</span><strong>{scenario.title}</strong></div>
+          <div className="crumb"><span>{demonstrator ? 'EDUCATORS' : 'SIMULATIONS'}</span><span>›</span><strong>{scenario.title}</strong></div>
         </div>
-        <div className="topbar-right"><span className={`learning-badge ${session.sandboxMode ? 'sandbox-badge' : ''}`}><span /> {session.sandboxMode ? 'Sandbox · outcomes off' : assessedDyssynchrony ? 'Assessed simulation' : 'Learning mode'}</span></div>
+        <div className="topbar-right">{demonstrator ? <button className="button button-secondary" type="button"
+          onClick={() => { pause(); demonstrator.openBriefing(); }}>Briefing</button> : <span className={`learning-badge ${session.sandboxMode ? 'sandbox-badge' : ''}`}><span /> {session.sandboxMode ? 'Sandbox · outcomes off' : assessedDyssynchrony ? 'Assessed simulation' : 'Learning mode'}</span>}</div>
       </header>
 
       <section className="case-header">
         <div>
-          <div className="case-eyebrow">{scenario.level} scenario</div>
+          {!demonstrator ? <div className="case-eyebrow">{scenario.level} scenario</div> : null}
           <h1>{scenario.title}</h1>
           <p className="case-subtitle">{scenario.subtitle.split(' · ')[0]}</p>
         </div>
@@ -323,79 +429,25 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
       />
 
       <div className="workspace-grid">
-        <div className="monitor-layout">
-          <aside className="settings-panel" aria-labelledby="ventilator-settings-title">
-            <div className="section-heading settings-heading"><h2 id="ventilator-settings-title">Ventilator settings</h2></div>
-            {assessedDyssynchrony && !assessment ? <p className="dyssynchrony-settings-lock">Record your assessment to unlock the settings.</p> : null}
-            <fieldset className="workspace-settings-fields" aria-label="Adjust ventilator settings" disabled={Boolean(assessedDyssynchrony && !assessment)}>
-              <div className={`settings-list ${pressureMode ? 'settings-list--pressure' : ''}`}>
-                {!pressureMode && !psv ? <SettingControl label="Tidal volume" value={Math.round(session.settings.tidalVolumeL * 1000)} unit="mL" min={250} max={800} step={10} accent="blue" onChange={(value) => updateSetting({ tidalVolumeL: value / 1000 })} /> : null}
-                {!psv ? <SettingControl label="Respiratory rate" value={session.settings.respiratoryRateBpm} unit="/min" min={6} max={35} step={1} accent="teal" onChange={(value) => updateSetting({ respiratoryRateBpm: value })} /> : null}
-                <SettingControl label="PEEP" value={session.settings.peepCmH2O} unit="cmH₂O" min={0} max={20} step={1} accent="teal" onChange={(value) => updateSetting({ peepCmH2O: value })} />
-                {session.oxygenation ? <SettingControl label="FiO₂" value={session.settings.fio2Percent} unit="%" min={21} max={100} step={1} accent="blue" onChange={(value) => updateSetting({ fio2Percent: value })} /> : null}
-                {!pressureMode && !psv ? <SettingControl label="Peak inspiratory flow" value={Math.round(session.settings.inspiratoryFlowLps * 60)} unit="L/min" min={20} max={120} step={scenario.dyssynchronyTraining ? 1 : 5} accent="blue" onChange={(value) => updateSetting({ inspiratoryFlowLps: value / 60 })} /> : null}
-              </div>
-              <VentilatorControllerControls scenario={scenario} settings={session.settings} onChange={updateSetting} />
-              {!pressureMode && !psv ? <FlowPatternControl
-                selected={session.settings.flowPattern ?? 'square'}
-                active={session.activeSettings.flowPattern ?? 'square'}
-                riseTimeMs={(session.settings.inspiratoryRiseTimeSeconds ?? 0) * 1000}
-                onChange={(flowPattern) => updateSetting({ flowPattern })}
-                onRiseTimeChange={(milliseconds) => updateSetting({ inspiratoryRiseTimeSeconds: milliseconds / 1000 })}
-              /> : null}
-              {breathing && !assessedDyssynchrony ? <SpontaneousBreathingControls state={breathing} onChange={updateEffort} /> : null}
-            </fieldset>
-            {session.pendingSettings ? <div className="pending-settings-note">{activeMode === 'PSV'
-              ? 'Changes apply during expiration.' : 'These changes take effect at the next breath boundary.'}</div> : null}
-            {settingsError ? <div className="settings-error" role="alert">{settingsError}</div> : null}
-            {session.oxygenation ? <section className="abg-controls" aria-label="Arterial blood gases">
-              <button type="button" className="button button-secondary" disabled={!session.oxygenation.arterial} onClick={drawBloodGas}>Draw ABG</button>
-              <ul className="abg-history" aria-label="Past ABGs">
-                {bloodGases.slice().reverse().map((sample) => <li key={sample.id}>
-                  <button type="button" className="button button-secondary" onClick={() => setOpenBloodGas(sample)}>
-                    <span>ABG {sample.id}</span><span>{formatSampleTime(sample.timeSeconds)}</span>
-                  </button>
-                </li>)}
-              </ul>
-            </section> : null}
-          </aside>
-          <div className="monitor-stack">
-            {assessedDyssynchrony ? session.status === 'ready' ? null :
-              <DyssynchronyEncounterPanel encounter={assessedDyssynchrony.encounter} session={session} recorded={Boolean(assessment)}
-                submit={submitAssessment} finish={finishEncounter} />
-              : <SimulationStatusPanel session={session} scenario={scenario} />}
-            {activeMode === 'PSV' && breathing && session.status !== 'ready' ? (
-              <div className={breathing.backupActive ? 'psv-status psv-status-backup' : 'psv-status'}>
-                <strong role="status">{breathing.backupActive ? 'Apnoea backup active'
-                  : breathing.awaitingTrigger ? 'Waiting for inspiratory trigger' : session.holdActive ? 'Measurement hold' : 'Pressure support breath'}</strong>
-                {breathing.backupActive && session.activeSettings.ventilation?.mode === 'PSV'
-                  ? <span>{session.activeSettings.ventilation.backup.mode === 'VCV' ? 'Volume control' : 'Pressure control'}</span> : null}
-                {breathing.apneaRemainingSeconds !== null ? <span>Time to backup {Math.ceil(breathing.apneaRemainingSeconds)} s</span> : null}
-                {breathing.lastCycle && !breathing.backupActive ? <span>Last cycle {cycleNames[breathing.lastCycle]}</span> : null}
-              </div>
-            ) : null}
-            <EquipmentAlarmPanel key={session.status === 'ready' ? 'alarms-ready' : 'alarms-started'} session={session}
-              gasSafety={scenario.gasExchange?.safety}
-              onAcknowledge={() => { engine.acknowledgeEquipmentAlarms(); refreshSession(); }} />
-            {scenario.equipmentFaults ? (
-              <EquipmentAssessment key={session.status === 'ready' ? 'equipment-ready' : 'equipment-active'}
-                assess={(kind) => engine.assessEquipment(kind)}
-                intervene={(action) => { engine.interveneOnEquipment(action); refreshSession(); }}
-                disabled={session.status === 'failed' || session.status === 'completed'} />
-            ) : null}
-            {session.preloadAssessment && (session.status === 'running' || session.status === 'paused') ? <PreloadBedsidePanel
-              assessment={session.preloadAssessment} time={session.simulationTimeSeconds}
-              check={(kind) => { const finding = engine.checkPreloadPatient(kind); refreshSession(); return finding; }}
-              escalate={() => { engine.escalatePreload(); refreshSession(); }} /> : null}
-            <LiveMonitor key={session.status === 'ready' ? 'monitor-ready' : 'monitor-started'} store={monitor} overlays={overlays} onOverlay={changeOverlay}
-              compareArterialPressure={Boolean(scenario.preloadAssessment)}
-              showBreathingMarkers={showBreathingMarkers} onShowBreathingMarkers={setShowBreathingMarkers} assessed={Boolean(assessedDyssynchrony)}
-              gasExchangeEnabled={Boolean(scenario.gasExchange)} hasRegions={Boolean(scenario.compartments)}
-              hasPhysics={Boolean((session.sandboxMode || scenario.ventilatorEquipment) && (session.circuit ||
-                scenario.compartments?.some((region) => region.viscoelasticity?.enabled)))} />
-            {session.gasExchange ? <MemoCo2Trend gas={session.gasExchange} arterial={Boolean(session.oxygenation)} /> : null}
+        {demonstrator ? <>
+          <nav className="demonstrator-panel-links" aria-label="Jump to a demonstrator panel">
+            <a href="#demonstrator-patient-title">Patient setup</a>
+            <a href="#demonstrator-ventilator">Ventilator</a>
+            <a href="#demonstrator-monitor-title">Monitor</a>
+            <a href="#ventilator-settings-title">Controls</a>
+          </nav>
+          <div className="demonstrator-layout">
+            {demonstrator.renderPatientControls({ session, effort: <>{effortControls}
+              {effortError ? <p className="settings-error" role="alert">{effortError}</p> : null}</> })}
+            <div className="demonstrator-ventilator">{ventilatorView}</div>
+            <PatientMonitor store={monitor} heartRate={scenario.cardiovascular?.heartRateBpm}
+              gas={session.gasExchange} bloodGasControls={arterialBloodGases} />
+            <div className="demonstrator-controls">{ventilatorControls}</div>
           </div>
-        </div>
+        </> : <div className="monitor-layout">
+          {ventilatorControls}
+          {ventilatorView}
+        </div>}
 
         <MemoMeasurements
           measurements={session.measurements}
@@ -409,7 +461,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
             scenario.compartments?.some((region) => region.viscoelasticity?.enabled))}
           circuit={session.circuit}
           minuteVentilationLpm={session.minuteVentilationLpm}
-          showDeliveredVolumePerKg={Boolean(scenario.ardsAssessment)}
+          showDeliveredVolumePerKg={Boolean(scenario.ardsAssessment || demonstrator)}
         />
         {panelDetails.ventilatorLoops && scenario.compartments ? (
           <div ref={loopPanel}>
@@ -454,7 +506,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
 }
 
 const LiveMonitor = memo(function LiveMonitor({ store, overlays, onOverlay, gasExchangeEnabled, hasRegions, hasPhysics,
-  showBreathingMarkers, onShowBreathingMarkers, assessed, compareArterialPressure }: {
+  showBreathingMarkers, onShowBreathingMarkers, assessed, compareArterialPressure, hidePatientMonitor = false }: {
   store: ReturnType<typeof createMonitorStore>;
   overlays: Overlays;
   onOverlay: (key: keyof Overlays, enabled: boolean) => void;
@@ -464,12 +516,13 @@ const LiveMonitor = memo(function LiveMonitor({ store, overlays, onOverlay, gasE
   showBreathingMarkers: boolean;
   assessed: boolean;
   compareArterialPressure: boolean;
+  hidePatientMonitor?: boolean;
   onShowBreathingMarkers: (show: boolean) => void;
 }) {
   const monitor = useSyncExternalStore(store.subscribe, store.read, store.read);
   const [compareExpiration, setCompareExpiration] = useState(false);
   const pressureControl = monitor.activeSettings.ventilation && monitor.activeSettings.ventilation.mode !== 'VCV';
-  const arterial = monitor.cardiovascular ? <CirculationPanel circulation={monitor.cardiovascular}
+  const arterial = monitor.cardiovascular && !hidePatientMonitor ? <CirculationPanel circulation={monitor.cardiovascular}
     oxygenDeliveryMlPerMinute={monitor.oxygenation?.oxygenDeliveryMlPerMinute}
     paired={compareArterialPressure} spO2Percent={monitor.oxygenation?.spO2Percent}
     urgentLowMap={compareArterialPressure && monitor.activeEquipmentAlarms?.includes('low-map')} /> : null;
@@ -507,7 +560,31 @@ const LiveMonitor = memo(function LiveMonitor({ store, overlays, onOverlay, gasE
         compareExpiration={overlays.regions ? { checked: compareExpiration, onChange: setCompareExpiration } : undefined}
       />
       {compareArterialPressure ? null : arterial}
-      {monitor.oxygenation ? <OxygenationPanel oxygenation={monitor.oxygenation} /> : null}
+      {monitor.oxygenation && !hidePatientMonitor ? <OxygenationPanel oxygenation={monitor.oxygenation} /> : null}
     </>
   );
 });
+
+function PatientMonitor({ store, heartRate, gas, bloodGasControls }: {
+  store: ReturnType<typeof createMonitorStore>;
+  heartRate?: number;
+  gas: SimulationState['gasExchange'];
+  bloodGasControls: ReactNode;
+}) {
+  const { oxygenation, cardiovascular, measurements } = useSyncExternalStore(store.subscribe, store.read, store.read);
+  const etCo2 = measurements.endTidalCo2MmHg?.value;
+  return <section className="demonstrator-monitor" aria-labelledby="demonstrator-monitor-title">
+    <h2 className="demonstrator-view-heading" id="demonstrator-monitor-title">Patient monitor</h2>
+    <dl className="demonstrator-vitals">
+      <div><dt>Heart rate</dt><dd>{heartRate ?? '—'} <small>/min</small></dd></div>
+      <div><dt>SpO₂</dt><dd>{oxygenation?.spO2Percent?.toFixed(1) ?? '—'} <small>%</small></dd></div>
+      <div><dt>EtCO₂</dt><dd>{etCo2?.toFixed(1) ?? '—'} <small>mmHg</small></dd></div>
+      <div><dt>MAP</dt><dd>{cardiovascular?.meanArterialPressureMmHg.toFixed(0) ?? '—'} <small>mmHg</small></dd></div>
+    </dl>
+    {bloodGasControls ? <div className="demonstrator-panel">{bloodGasControls}</div> : null}
+    {cardiovascular ? <CirculationPanel circulation={cardiovascular} oxygenDeliveryMlPerMinute={oxygenation?.oxygenDeliveryMlPerMinute} /> : null}
+    {oxygenation ? <OxygenationPanel oxygenation={oxygenation} /> : null}
+    {gas ? <MemoCo2Trend gas={gas} arterial={Boolean(oxygenation)} /> : null}
+    {!oxygenation ? <p className="regional-note">SpO₂ and ABG are unavailable with this patient setup.</p> : null}
+  </section>;
+}

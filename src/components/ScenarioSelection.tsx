@@ -1,8 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import brandIcon from '../assets/learnccrn.svg';
-import { scenarioPath, type ScenarioSuite } from '../siteRoutes';
-import { catalogueTracks, type CatalogueCard } from '../suiteCatalog';
+import { demonstratorPath, scenarioPath, type ScenarioSuite } from '../siteRoutes';
+import { catalogueTracks, demonstratorCard, type CatalogueCard } from '../suiteCatalog';
 import { ScenarioCardIcon } from './ScenarioCardIcon';
+
+function ScenarioCard({ card, href }: { card: CatalogueCard; href: string }) {
+  return <a className="scenario-card" href={href}>
+    <div className="scenario-card-graphic"><ScenarioCardIcon scenarioId={card.graphic} /></div>
+    <div className="scenario-card-copy">
+      <h3>{card.title}</h3>
+      <p>{card.description}</p>
+    </div>
+    <span className="arrow-circle" aria-hidden="true">→</span>
+  </a>;
+}
 
 function ScenarioTrack({ title, cards, suite }: { title: string; cards: readonly CatalogueCard[]; suite: ScenarioSuite }) {
   const list = useRef<HTMLOListElement>(null);
@@ -45,14 +56,7 @@ function ScenarioTrack({ title, cards, suite }: { title: string; cards: readonly
     </div>
     <ol ref={list} className="scenario-track-list" aria-labelledby={titleId} tabIndex={0} onScroll={updateEdges}>
       {cards.map((card) => <li key={card.id}>
-        <a className="scenario-card" href={scenarioPath(suite, card.id)}>
-          <div className="scenario-card-graphic"><ScenarioCardIcon scenarioId={card.graphic} /></div>
-          <div className="scenario-card-copy">
-            <h3>{card.title}</h3>
-            <p>{card.description}</p>
-          </div>
-          <span className="arrow-circle" aria-hidden="true">→</span>
-        </a>
+        <ScenarioCard card={card} href={scenarioPath(suite, card.id)} />
       </li>)}
     </ol>
   </section>;
@@ -70,6 +74,10 @@ export function ScenarioSelection() {
       <h1>LearnVents</h1>
       <div className="scenario-tracks">
         {catalogueTracks.map((track) => <ScenarioTrack key={track.suite} {...track} />)}
+        <section className="demonstrator-catalogue" aria-labelledby="demonstrator-catalogue-title">
+          <div className="scenario-track-heading"><h2 id="demonstrator-catalogue-title">For Educators</h2></div>
+          <ScenarioCard card={demonstratorCard} href={demonstratorPath} />
+        </section>
       </div>
     </div>
   </main>;

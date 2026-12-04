@@ -10,12 +10,13 @@ const server = await createServer({ configFile: false, appType: 'custom',
   server: { middlewareMode: true, ws: false }, optimizeDeps: { noDiscovery: true, include: [] } });
 
 try {
-  const { libraryPath, scenarioPath } = await server.ssrLoadModule('/src/siteRoutes.ts');
-  const { catalogueTracks, assessedCards, sandboxCards, tutorialCards } = await server.ssrLoadModule('/src/suiteCatalog.ts');
+  const { demonstratorPath, libraryPath, scenarioPath } = await server.ssrLoadModule('/src/siteRoutes.ts');
+  const { catalogueTracks, assessedCards, sandboxCards, tutorialCards, demonstratorCard } = await server.ssrLoadModule('/src/suiteCatalog.ts');
   const { assessedCases } = await server.ssrLoadModule('/src/scenarios/assessedCases.ts');
   const { sandboxModels } = await server.ssrLoadModule('/src/scenarios/sandboxes.ts');
   const { dyssynchronyEncounters } = await server.ssrLoadModule('/src/scenarios/dyssynchronyAssessment.ts');
   const { tutorials } = await server.ssrLoadModule('/src/scenarios/tutorials.ts');
+  const { createDemonstrator, demonstratorPreset, demonstratorPresets } = await server.ssrLoadModule('/src/scenarios/demonstrator.ts');
   const { SimulationEngine } = await server.ssrLoadModule('/src/engine/simulationEngine.ts');
   const assertIds = (cards, actual) => {
     const ids = cards.map(({ id }) => id);
@@ -43,8 +44,10 @@ try {
   for (const tutorial of Object.values(tutorials)) {
     for (const { id } of tutorial.variants) tutorial.start(id);
   }
+  for (const { id } of demonstratorPresets) createDemonstrator(demonstratorPreset(id));
   const routes = [
     [libraryPath, 'LearnVents — ICU ventilator simulation'],
+    [demonstratorPath, demonstratorCard.title + ' - LearnVents'],
     ...catalogueTracks.flatMap(({ suite, cards }) => cards.map(({ id, title }) => [scenarioPath(suite, id), title + ' - LearnVents'])),
   ];
   for (const [route, title] of routes) {

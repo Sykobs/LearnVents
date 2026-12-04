@@ -7,6 +7,13 @@ export interface CatalogueCard {
   graphic: string;
 }
 
+export const demonstratorCard = {
+  id: 'demonstrator',
+  title: 'Educator Demonstrator',
+  graphic: 'demonstrator',
+  description: 'Build a patient model for a teaching session and show how ventilator changes affect waveforms, gas exchange and circulation.',
+} satisfies CatalogueCard;
+
 export const tutorialCards = [
   { id: 'peak-and-plateau', title: 'Peak and plateau pressure', graphic: 'peak-and-plateau',
     description: 'Predict what happens when inspiratory flow rises, then use a hold to compare peak and plateau pressure.' },

@@ -6,7 +6,7 @@ import { pressureControlTimeBounds } from '../engine/volumeControl';
 import type { PatientTrigger, PressureSupportSettings, SimulationScenario, SpontaneousBreathingSettings, SpontaneousBreathingState,
   VentilatorSettings, VentilationModeSettings } from '../domain';
 
-function NumericControl({ label, value, unit, step, min, max, onChange, applyImmediately = false }: {
+export function NumericControl({ label, value, unit, step, min, max, onChange, applyImmediately = false }: {
   label: string; value: number; unit?: string; step: number; min: number; max?: number; onChange: (value: number) => void;
   applyImmediately?: boolean;
 }) {

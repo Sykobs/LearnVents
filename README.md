@@ -28,6 +28,8 @@ The peak and plateau pressure tutorial asks learners to predict the effect of hi
 
 Sandbox models cover chest wall mechanics, regional recruitment and airway closure, circulation, low V/Q and shunt, and unscored versions of the assessments. Each sandbox briefing describes the model and offers compatible circuit, patient and equipment options. The dyssynchrony sandbox supports selected combinations of interaction patterns, including cardiac auto-triggering.
 
+The **Educator Demonstrator** sits below the Sandbox track. It combines a configurable patient, live ventilator controls and holds, a ventilator display, and a separate patient monitor. Edits to the patient or circuit take effect when applied and start a fresh run using the selected ventilator settings. Ventilator settings and patient effort can be adjusted live.
+
 The workspace includes live waveforms, pressure holds, pressure–volume and flow–volume loops, and model-specific equipment alarms. Where the scenario enables them, the workspace also shows circulation, capnography, pulse oximetry and timestamped ABGs.
 
 ## Project structure
@@ -48,6 +50,7 @@ The [engine architecture and equations](docs/engine-equations.md) follows the en
 - `/` opens LearnCCRN.
 - `/learnvents` opens the LearnVents menu.
 - `/learnvents/tutorial/<tutorial-id>` opens a guided tutorial.
+- `/learnvents/demonstrator` opens the educator briefing.
 - `/learnvents/assessed/<scenario-id>` and `/learnvents/sandbox/<model-id>` open fresh briefings.
 
 Deploy `dist/` with directory indexes or an SPA fallback to support direct links and refreshes. The production build emits a directory index for each known route and a fallback `404.html`.

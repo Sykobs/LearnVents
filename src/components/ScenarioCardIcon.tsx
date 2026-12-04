@@ -1,6 +1,12 @@
 import type { ReactNode } from 'react';
 
 const icons: Record<string, ReactNode> = {
+  demonstrator: <>
+    <path className="scenario-glyph-axis" d="M7 8h78v34H7zm41 0v34M35 47h22" />
+    <path className="scenario-glyph-mint" d="M12 32h6V19l5-4 4 5h9v12h7" />
+    <path className="scenario-glyph-gold" d="M52 27h7l4 4 4-13 4 9h9" />
+    <path className="scenario-glyph-rose" d="M54 35h8m5 0h11" />
+  </>,
   'peak-and-plateau': <>
     <path className="scenario-glyph-axis" d="M6 6v38h80" />
     <path className="scenario-glyph-gold" d="M7 42h9l6-28 12-6 4 16h31l4 18h13" />

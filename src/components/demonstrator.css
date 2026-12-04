@@ -1,0 +1,110 @@
+/* Educator demonstrator */
+.demonstrator-layout {
+  display: grid;
+  grid-template-columns: minmax(12rem, .95fr) minmax(22rem, 1.8fr) minmax(13rem, 1fr) minmax(14rem, 1.05fr);
+  grid-template-areas: 'patient ventilator monitor controls';
+  align-items: start;
+  gap: clamp(.65rem, 1.5vw, 1.2rem);
+}
+.demonstrator-panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: .875rem;
+  background: var(--panel);
+}
+.demonstrator-patient { grid-area: patient; }
+.demonstrator-patient > .section-heading {
+  padding: .9rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.demonstrator-patient > .section-heading h2 { font-size: 1.1rem; }
+.demonstrator-patient-body { padding: .75rem; }
+.demonstrator-group {
+  padding: .55rem .65rem;
+  margin-top: .55rem;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  background: #0e1724;
+}
+.demonstrator-group > summary, .demonstrator-region > summary, .demonstrator-advanced > summary {
+  cursor: pointer;
+  color: #e0e9f4;
+  font-size: .84rem;
+  font-weight: 650;
+}
+.demonstrator-group > summary span { color: var(--mint); font-size: .7rem; font-weight: 600; margin-left: .2rem; }
+.demonstrator-region, .demonstrator-advanced { margin: .45rem 0; border-top: 1px solid var(--line); padding: .5rem .15rem .15rem; }
+.demonstrator-region[open] > summary, .demonstrator-advanced[open] > summary { margin-bottom: .55rem; color: var(--sky); }
+.demonstrator-group > .button, .demonstrator-region > .button { margin-top: .4rem; }
+.demonstrator-fields { display: grid; gap: .5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: .65rem 0; }
+.demonstrator-fields .ventilator-number { height: 100%; }
+.demonstrator-fields .ventilator-number span { font-size: .78rem; line-height: 1.25; }
+.demonstrator-fields .ventilator-number small { display: block; margin: .1rem 0 0; }
+.demonstrator-fields .ventilator-number-field { display: grid; }
+.demonstrator-patient .regional-toggle { margin: .55rem 0; white-space: normal; line-height: 1.25; }
+.demonstrator-subgroup { margin: .75rem 0; min-width: 0; border: 1px solid var(--line); font-size: .85rem; }
+.demonstrator-apply { display: grid; gap: .4rem; padding: .75rem; border-top: 1px solid var(--line); }
+.demonstrator-apply p { margin: 0; }
+.demonstrator-apply .button { white-space: normal; }
+.demonstrator-apply [role="status"] { color: var(--mint); }
+.demonstrator-ventilator { grid-area: ventilator; min-width: 0; display: grid; gap: .9rem; }
+.demonstrator-controls { grid-area: controls; min-width: 0; }
+.demonstrator-panel-links { display: none; }
+.demonstrator-view-heading { margin: 0; color: #e8edf5; font-size: 1.12rem; letter-spacing: -.015em; line-height: 1.25; }
+.demonstrator-ventilator .monitor-stack, .demonstrator-monitor { gap: .55rem; }
+.demonstrator-ventilator .waveforms-panel, .demonstrator-monitor .waveforms-panel { padding: .75rem; }
+.demonstrator-ventilator .wave-chart, .demonstrator-monitor .wave-chart { height: clamp(4.9rem, 8.4vh, 7.3rem); }
+.demonstrator-ventilator .wave-card { padding: .45rem .6rem .25rem; }
+.demonstrator-ventilator .wave-card-head { margin-bottom: .35rem; }
+.demonstrator-ventilator-fields { margin: 0 0 .8rem; }
+.demonstrator-monitor { grid-area: monitor; min-width: 0; display: grid; }
+.demonstrator-monitor .abg-controls { border: 0; margin: 0; padding: .75rem; }
+.demonstrator-monitor .wave-heading { flex-wrap: wrap; }
+.demonstrator-monitor .x-labels { gap: .4rem; }
+.demonstrator-monitor .x-labels span:nth-child(2) { text-align: center; }
+.demonstrator-vitals {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0;
+  padding: .7rem; gap: .5rem; border: 1px solid var(--line); border-radius: .75rem; background: #101a28;
+}
+.demonstrator-vitals div { min-width: 0; padding: .45rem .55rem; border-radius: .4rem; background: #0b1421; }
+.demonstrator-vitals dt { color: var(--muted); font-size: .72rem; }
+.demonstrator-vitals dd { margin: 0; color: var(--mint); font: 650 clamp(1rem, 1.65vw, 1.45rem) var(--font-mono); }
+.demonstrator-vitals div:nth-child(2) dd { color: #92d5ff; }
+.demonstrator-vitals div:nth-child(3) dd { color: var(--amber); }
+.demonstrator-vitals div:nth-child(4) dd { color: var(--coral); }
+.demonstrator-vitals small { color: var(--muted); font: .63rem var(--font-sans); }
+.demonstrator-briefing-steps { padding-left: 1.4rem; }
+.demonstrator-briefing-steps li { margin: .7rem 0; }
+
+@media (min-width: 1221px) {
+  .demonstrator-patient { position: sticky; top: .65rem; max-height: calc(100dvh - 1.3rem); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .demonstrator-patient-body { overflow-y: auto; }
+  .demonstrator-controls { position: sticky; top: .65rem; max-height: calc(100dvh - 1.3rem); overflow-y: auto; border-radius: .875rem; }
+}
+@media (max-width: 1220px) {
+  .demonstrator-layout {
+    grid-template-columns: minmax(14rem, 1fr) minmax(0, 1.8fr) minmax(13rem, 1fr);
+    grid-template-areas: 'patient ventilator monitor' '. controls monitor';
+  }
+  .demonstrator-panel-links { display: flex; flex-wrap: wrap; gap: .4rem .55rem; }
+  .demonstrator-panel-links a {
+    padding: .3rem .5rem;
+    border: 1px solid var(--line);
+    border-radius: .45rem;
+    color: var(--sky);
+    font-size: .8rem;
+    text-decoration: none;
+  }
+}
+@media (max-width: 960px) {
+  .demonstrator-layout {
+    grid-template-columns: minmax(14rem, 1fr) minmax(0, 1.55fr);
+    grid-template-areas: 'patient ventilator' 'controls monitor';
+  }
+}
+@media (max-width: 720px) {
+  .demonstrator-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'patient' 'ventilator' 'controls' 'monitor';
+  }
+}
