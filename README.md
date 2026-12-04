@@ -15,7 +15,7 @@ Use the address printed by Vite. Run `npm test` for the Vitest suite, `npm run b
 
 ## LearnVents
 
-The LearnVents menu has three horizontal tracks for Interactive Tutorials, Assessed Simulations and Sandbox Simulations.
+The LearnVents menu has three horizontal tracks for Interactive Tutorials, Assessed Simulations and Focused Simulations.
 
 The peak and plateau pressure tutorial asks learners to predict the effect of higher inspiratory flow, then perform and compare holds. The equipment tutorial presents two patients with different faults. Learners use the waveforms and bedside checks to choose an intervention and verify the response. Tutorial progress resumes on the same browser.
 
@@ -28,7 +28,7 @@ The peak and plateau pressure tutorial asks learners to predict the effect of hi
 
 Sandbox models cover chest wall mechanics, regional recruitment and airway closure, circulation, low V/Q and shunt, and unscored versions of the assessments. Each sandbox briefing describes the model and offers compatible circuit, patient and equipment options. The dyssynchrony sandbox supports selected combinations of interaction patterns, including cardiac auto-triggering.
 
-The **Educator Demonstrator** sits below the Sandbox track. It combines a configurable patient, live ventilator controls and holds, a ventilator display, and a separate patient monitor. Edits to the patient or circuit take effect when applied and start a fresh run using the selected ventilator settings. Ventilator settings and patient effort can be adjusted live.
+The **Sandbox** sits below the Focused Simulations track. It combines a configurable patient, live ventilator controls and holds, a ventilator display, and a separate patient monitor. Edits to the patient or circuit take effect when applied and start a fresh run using the selected ventilator settings. Ventilator settings and patient effort can be adjusted live.
 
 The workspace includes live waveforms, pressure holds, pressure–volume and flow–volume loops, and model-specific equipment alarms. Where the scenario enables them, the workspace also shows circulation, capnography, pulse oximetry and timestamped ABGs.
 
@@ -50,7 +50,7 @@ The [engine architecture and equations](docs/engine-equations.md) follows the en
 - `/` opens LearnCCRN.
 - `/learnvents` opens the LearnVents menu.
 - `/learnvents/tutorial/<tutorial-id>` opens a guided tutorial.
-- `/learnvents/demonstrator` opens the educator briefing.
+- `/learnvents/demonstrator` opens the Sandbox.
 - `/learnvents/assessed/<scenario-id>` and `/learnvents/sandbox/<model-id>` open fresh briefings.
 
 Deploy `dist/` with directory indexes or an SPA fallback to support direct links and refreshes. The production build emits a directory index for each known route and a fallback `404.html`.

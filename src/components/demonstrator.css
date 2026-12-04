@@ -73,8 +73,6 @@
 .demonstrator-vitals div:nth-child(3) dd { color: var(--amber); }
 .demonstrator-vitals div:nth-child(4) dd { color: var(--coral); }
 .demonstrator-vitals small { color: var(--muted); font: .63rem var(--font-sans); }
-.demonstrator-briefing-steps { padding-left: 1.4rem; }
-.demonstrator-briefing-steps li { margin: .7rem 0; }
 
 @media (min-width: 1221px) {
   .demonstrator-patient { position: sticky; top: .65rem; max-height: calc(100dvh - 1.3rem); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }

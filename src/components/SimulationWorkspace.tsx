@@ -34,7 +34,6 @@ interface Props {
   teachingMode?: boolean;
   demonstrator?: {
     engine: SimulationEngine;
-    openBriefing: () => void;
     renderPatientControls: (props: { session: SimulationState; effort: ReactNode }) => ReactNode;
   };
   assessedDyssynchrony?: {
@@ -398,10 +397,9 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
           <button className="back-button" type="button" aria-label="Back to scenarios" onClick={onBack}>←</button>
           <a className="brand compact-brand" href="/learnvents" aria-label="LearnVents scenario library"><img className="brand-mark" src={brandIcon} alt="" /><span>LearnVents</span></a>
           <span className="topbar-divider" />
-          <div className="crumb"><span>{demonstrator ? 'EDUCATORS' : 'SIMULATIONS'}</span><span>›</span><strong>{scenario.title}</strong></div>
+          <div className="crumb"><span>{demonstrator ? 'SANDBOX' : 'SIMULATIONS'}</span><span>›</span><strong>{scenario.title}</strong></div>
         </div>
-        <div className="topbar-right">{demonstrator ? <button className="button button-secondary" type="button"
-          onClick={() => { pause(); demonstrator.openBriefing(); }}>Briefing</button> : <span className={`learning-badge ${session.sandboxMode ? 'sandbox-badge' : ''}`}><span /> {session.sandboxMode ? 'Sandbox · outcomes off' : assessedDyssynchrony ? 'Assessed simulation' : 'Learning mode'}</span>}</div>
+        <div className="topbar-right"><span className={`learning-badge ${session.sandboxMode ? 'sandbox-badge' : ''}`}><span /> {session.sandboxMode ? 'Sandbox · outcomes off' : assessedDyssynchrony ? 'Assessed simulation' : 'Learning mode'}</span></div>
       </header>
 
       <section className="case-header">

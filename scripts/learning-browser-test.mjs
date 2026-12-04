@@ -115,8 +115,8 @@ try {
   await command('Page.navigate', { url: origin + '/learnvents' });
   await waitFor('document.querySelector(".track-sandbox + .demonstrator-catalogue a")');
   await evaluate('document.querySelector(".demonstrator-catalogue a").click()');
-  await waitFor('document.querySelector("#demonstrator-briefing-title")?.closest("dialog").open');
-  await click('Open demonstrator');
+  await waitFor('document.querySelector("h1")?.textContent === "Sandbox"');
+  assert.equal(await evaluate('Boolean(document.querySelector("dialog[open]"))'), false);
   for (const title of ['Patient mechanics', 'Ventilator controls', 'Ventilator view', 'Patient monitor']) {
     await waitFor(heading(title));
   }

@@ -75,7 +75,7 @@ export function ScenarioSelection() {
       <div className="scenario-tracks">
         {catalogueTracks.map((track) => <ScenarioTrack key={track.suite} {...track} />)}
         <section className="demonstrator-catalogue" aria-labelledby="demonstrator-catalogue-title">
-          <div className="scenario-track-heading"><h2 id="demonstrator-catalogue-title">For Educators</h2></div>
+          <div className="scenario-track-heading"><h2 id="demonstrator-catalogue-title">Sandbox Simulation</h2></div>
           <ScenarioCard card={demonstratorCard} href={demonstratorPath} />
         </section>
       </div>
