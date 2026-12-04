@@ -1,7 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { defaultPressureSupport } from '../engine/pressureSupport';
 import { spontaneousBounds } from '../engine/spontaneousDrive';
-import { alarmThreshold, highAirwayPressureLimit, supportedAlarmPairs } from '../engine/alarmLimits';
 import { pressureControlTimeBounds } from '../engine/volumeControl';
 import type { PatientTrigger, PressureSupportSettings, SimulationScenario, SpontaneousBreathingSettings, SpontaneousBreathingState,
   VentilatorSettings, VentilationModeSettings } from '../domain';
@@ -82,30 +81,11 @@ export function VentilatorControllerControls({ scenario, settings, onChange }: {
             unit="s" step={0.05} min={0} max={pressureMode.inspiratoryTimeSeconds} onChange={(pressureRiseTimeSeconds) => updateMode({ pressureRiseTimeSeconds })} />
         </>
       ) : null}
-      {assist ? <fieldset className="ventilator-alarm-limits psv-settings">
+      {assist ? <fieldset className="ventilator-option-group psv-settings">
         <legend>Assist–control trigger</legend>
         <TriggerControls trigger={assist} onChange={(assistControlTrigger) => onChange({ assistControlTrigger })} />
       </fieldset> : null}
       {psv ? <PressureSupportControls mode={psv} settings={settings} onChange={onChange} onMode={updatePsv} /> : null}
-      <fieldset className="ventilator-alarm-limits">
-        <legend>Alarm limits</legend>
-        {scenario.ventilatorEquipment ? (
-          <NumericControl label="High airway pressure" value={highAirwayPressureLimit(scenario, settings)}
-            unit="cmH₂O" step={1} min={settings.peepCmH2O + 1} max={70}
-            onChange={(highPressureAlarmCmH2O) => onChange({ highPressureAlarmCmH2O })} />
-        ) : null}
-        {supportedAlarmPairs(scenario).map((pair) => (
-          <div className="ventilator-alarm-pair" key={pair.label}>
-            {(['low', 'high'] as const).map((direction) => {
-              const limit = pair[direction];
-              return <NumericControl key={limit.key} label={(direction === 'high' ? 'High ' : 'Low ') + pair.label}
-                value={Math.round(alarmThreshold(limit, scenario, settings) * pair.scale * 10) / 10}
-                unit={pair.unit} step={pair.scale === 1 ? 0.1 : 1} min={0} max={pair.max}
-                onChange={(value) => onChange({ [limit.key]: value / pair.scale })} />;
-            })}
-          </div>
-        ))}
-      </fieldset>
     </div>
   );
 }
@@ -125,7 +105,7 @@ function PressureSupportControls({ mode, settings, onChange, onMode }: {
 }) {
   const { trigger, backup } = mode;
   return <>
-    <fieldset className="ventilator-alarm-limits psv-settings">
+    <fieldset className="ventilator-option-group psv-settings">
       <legend>Pressure support</legend>
       <NumericControl label="Pressure support" value={mode.pressureSupportCmH2O} unit="cmH₂O" step={0.5} min={0.1} max={50}
         onChange={(pressureSupportCmH2O) => onMode({ pressureSupportCmH2O })} />
@@ -137,7 +117,7 @@ function PressureSupportControls({ mode, settings, onChange, onMode }: {
       <NumericControl label="Inspiratory time max" value={mode.maximumInspiratorySeconds} unit="s" step={0.05} min={Math.max(0.15, mode.pressureRiseTimeSeconds)} max={5}
         onChange={(maximumInspiratorySeconds) => onMode({ maximumInspiratorySeconds })} />
     </fieldset>
-    <fieldset className="ventilator-alarm-limits psv-settings">
+    <fieldset className="ventilator-option-group psv-settings">
       <legend>Apnoea backup</legend>
       <label className="ventilator-number"><span>Backup mode</span>
         <select value={backup.mode} onChange={(event) => onMode({ backup: event.currentTarget.value === 'PCV'
@@ -197,7 +177,7 @@ export function SpontaneousBreathingControls({ state, onChange }: {
     ['heartRateBpm', 'Heart rate', '/min', 1],
   ] as const;
   const oscillating = settings.cardiacAmplitudeCmH2O > 0;
-  return <fieldset className="ventilator-alarm-limits psv-settings patient-drive-settings">
+  return <fieldset className="ventilator-option-group psv-settings patient-drive-settings">
     <legend>Simulated patient effort</legend>
     <label className="regional-toggle"><input type="checkbox" checked={oscillating} onChange={(event) => {
       if (!event.currentTarget.checked) lastOscillation.current = settings.cardiacAmplitudeCmH2O;

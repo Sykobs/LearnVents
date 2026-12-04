@@ -3,15 +3,17 @@ import { createPortal } from 'react-dom';
 
 const panels = {
   patient: { title: 'Patient settings', description: 'Lung mechanics, effort and circuit', width: 640 },
-  controls: { title: 'Ventilator settings', description: 'Mode, timing and alarm limits', width: 540 },
+  controls: { title: 'Ventilator settings', description: 'Mode, timing and breath delivery', width: 540 },
   ventilator: { title: 'Ventilator waveforms', description: 'Pressure, flow, volume and capnography', width: 850 },
   monitor: { title: 'Patient monitor', description: 'Vitals, trends and blood gases', width: 620 },
+  alarms: { title: 'Alarm settings', width: 740 },
 };
 
 type PanelId = keyof typeof panels;
+type SandboxPanelId = Exclude<PanelId, 'alarms'>;
 type PanelWindow = { window: Window; root: HTMLElement; stopWatching: () => void };
 type Windows = Partial<Record<PanelId, PanelWindow>>;
-const panelIds = Object.keys(panels) as PanelId[];
+const panelIds = ['patient', 'controls', 'ventilator', 'monitor'] as const;
 
 export function useSandboxWindows() {
   const active = useRef<Windows>({});
@@ -52,22 +54,23 @@ export function useSandboxWindows() {
     }
   };
 
-  const open = (id: PanelId) => {
+  const open = (id: PanelId, source = window) => {
     const current = active.current[id];
     if (current && !current.window.closed) {
       current.window.focus();
-      return;
+      return true;
     }
     if (current) dock(id, current.window, false);
     const { title, width } = panels[id];
-    const popup = window.open('', '_blank', `popup,width=${width},height=850`);
+    const popup = source.open('', '_blank', `popup,width=${width},height=850`);
     if (!popup) {
+      if (id === 'alarms') return false;
       showHere(id);
       setNotice(`The browser blocked the ${title.toLowerCase()} window. This panel is available in the Sandbox.`);
-      return;
+      return false;
     }
     const doc = popup.document;
-    doc.title = title + ' · LearnVents Sandbox';
+    doc.title = title + (id === 'alarms' ? ' · LearnVents' : ' · LearnVents Sandbox');
     doc.documentElement.lang = document.documentElement.lang || 'en';
     const base = doc.createElement('base');
     base.href = document.baseURI;
@@ -85,6 +88,7 @@ export function useSandboxWindows() {
     active.current = next;
     setWindows(next);
     setNotice('');
+    return true;
   };
 
   return { windows, settings, notice, open, dock, setSettings };
@@ -94,11 +98,11 @@ export type SandboxWindows = ReturnType<typeof useSandboxWindows>;
 
 export function SandboxPanels({ manager, content, transport }: {
   manager: SandboxWindows;
-  content: Record<PanelId, ReactNode>;
+  content: Record<SandboxPanelId, ReactNode>;
   transport: ReactNode;
 }) {
   const { windows, settings, notice, open, dock, setSettings } = manager;
-  const renderPanel = (id: PanelId) => {
+  const renderPanel = (id: SandboxPanelId) => {
     const target = windows[id];
     if (!target) return content[id];
     return createPortal(<main className="sandbox-floating-panel">

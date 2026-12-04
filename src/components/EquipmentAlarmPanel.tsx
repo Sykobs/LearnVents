@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { ClearedEquipmentAlarm, EquipmentAlarmKind, EquipmentAlarmPriority, GasExchangeConfiguration, SimulationState } from '../domain';
 
 export type PressureWaveformAlert = 'alarm' | 'cutoff';
@@ -120,10 +120,11 @@ function useClearedAlarms(gasRows: AlarmRow[], equipmentClears?: ClearedEquipmen
   return cleared;
 }
 
-export function EquipmentAlarmPanel({ session, gasSafety, onAcknowledge }: {
+export function EquipmentAlarmPanel({ session, gasSafety, onAcknowledge, settingsAction }: {
   session: SimulationState;
   gasSafety?: GasExchangeConfiguration['safety'];
   onAcknowledge?: () => void;
+  settingsAction?: ReactNode;
 }) {
   const equipment = session.equipmentAlarmDetails ?? [];
   const gasRows = gasAlarmRows(session, gasSafety);
@@ -141,9 +142,12 @@ export function EquipmentAlarmPanel({ session, gasSafety, onAcknowledge }: {
   return <section className="equipment-alarm-panel" aria-labelledby="alarms-title">
     <div className="equipment-alarm-heading">
       <h2 id="alarms-title">Alarms</h2>
-      {onAcknowledge && equipment.some((alarm) => !alarm.acknowledged) ? (
-        <button type="button" className="button button-secondary" onClick={onAcknowledge}>Acknowledge alarms</button>
-      ) : null}
+      <div className="equipment-alarm-actions">
+        {onAcknowledge && equipment.some((alarm) => !alarm.acknowledged) ? (
+          <button type="button" className="button button-secondary" onClick={onAcknowledge}>Acknowledge alarms</button>
+        ) : null}
+        {settingsAction}
+      </div>
     </div>
     {rows.length ? (
       <ul className="equipment-alarm-list">{rows.map(({ kind, name, priority, detail, cleared }) => (

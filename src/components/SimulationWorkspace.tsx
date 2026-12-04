@@ -1,4 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import brandIcon from '../assets/learnvents.svg';
 import type { SimulationScenario, SimulationState, SpontaneousBreathingSettings, VentilatorSettings } from '../domain';
 import { SimulationEngine, type SimulationMonitorSnapshot } from '../engine/simulationEngine';
@@ -9,6 +10,7 @@ import { BloodGasDialog, formatSampleTime, OxygenationPanel, type BloodGasSample
 import { Co2Trend } from './Co2Panel';
 import { FlowPatternControl } from './FlowPatternControl';
 import { EquipmentAlarmPanel, getPressureWaveformAlert } from './EquipmentAlarmPanel';
+import { AlarmSettingsPanel } from './AlarmSettingsPanel';
 import { EquipmentAssessment } from './EquipmentAssessment';
 import { PreloadBedsidePanel } from './PreloadPanels';
 import { assessmentObservationSeconds, DyssynchronyBriefing, DyssynchronyEncounterPanel,
@@ -25,7 +27,7 @@ import { NumericControl, SpontaneousBreathingControls, VentilatorControllerContr
 import { WaveformPanel } from './WaveformPanel';
 import { runForecastInWorker } from './runForecastInWorker';
 import { SimulationFrameClock } from './simulationFrameClock';
-import { SandboxPanels, type SandboxWindows } from './SandboxWindows';
+import { SandboxPanels, useSandboxWindows, type SandboxWindows } from './SandboxWindows';
 
 interface Props {
   scenario: SimulationScenario;
@@ -84,6 +86,8 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   const overlayRef = useRef(defaultOverlays);
   const [effortError, setEffortError] = useState<string | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [alarmSettingsError, setAlarmSettingsError] = useState<string | null>(null);
+  const [alarmSettingsInline, setAlarmSettingsInline] = useState(false);
   const [reducedPace, setReducedPace] = useState(false);
   const [briefingOpen, setBriefingOpen] = useState(!teachingMode);
   const [assessment, setAssessment] = useState<DyssynchronyAssessmentRecord | null>(null);
@@ -101,7 +105,10 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   const regionalPanel = useRef<HTMLDivElement>(null);
   const focusPauseAfterBriefing = useRef(false);
   const pauseButton = useRef<HTMLButtonElement>(null);
-  const popupWindows = demonstrator?.windows.windows;
+  const standaloneWindows = useSandboxWindows();
+  const windowManager = demonstrator?.windows ?? standaloneWindows;
+  const popupWindows = windowManager.windows;
+  const alarmWindow = popupWindows.alarms;
   const visible = useRef({ loops: true, regions: true });
 
   const refreshMonitor = useCallback(() => {
@@ -235,13 +242,13 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   const freezeLoop = useCallback(() => { engine.freezeLoopReference(); refreshSession(true); }, [engine, refreshSession]);
   const clearLoop = useCallback(() => { engine.clearLoopReference(); refreshSession(true); }, [engine, refreshSession]);
 
-  const updateSetting = (changes: Partial<VentilatorSettings>) => {
+  const updateSetting = (changes: Partial<VentilatorSettings>, setError = setSettingsError) => {
     try {
       engine.updateSettings(changes);
       refreshSession();
-      setSettingsError(null);
+      setError(null);
     } catch (error) {
-      setSettingsError(error instanceof Error ? error.message : 'Those settings cannot form a valid breath.');
+      setError(error instanceof Error ? error.message : 'Those settings cannot form a valid breath.');
     }
   };
 
@@ -291,6 +298,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
     setOverlays(next);
     refreshSession(true);
     setSettingsError(null);
+    setAlarmSettingsError(null);
     setBriefingOpen(!teachingMode);
   };
   const submitAssessment = (patterns: readonly DyssynchronyPattern[], clues: readonly WaveformClue[]) => {
@@ -373,6 +381,10 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
       {!demonstrator ? arterialBloodGases : null}
     </aside>
   );
+  const alarmSettings = alarmWindow || alarmSettingsInline ? <AlarmSettingsPanel scenario={scenario}
+    settings={session.settings} error={alarmSettingsError}
+    disabled={session.status === 'failed' || session.status === 'completed' || Boolean(assessedDyssynchrony && !assessment)}
+    onChange={(changes) => updateSetting(changes, setAlarmSettingsError)} /> : null;
   const ventilatorView = (
     <div className="monitor-stack" id={demonstrator ? 'demonstrator-ventilator' : undefined}>
       {demonstrator ? null
@@ -391,8 +403,23 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
         </div>
       ) : null}
       <EquipmentAlarmPanel key={session.status === 'ready' ? 'alarms-ready' : 'alarms-started'} session={session}
-        gasSafety={scenario.gasExchange?.safety}
+        gasSafety={scenario.gasExchange?.safety} settingsAction={
+          <button type="button" className="button button-secondary"
+            aria-label={alarmWindow ? 'Focus alarm settings' : alarmSettingsInline ? 'Hide alarm settings' : 'Pop out alarm settings'}
+            onClick={(event) => {
+              if (alarmSettingsInline) setAlarmSettingsInline(false);
+              else if (!windowManager.open('alarms', event.currentTarget.ownerDocument.defaultView ?? window)) {
+                setAlarmSettingsInline(true);
+              }
+            }}>
+            {alarmWindow ? 'Focus alarm settings' : alarmSettingsInline ? 'Hide alarm settings' : 'Alarm settings ↗'}
+          </button>}
         onAcknowledge={() => { engine.acknowledgeEquipmentAlarms(); refreshSession(); }} />
+      {alarmSettingsInline && !alarmWindow ? <section className="equipment-alarm-panel" aria-labelledby="inline-alarm-settings">
+        <h2 id="inline-alarm-settings">Alarm settings</h2>
+        <p role="status">The pop-out was blocked. Adjust alarm limits here.</p>
+        {alarmSettings}
+      </section> : null}
       {scenario.equipmentFaults ? (
         <EquipmentAssessment key={session.status === 'ready' ? 'equipment-ready' : 'equipment-active'}
           assess={(kind) => engine.assessEquipment(kind)}
@@ -504,6 +531,14 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
         </Diagnostics>
       </div>
 
+      {alarmWindow ? createPortal(<main className="alarm-settings-window">
+        <header className="equipment-alarm-heading">
+          <h1>Alarm settings</h1>
+          <button className="button button-secondary" type="button"
+            onClick={() => windowManager.dock('alarms', alarmWindow.window, true)}>Close</button>
+        </header>
+        {alarmSettings}
+      </main>, alarmWindow.root) : null}
       {!demonstrator ? bloodGasDialog : null}
       {briefingOpen && !session.error ? assessedDyssynchrony
         ? <DyssynchronyBriefing encounter={assessedDyssynchrony.encounter} onBegin={beginSimulation} onBack={onBack} />

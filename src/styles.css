@@ -259,8 +259,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .ventilator-number small { display: inline-block; margin-left: .35rem; color: var(--muted); }
 .ventilator-number :is(input, select) { width: 100%; min-width: 0; min-height: 2.35rem; padding: .35rem .55rem;
   color: #e1ebf5; background: #101b29; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
-.ventilator-alarm-limits { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr)); gap: .65rem; min-width: 0; margin: .15rem 0 0; padding: .45rem .75rem .75rem; border: 1px solid var(--line); border-radius: .65rem; }
-.ventilator-alarm-pair { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.ventilator-option-group { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr)); gap: .65rem; min-width: 0; margin: .15rem 0 0; padding: .45rem .75rem .75rem; border: 1px solid var(--line); border-radius: .65rem; }
 .psv-settings > .regional-toggle, .psv-settings > .regional-note { grid-column: 1 / -1; margin: .1rem 0; }
 .psv-settings { align-items: start; }
 .psv-settings > .ventilator-number-field,
@@ -274,11 +273,58 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .psv-status span { font-size: .875rem; }
 .psv-status-backup { border-color: #ae833a; }
 .psv-status-backup strong { color: #ffcf7d; }
-.ventilator-alarm-limits legend { padding: 0 .3rem; color: #d2dbe7; font-size: .9375rem; font-weight: 650; }
+.ventilator-option-group legend { padding: 0 .3rem; color: #d2dbe7; font-size: .9375rem; font-weight: 650; }
 .equipment-alarm-panel { min-width: 0; padding: .75rem 1rem; border: 1px solid var(--line); border-radius: .75rem; background: #111c2b; }
 .equipment-alarm-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .45rem 1rem; }
 .equipment-alarm-heading h2 { margin: 0; color: #eaf0f7; font-size: 1rem; line-height: 1.4; }
 .equipment-alarm-heading .button { padding: .3rem .65rem; font-size: .875rem; }
+.equipment-alarm-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.alarm-settings-window { padding: clamp(1rem, 4vw, 1.6rem); }
+.alarm-settings-window h1 { margin: 0; font-size: 1.5rem; }
+.alarm-settings-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1rem;
+  min-width: 0; padding: 0; border: 0; margin: .85rem 0 0;
+}
+.alarm-scale {
+  display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); align-items: center; gap: .75rem;
+  min-width: 0; margin: 0; padding: .65rem 1rem .9rem; border: 1px solid var(--line); border-radius: .65rem;
+  background: var(--panel);
+}
+.alarm-scale legend { padding: 0 .35rem; font-weight: 650; }
+.alarm-scale legend small { color: var(--muted); font-weight: 500; }
+.alarm-scale-track { position: relative; height: 8.375rem; margin-block: 9px; touch-action: none; }
+.alarm-scale-track::before {
+  content: ''; position: absolute; inset: 0 calc(50% - 2px); border-radius: 4px;
+  background: linear-gradient(to top, #31425a 0 var(--alarm-band-start),
+    var(--mint) var(--alarm-band-start) var(--alarm-band-end), #31425a var(--alarm-band-end) 100%);
+}
+.alarm-scale-slider {
+  position: absolute; left: calc(50% + var(--alarm-thumb-offset, 0px)); bottom: var(--alarm-thumb-position);
+  width: 18px; height: 18px; padding: 0; transform: translate(-50%, 50%);
+  border: 2px solid var(--panel); border-radius: 50%; background: var(--alarm-thumb-color, var(--mint));
+  cursor: ns-resize; touch-action: none;
+}
+.alarm-scale-slider--high { --alarm-thumb-offset: 5px; --alarm-thumb-color: var(--amber); }
+.alarm-scale-slider--low { --alarm-thumb-offset: -5px; --alarm-thumb-color: #90beff; }
+.alarm-scale-slider:focus-visible { z-index: 1; }
+.alarm-scale-slider:disabled { opacity: .55; }
+.alarm-scale-values { display: grid; gap: .75rem; }
+.alarm-limit-entry label { display: block; margin-bottom: .2rem; font-size: .825rem; color: var(--muted); }
+.alarm-limit-number { display: flex; align-items: stretch; }
+.alarm-limit-number input {
+  appearance: textfield; width: 100%; min-width: 0; padding: .3rem .5rem; border: 1px solid var(--line);
+  border-right: 0; border-radius: .4rem 0 0 .4rem; background: var(--bg); color: inherit; font-variant-numeric: tabular-nums;
+}
+.alarm-limit-number input::-webkit-inner-spin-button, .alarm-limit-number input::-webkit-outer-spin-button { appearance: none; }
+.alarm-limit-arrows { display: grid; }
+.alarm-limit-arrows button {
+  width: 2rem; min-height: 1.5rem; padding: 0; border: 1px solid var(--line);
+  background: var(--panel-raised); line-height: 1; font-size: .75rem; cursor: pointer;
+}
+.alarm-limit-arrows button:first-child { border-radius: 0 .4rem 0 0; border-bottom: 0; }
+.alarm-limit-arrows button:last-child { border-radius: 0 0 .4rem 0; }
+.alarm-limit-arrows button:hover:not(:disabled) { color: var(--mint); }
+.alarm-limit-arrows button:disabled { cursor: default; opacity: .45; }
 .equipment-alarm-empty { margin: .3rem 0 0; color: var(--muted); font-size: .9375rem; }
 .equipment-alarm-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: .45rem; list-style: none; margin: .6rem 0 0; padding: 0; }
 .equipment-alarm-row { display: grid; align-content: start; gap: .15rem; min-width: 0; padding: .42rem .65rem; border: 1px solid var(--alarm-border); border-inline-start-width: 3px; border-radius: .5rem; background: var(--alarm-background); color: var(--alarm-text); font-size: .9375rem; }

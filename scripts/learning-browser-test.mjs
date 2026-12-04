@@ -156,11 +156,50 @@ try {
   const views = ['Patient settings', 'Ventilator settings', 'Ventilator waveforms', 'Patient monitor'];
   const query = (selector) => 'document.querySelector(' + JSON.stringify(selector) + ')';
   const popup = (index, selector) => 'window.testPopups[' + index + ']?.' + query(selector);
+  await evaluate(query('.equipment-alarm-heading [aria-label="Pop out alarm settings"]') + '.click()');
+  await waitFor(popup(0, 'h1') + '?.textContent === "Alarm settings"');
+  assert.equal(await evaluate('window.testPopups[0].document.querySelectorAll(".alarm-scale").length'), 5);
+  assert.equal(await evaluate('window.testPopups[0].document.querySelectorAll(".alarm-scale-track:has(.alarm-scale-slider--low):has(.alarm-scale-slider--high)").length'), 4);
+  const lowMap = popup(0, '[aria-label="Low MAP in mmHg"]');
+  const lowMapSlider = popup(0, '[aria-label="Low MAP slider"]');
+  await evaluate(popup(0, '[aria-label="Increase Low MAP"]') + '.click()');
+  await waitFor(lowMap + '?.value === "66" && ' + lowMapSlider + '?.ariaValueNow === "66"');
+  await evaluate('(() => { const input = ' + lowMap + "; const win = input.ownerDocument.defaultView; input.focus(); Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set.call(input, '72'); input.dispatchEvent(new win.Event('input', { bubbles: true })); input.blur(); })()");
+  await waitFor(lowMapSlider + '?.ariaValueNow === "72"');
+  await evaluate(popup(0, 'header button') + '.click()');
+  await waitFor('window.testPopups[0].closed');
+  await evaluate('window.testPopups.length = 0');
+  await evaluate('window.captureOpen = window.open; window.open = () => null');
+  await evaluate(query('.equipment-alarm-heading [aria-label="Pop out alarm settings"]') + '.click()');
+  const inlineLowMap = query('#inline-alarm-settings ~ fieldset [aria-label="Low MAP slider"]');
+  await waitFor(inlineLowMap + '?.ariaValueNow === "72"');
+  const dragSlider = async (slider, offset) => {
+    const thumb = await evaluate(`(() => {
+      const button = ${slider};
+      button.scrollIntoView({ block: 'center' });
+      const bounds = button.getBoundingClientRect();
+      return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+    })()`);
+    const end = { x: thumb.x, y: thumb.y + offset };
+    await command('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1, ...thumb });
+    await command('Input.dispatchMouseEvent', { type: 'mouseMoved', buttons: 1, ...end });
+    await command('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...end });
+  };
+  await dragSlider(inlineLowMap, -18);
+  await waitFor(inlineLowMap + '?.ariaValueNow > 72');
+  const inlineHighMap = query('#inline-alarm-settings ~ fieldset [aria-label="High MAP slider"]');
+  await dragSlider(inlineHighMap, 9);
+  await waitFor(inlineHighMap + '?.ariaValueNow < 110');
+  assert.equal(await evaluate('Number(' + inlineHighMap + '.ariaValueNow) > Number(' + inlineLowMap + '.ariaValueNow)'), true);
+  await evaluate(query('.equipment-alarm-heading [aria-label="Hide alarm settings"]') + '.click()');
+  await evaluate('window.open = window.captureOpen');
   for (const title of views) await evaluate(query('[aria-label="Pop out ' + title.toLowerCase() + '"]') + '.click()');
   for (const [index, title] of views.entries()) {
     await waitFor(popup(index, 'h1') + '?.textContent === ' + JSON.stringify(title));
     assert.equal(await evaluate('window.testPopups[' + index + '].document.styleSheets.length > 0'), true);
   }
+  assert.equal(await evaluate('Boolean(' + popup(1, '.alarm-scale') + ')'), false);
+  await waitFor(popup(2, '.equipment-alarm-heading [aria-label="Pop out alarm settings"]'));
   await click('Start simulation');
   await evaluate("Object.defineProperty(document, 'hidden', { configurable: true, value: true }); document.dispatchEvent(new Event('visibilitychange'));");
   await waitFor(popup(2, '.elapsed-time') + '?.textContent.includes("00:01")');

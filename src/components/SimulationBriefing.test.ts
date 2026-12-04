@@ -39,10 +39,9 @@ describe('severe asthma simulation briefing', () => {
     expect(markup).toContain('at or below 85 mmHg');
     expect(markup).toMatch(/first minute is for assessment|60 second grace period/);
     expect(markup).toContain('The simulation fails after 30 seconds of unsafe exposure.');
-    expect(markup).toContain('>Alarm limits</legend>');
+    expect(markup).toContain('aria-label="Pop out alarm settings"');
+    expect(markup).not.toContain('>Alarm limits</legend>');
     expect(markup).not.toContain('>Inspiratory cutoff<');
-    expect(markup).toContain('High EtCO₂');
-    expect(markup).toContain('Low EtCO₂');
     expect(markup).not.toContain('High MAP');
     expect(markup).not.toContain('Low SpO₂');
     expect(markup).toContain('60.0 kg');
