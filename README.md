@@ -15,7 +15,9 @@ Use the address printed by Vite. Run `npm test` for the Vitest suite, `npm run b
 
 ## LearnVents
 
-The menu has four assessed simulations in ascending difficulty order.
+The LearnVents menu has three horizontal tracks for Interactive Tutorials, Assessed Simulations and Sandbox Simulations.
+
+The peak and plateau pressure tutorial asks learners to predict the effect of higher inspiratory flow, then perform and compare holds. The equipment tutorial presents two patients with different faults. Learners use the waveforms and bedside checks to choose an intervention and verify the response. Tutorial progress resumes on the same browser.
 
 | Assessment | What the learner practises |
 | --- | --- |
@@ -32,7 +34,8 @@ The workspace includes live waveforms, pressure holds, pressure–volume and flo
 
 | Location | Responsibility |
 | --- | --- |
-| `src/siteRoutes.ts` and `src/suiteCatalog.ts` | Site routes and assessed case order |
+| `src/siteRoutes.ts` and `src/suiteCatalog.ts` | Site routes and cards for all three tracks |
+| `src/scenarios/tutorials.ts` | Tutorial prompts, choices, simulation actions and evidence |
 | `src/components/` | Homepage, scenario menus and React simulation workspace |
 | `src/domain.ts` and `src/scenarios/` | Model types, scenario inputs, scripted findings and initial state |
 | `src/engine/` | Deterministic simulation, controller, mechanics, gas exchange, measurements and assessment |
@@ -44,12 +47,13 @@ The [engine architecture and equations](docs/engine-equations.md) follows the en
 
 - `/` opens LearnCCRN.
 - `/learnvents` opens the LearnVents menu.
+- `/learnvents/tutorial/<tutorial-id>` opens a guided tutorial.
 - `/learnvents/assessed/<scenario-id>` and `/learnvents/sandbox/<model-id>` open fresh briefings.
 
 Deploy `dist/` with directory indexes or an SPA fallback to support direct links and refreshes. The production build emits a directory index for each known route and a fallback `404.html`.
 
 ## Reproduce model assets and validation
 
-The homepage replays a captured ARDS breath without advancing a live model. Regenerate its asset with `node scripts/capture-home-waveform.mjs`. Initial state generation uses `node scripts/asthma-checkpoint.mjs` for Severe Asthma, `node scripts/sprint12-prehistory.mjs` for ARDS, and `node scripts/sprint12-prehistory.mjs preload` for Haemodynamic Deterioration. Run the matching generator after changing its model inputs.
+The homepage replays a captured ARDS breath without advancing a live model. Regenerate its asset with `node scripts/capture-home-waveform.mjs`. Initial state generation uses `node scripts/asthma-checkpoint.mjs` for Severe Asthma, `node scripts/sprint12-prehistory.mjs` for ARDS, and `node scripts/sprint12-prehistory.mjs preload` for Haemodynamic Deterioration. Run the matching generator after changing its model inputs. The production build checks that the ARDS and haemodynamic prehistory fingerprints still match their current configuration.
 
-The automated suite covers analytical limits, regional mechanics, gas and blood conservation, sensors, equipment faults, holds, alarms, patient triggering, scenario outcomes and routes. The validation scripts `sprint12-validation.mjs`, `sprint13-validation.mjs` and `sprint14-validation.mjs` in `scripts/` replay the ARDS assessment and benchmark spontaneous breathing and dyssynchrony presets.
+The automated suite covers analytical limits, regional mechanics, gas and blood conservation, sensors, equipment faults, holds, alarms, patient triggering, scenario outcomes and routes. To check catalogue scrolling, tutorial resumption and briefing keyboard focus in Chromium, build the site, set `LEARNVENTS_CHROME` to the browser executable and run `npm run test:browser`. The validation scripts `sprint12-validation.mjs`, `sprint13-validation.mjs` and `sprint14-validation.mjs` in `scripts/` replay the ARDS assessment and benchmark spontaneous breathing and dyssynchrony presets.

@@ -116,6 +116,28 @@ describe('ARDS assessment', () => {
     expect(engine.getSnapshot(false).error).toMatchObject({ type: 'terminal', thresholdCmH2O: 40 });
   });
 
+  it('requires a fresh ABG when an immediate pressure cutoff change alters delivery', () => {
+    const engine = new SimulationEngine(ardsScenario);
+    engine.updateSettings({ tidalVolumeL: 0.34, peepCmH2O: 10, fio2Percent: 70, highPressureAlarmCmH2O: 15 });
+    engine.start();
+    engine.advance(12);
+    engine.drawArterialBloodGas();
+    expect(engine.getSnapshot(false).ardsAssessment?.objectives).not.toContain('abg');
+
+    engine.updateSettings({ highPressureAlarmCmH2O: 45 });
+    engine.drawArterialBloodGas();
+    expect(engine.getSnapshot(false).ardsAssessment?.objectives).toEqual(expect.arrayContaining(['abg', 'pending']));
+
+    engine.advance(70);
+    engine.requestInspiratoryHold();
+    engine.advance(48);
+    expect(engine.status).toBe('running');
+    expect(engine.getSnapshot(false).ardsAssessment?.objectives).toEqual(['abg']);
+    engine.drawArterialBloodGas();
+    engine.advance(6);
+    expect(engine.status).toBe('completed');
+  }, 15_000);
+
   it('retains circulation and gas mechanics in the sandbox with outcomes off', () => {
     const engine = new SimulationEngine(ardsScenario, true);
     engine.start();

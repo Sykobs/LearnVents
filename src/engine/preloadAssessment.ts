@@ -9,6 +9,8 @@ export class PreloadAssessment {
   private escalationAt: number | null = null;
   private patientChecked = false;
   private lineChecked = false;
+  private deteriorationAssessed = false;
+  private readonly checks: NonNullable<PreloadDebrief['checks']>[number][] = [];
   private latest: PreloadCaseSample;
   private lowestMap: PreloadCaseSample;
   private readonly timeline: PreloadCaseSample[];
@@ -32,14 +34,19 @@ export class PreloadAssessment {
   }
 
   check(which: PreloadBedsideCheck): string {
+    let finding: string;
     if (which === 'arterial-line') {
       this.lineChecked = true;
-      return 'The transducer is at the reference level and the line is patent. The waveform is credible on inspection.';
+      finding = 'The transducer is at the reference level and the line is patent. The waveform is credible on inspection.';
+    } else {
+      this.patientChecked = true;
+      this.deteriorationAssessed ||= this.deteriorationAt !== null;
+      finding = this.perfusionAdequate(this.latest)
+        ? 'Your peripheral pulse check finds a palpable pulse. Skin perfusion is preserved on this assessment.'
+        : 'You feel a weak peripheral pulse and the extremities are cool, with delayed capillary refill.';
     }
-    this.patientChecked = true;
-    return this.perfusionAdequate(this.latest)
-      ? 'Your peripheral pulse check finds a palpable pulse. Skin perfusion is preserved on this assessment.'
-      : 'You feel a weak peripheral pulse and the extremities are cool, with delayed capillary refill.';
+    this.checks.push({ kind: which, atSeconds: this.latest.timeSeconds, finding });
+    return finding;
   }
 
   escalate(time: number): void { this.escalationAt ??= time; }
@@ -67,7 +74,7 @@ export class PreloadAssessment {
     if (inadequatePerfusion) this.deteriorationAt ??= sample.timeSeconds;
     if (inadequatePerfusion || !this.gasExchangeAdequate(sample)) {
       this.stabilitySeconds = this.breathSeconds = 0;
-    } else if (!hold && this.patientChecked && this.escalationAt !== null) {
+    } else if (!hold) {
       this.breathSeconds += seconds;
     }
     const severe = sample.mapMmHg < this.rules.failureMapMmHg &&
@@ -87,13 +94,14 @@ export class PreloadAssessment {
       this.stabilitySeconds = Math.min(this.rules.stabilitySeconds, this.stabilitySeconds + this.breathSeconds);
     }
     this.breathSeconds = 0;
-    return this.stabilitySeconds + 1e-8 >= this.rules.stabilitySeconds;
+    return this.stabilitySeconds + 1e-8 >= this.rules.stabilitySeconds &&
+      this.deteriorationAssessed && this.escalationAt !== null;
   }
 
   snapshot(): PreloadAssessmentState {
     return {
       baseline: this.baseline, stabilitySeconds: this.stabilitySeconds, unsafeSeconds: this.unsafeSeconds,
-      patientChecked: this.patientChecked, lineChecked: this.lineChecked, escalationAt: this.escalationAt,
+      patientChecked: this.patientChecked, deteriorationAssessed: this.deteriorationAssessed, lineChecked: this.lineChecked, escalationAt: this.escalationAt,
       perfusionAdequate: this.perfusionAdequate(this.latest), gasExchangeAdequate: this.gasExchangeAdequate(this.latest),
     };
   }
@@ -103,6 +111,7 @@ export class PreloadAssessment {
       baseline: this.baseline, lowestMap: this.lowestMap, final: this.latest,
       escalationAt: this.escalationAt, deteriorationAt: this.deteriorationAt,
       patientChecked: this.patientChecked, lineChecked: this.lineChecked,
+      checks: this.checks.map((check) => ({ ...check })),
       timeline: [...this.timeline.filter((sample, i) => i === 0 || sample.timeSeconds < this.latest.timeSeconds), this.latest],
     };
   }

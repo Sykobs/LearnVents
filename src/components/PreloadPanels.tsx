@@ -42,7 +42,7 @@ export function PreloadStatus({ session, assessment, rules }: {
 }) {
   const assessmentSecondsLeft = rules.assessmentSeconds - session.simulationTimeSeconds;
   const objectives = [
-    !assessment.patientChecked && 'Check the patient.',
+    !assessment.patientChecked ? 'Check the patient.' : !assessment.deteriorationAssessed && 'Reassess bedside perfusion after it changes.',
     assessment.escalationAt === null && 'Escalate to the ICU team.',
     !assessment.perfusionAdequate && 'Restore arterial pressure and cardiac output.',
     !assessment.gasExchangeAdequate && 'Restore adequate oxygenation and arterial pH.',
@@ -100,7 +100,7 @@ export function PreloadOutcomeDetails({ result }: { result: PreloadDebrief }) {
       </table>
     </div>
     <p>{result.escalationAt === null ? 'An ICU team call was not recorded.' : `You called the ICU team at ${result.escalationAt.toFixed(1)} s.`}
-      {' '}{escalationDelay !== null && escalationDelay >= 0 ? `That was ${escalationDelay.toFixed(1)} s after perfusion first fell below the case target. ` : ''}
+      {' '}{escalationDelay !== null ? `That was ${Math.abs(escalationDelay).toFixed(1)} s ${escalationDelay < 0 ? 'before' : 'after'} perfusion first fell below the case target. ` : ''}
       {result.patientChecked ? 'You checked bedside perfusion.' : 'No bedside perfusion check was recorded.'}
       {result.lineChecked ? ' You verified the arterial line.' : ''}</p>
     {lowestMap.spO2Percent !== null && baseline.spO2Percent !== null && lowestMap.spO2Percent >= baseline.spO2Percent - 2
@@ -109,6 +109,8 @@ export function PreloadOutcomeDetails({ result }: { result: PreloadDebrief }) {
       ? <p>After the PEEP reduction, lower pleural pressure allowed venous return to recover. Cardiac output and MAP rose as blood moved through the pulmonary circulation.</p> : null}
     <details>
       <summary>Review the heart–lung timeline</summary>
+      {result.checks?.length ? <ul>{result.checks.map(({ atSeconds, kind, finding }, index) =>
+        <li key={index}><strong>{atSeconds.toFixed(1)} s · {kind === 'patient' ? 'Patient check' : 'Arterial line check'}</strong> {finding}</li>)}</ul> : null}
       {signals.map(([label, unit, key]) => {
         const values = timeline.map((sample) => sample[key]);
         const min = Math.min(...values);

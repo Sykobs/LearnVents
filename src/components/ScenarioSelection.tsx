@@ -1,83 +1,76 @@
 import { useEffect, useRef, useState } from 'react';
-import type { SimulationScenario } from '../domain';
-import type { SandboxModel } from '../scenarios/sandboxes';
 import brandIcon from '../assets/learnccrn.svg';
-import { scenarioPath } from '../siteRoutes';
+import { scenarioPath, type ScenarioSuite } from '../siteRoutes';
+import { catalogueTracks, type CatalogueCard } from '../suiteCatalog';
 import { ScenarioCardIcon } from './ScenarioCardIcon';
 
-interface Props {
-  scenarios: readonly SimulationScenario[];
-  sandboxModels: readonly SandboxModel[];
-}
-
-interface Card {
-  id: string;
-  scenario: SimulationScenario;
-  description: string;
-  href: string;
-}
-
-function ScenarioLadder({ title, cards, sandbox }: { title: string; cards: readonly Card[]; sandbox?: boolean }) {
-  const list = useRef<HTMLUListElement>(null);
-  const [edges, setEdges] = useState({ top: false, bottom: false });
-  const titleId = sandbox ? 'sandbox-simulations-title' : 'assessed-simulations-title';
-  const updateFades = () => {
-    const current = list.current;
-    if (!current) return;
-    const top = current.scrollTop > 1;
-    const bottom = current.scrollHeight - current.clientHeight - current.scrollTop > 1;
-    setEdges((previous) => previous.top === top && previous.bottom === bottom ? previous : { top, bottom });
+function ScenarioTrack({ title, cards, suite }: { title: string; cards: readonly CatalogueCard[]; suite: ScenarioSuite }) {
+  const list = useRef<HTMLOListElement>(null);
+  const [edges, setEdges] = useState({ start: true, end: false });
+  const titleId = suite + '-track-title';
+  const updateEdges = () => {
+    const element = list.current;
+    if (!element) return;
+    const start = element.scrollLeft <= 2;
+    const end = element.scrollWidth - element.clientWidth - element.scrollLeft <= 2;
+    setEdges((previous) => previous.start === start && previous.end === end ? previous : { start, end });
   };
   useEffect(() => {
-    if (!list.current) return;
-    const observer = new ResizeObserver(updateFades);
-    observer.observe(list.current);
-    updateFades();
+    const element = list.current;
+    if (!element) return;
+    updateEdges();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updateEdges);
+    observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  return (
-    <section className="scenario-ladder" aria-labelledby={titleId}>
+  const scroll = (direction: number) => {
+    const element = list.current;
+    if (!element) return;
+    const card = element.firstElementChild;
+    const gap = Number.parseFloat(getComputedStyle(element).columnGap);
+    const cardWidth = card ? card.getBoundingClientRect().width + gap : element.clientWidth;
+    const stride = Math.max(1, Math.floor(element.clientWidth / cardWidth)) * cardWidth;
+    element.scrollBy({ left: direction * stride,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  };
+
+  return <section className={'scenario-track track-' + suite} aria-labelledby={titleId}>
+    <div className="scenario-track-heading">
       <h2 id={titleId}>{title}</h2>
-      <div className="scenario-ladder-window" data-fade-top={edges.top} data-fade-bottom={edges.bottom}>
-        <ul ref={list} className="scenario-ladder-list" onScroll={updateFades} tabIndex={0} aria-labelledby={titleId}>
-          {cards.map(({ id, scenario, description, href }) => (
-            <li key={id}>
-              <a className="scenario-card" href={href}>
-                <ScenarioCardIcon scenarioId={scenario.id} />
-                <span className="scenario-card-copy">
-                  <span className="scenario-card-meta">{sandbox ? scenario.subtitle.split(' · ')[0] : scenario.level + ' · ' + scenario.durationLabel}</span>
-                  <strong>{scenario.title}</strong>
-                  <span className="scenario-card-description">{description}</span>
-                </span>
-                <span className="arrow-circle" aria-hidden="true">↗</span>
-              </a>
-            </li>
-          ))}
-        </ul>
+      <div className="track-controls">
+        <button type="button" aria-label={title + ' scroll left'} disabled={edges.start} onClick={() => scroll(-1)}>←</button>
+        <button type="button" aria-label={title + ' scroll right'} disabled={edges.end} onClick={() => scroll(1)}>→</button>
       </div>
-    </section>
-  );
+    </div>
+    <ol ref={list} className="scenario-track-list" aria-labelledby={titleId} tabIndex={0} onScroll={updateEdges}>
+      {cards.map((card) => <li key={card.id}>
+        <a className="scenario-card" href={scenarioPath(suite, card.id)}>
+          <div className="scenario-card-graphic"><ScenarioCardIcon scenarioId={card.graphic} /></div>
+          <div className="scenario-card-copy">
+            <h3>{card.title}</h3>
+            <p>{card.description}</p>
+          </div>
+          <span className="arrow-circle" aria-hidden="true">→</span>
+        </a>
+      </li>)}
+    </ol>
+  </section>;
 }
 
-export function ScenarioSelection({ scenarios, sandboxModels }: Props) {
-  return (
-    <main className="selection-shell scenario-selection">
-      <header className="topbar selection-topbar">
-        <a className="brand" href="/" aria-label="LearnCCRN home">
-          <img className="brand-mark" src={brandIcon} alt="" />
-          <span>LearnCCRN</span>
-        </a>
-        <div className="topbar-right"><span className="learning-badge"><span /> Learning mode</span></div>
-      </header>
-      <div className="selection-content">
-        <h1>LearnVents</h1>
-        <div className="scenario-ladders">
-          <ScenarioLadder title="Assessed Simulations" cards={scenarios.map((scenario) =>
-            ({ id: scenario.id, scenario, description: scenario.learningObjectives[0], href: scenarioPath('assessed', scenario.id) }))} />
-          <ScenarioLadder title="Sandbox Simulations" sandbox cards={sandboxModels.map((model) =>
-            ({ id: model.id, scenario: model.scenario, description: model.description, href: scenarioPath('sandbox', model.id) }))} />
-        </div>
+export function ScenarioSelection() {
+  return <main className="selection-shell scenario-selection">
+    <header className="topbar selection-topbar">
+      <a className="brand" href="/" aria-label="LearnCCRN home">
+        <img className="brand-mark" src={brandIcon} alt="" />
+        <span>LearnCCRN</span>
+      </a>
+    </header>
+    <div className="selection-content">
+      <h1>LearnVents</h1>
+      <div className="scenario-tracks">
+        {catalogueTracks.map((track) => <ScenarioTrack key={track.suite} {...track} />)}
       </div>
-    </main>
-  );
+    </div>
+  </main>;
 }

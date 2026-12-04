@@ -1,3 +1,4 @@
+import { SimulationDialog } from './SimulationDialog';
 import { ardsFailureLabels } from '../engine/ardsAssessment';
 import type { ArdsCaseMeasurements, PreloadCaseSample, SimulationError, SimulationScenario, SimulationSuccess } from '../domain';
 import { FLOW_PATTERN_LABELS } from '../engine/inspiratoryFlow';
@@ -36,11 +37,10 @@ export function ScenarioBriefingModal({ scenario, onBegin, onBack, preloadBaseli
   const assessmentSeconds = safety.initialAssessmentSeconds;
   const completion = scenario.gasExchange?.completion;
   return (
-    <div className="dialog-backdrop">
-      <section className="dialog-card briefing-dialog" role="dialog" aria-modal="true" aria-labelledby="briefing-title">
+    <SimulationDialog className="briefing-dialog" titleId="briefing-title">
         <div className="dialog-body">
           <span className="section-kicker">SCENARIO BRIEFING</span>
-          <h2 id="briefing-title">{scenario.title}</h2>
+          <h2 id="briefing-title" tabIndex={-1}>{scenario.title}</h2>
           <p className="dialog-lead">{completion
             ? 'Find ventilator settings that minimise dynamic hyperinflation while maintaining sufficient alveolar ventilation to prevent excessive CO₂ accumulation. Permissive hypercapnia may be necessary.'
             : 'The patient requires mechanical ventilation. Airway obstruction can prevent complete exhalation before the next breath.'}</p>
@@ -72,18 +72,16 @@ export function ScenarioBriefingModal({ scenario, onBegin, onBack, preloadBaseli
           <button className="button button-start" type="button" onClick={onBegin}>Begin simulation</button>
           {onBack ? <button className="button button-secondary" type="button" onClick={onBack}>Back to scenarios</button> : null}
         </div>
-      </section>
-    </div>
+      </SimulationDialog>
   );
 }
 
 function PreloadBriefing({ scenario, onBegin, onBack, preloadBaseline }: BriefingProps) {
   const rules = scenario.preloadAssessment!;
-  return <div className="dialog-backdrop">
-    <section className="dialog-card briefing-dialog" role="dialog" aria-modal="true" aria-labelledby="briefing-title">
+  return <SimulationDialog className="briefing-dialog" titleId="briefing-title">
       <div className="dialog-body">
         <span className="section-kicker">SCENARIO BRIEFING</span>
-        <h2 id="briefing-title">{scenario.title}</h2>
+        <h2 id="briefing-title" tabIndex={-1}>{scenario.title}</h2>
         <p className="dialog-lead">{scenario.scriptedObservations[0].text}</p>
         <BriefingPatientProfile scenario={scenario} />
         <div className="briefing-section">
@@ -95,7 +93,7 @@ function PreloadBriefing({ scenario, onBegin, onBack, preloadBaseline }: Briefin
         </div>
         <div className="scenario-objective">
           <h3>Objective</h3>
-          <p>Check the patient and call the ICU team. Restore perfusion and maintain adequate oxygenation and ventilation for {rules.stabilitySeconds} seconds.</p>
+          <p>Check the patient and call the ICU team. Reassess bedside perfusion when it changes. Restore perfusion and maintain adequate oxygenation and ventilation for {rules.stabilitySeconds} seconds.</p>
           <p>Aim for MAP at or above {rules.minimumMapMmHg} mmHg, cardiac output at least {rules.minimumOutputFraction * 100}% of its pre-change value,
             and SpO₂ at or above {rules.minimumSpO2Percent}%.</p>
           <p>Maintain an arterial pH of at least {rules.minimumPH.toFixed(2)}, delivered tidal volume of at least{' '}
@@ -118,19 +116,17 @@ function PreloadBriefing({ scenario, onBegin, onBack, preloadBaseline }: Briefin
         <button className="button button-start" type="button" onClick={onBegin}>Begin simulation</button>
         {onBack ? <button className="button button-secondary" type="button" onClick={onBack}>Back to scenarios</button> : null}
       </div>
-    </section>
-  </div>;
+    </SimulationDialog>;
 }
 
 function ArdsBriefing({ scenario, onBegin, onBack }: BriefingProps) {
   const rules = scenario.ardsAssessment!;
   const [low, high] = rules.tidalVolumeMlPerKg;
   return (
-    <div className="dialog-backdrop">
-      <section className="dialog-card briefing-dialog" role="dialog" aria-modal="true" aria-labelledby="briefing-title">
+    <SimulationDialog className="briefing-dialog" titleId="briefing-title">
         <div className="dialog-body">
           <span className="section-kicker">SCENARIO BRIEFING</span>
-          <h2 id="briefing-title">{scenario.title}</h2>
+          <h2 id="briefing-title" tabIndex={-1}>{scenario.title}</h2>
           <p className="dialog-lead">{scenario.scriptedObservations[0].text}</p>
           <BriefingPatientProfile scenario={scenario} />
           <div className="scenario-objective">
@@ -163,8 +159,7 @@ function ArdsBriefing({ scenario, onBegin, onBack }: BriefingProps) {
           <button className="button button-start" type="button" onClick={onBegin}>Begin simulation</button>
           {onBack ? <button className="button button-secondary" type="button" onClick={onBack}>Back to scenarios</button> : null}
         </div>
-      </section>
-    </div>
+      </SimulationDialog>
   );
 }
 
@@ -207,11 +202,10 @@ function Co2FailureDetails({ error }: { error: Extract<SimulationError, { type: 
 
 export function SimulationErrorModal({ error, onRetry }: FailureProps) {
   return (
-    <div className="dialog-backdrop failure-backdrop">
-      <section className="dialog-card failure-dialog" role="alertdialog" aria-modal="true" aria-labelledby="failure-title">
+    <SimulationDialog className="failure-dialog" titleId="failure-title" urgent>
         <div className="dialog-body">
           <div className="dialog-status"><span className="failure-symbol" aria-hidden="true">!</span><span>Elapsed time · {error.timeSeconds.toFixed(2)} s</span></div>
-          <h2 id="failure-title">Simulation Failed</h2>
+          <h2 id="failure-title" tabIndex={-1}>Simulation Failed</h2>
           {error.type === 'critical' ? (
             <div className="failure-details">
               <h3>{error.regionalOverdistension ? 'Sustained regional overdistension' : 'Sustained excessive hyperinflation'}</h3>
@@ -247,8 +241,7 @@ export function SimulationErrorModal({ error, onRetry }: FailureProps) {
         <div className="dialog-footer">
           <button className="button button-start" type="button" onClick={onRetry}>Reset simulation</button>
         </div>
-      </section>
-    </div>
+      </SimulationDialog>
   );
 }
 
@@ -357,7 +350,7 @@ function ArdsDebrief({ success }: { success: SimulationSuccess }) {
   const deliveryFell = final.oxygenDeliveryMlPerMinute < baseline.oxygenDeliveryMlPerMinute;
   return (
     <>
-      <h2 id="success-title">Lung-protective ventilation achieved</h2>
+      <h2 id="success-title" tabIndex={-1}>Lung-protective ventilation achieved</h2>
       <p className="success-summary">Lung protection, oxygenation and perfusion stayed within the case targets for the stability check.</p>
       <div className="success-debrief ards-debrief">
         <table><thead><tr><th scope="col">Measurement</th><th scope="col">Starting</th><th scope="col">Final</th></tr></thead>
@@ -389,17 +382,16 @@ export function SimulationSuccessModal({
   const changes = settingChangeRows(success);
   const unassessedPeak = success.unassessedPeakPressureAbovePeepCmH2O;
   return (
-    <div className="dialog-backdrop success-backdrop">
-      <section className="dialog-card success-dialog" role="dialog" aria-modal="true" aria-labelledby="success-title">
+    <SimulationDialog className="success-dialog" titleId="success-title">
         <div className="dialog-body">
           <div className="dialog-status"><span className="success-symbol" aria-hidden="true">✓</span><span>Scenario complete · {success.timeSeconds.toFixed(1)} s</span></div>
           {success.preload ? <>
-            <h2 id="success-title">Perfusion restored</h2>
+            <h2 id="success-title" tabIndex={-1}>Perfusion restored</h2>
             <p className="success-summary">Perfusion and gas exchange met the case objectives for {success.durationSeconds} seconds.
               You finished with PEEP at {success.settingsAtSuccess.peepCmH2O} cmH₂O.</p>
             <PreloadOutcomeDetails result={success.preload} />
           </> : success.ards ? <ArdsDebrief success={success} /> : <>
-          <h2 id="success-title">AutoPEEP reduced</h2>
+          <h2 id="success-title" tabIndex={-1}>AutoPEEP reduced</h2>
           <p className="success-summary">
             AutoPEEP stayed at or below {success.targetAutoPeepCmH2O} cmH₂O for {success.durationSeconds} seconds, falling from <strong>{success.initialAutoPeepCmH2O.toFixed(1)} to {success.autoPeepCmH2O.toFixed(1)} cmH₂O</strong>.
           </p>
@@ -448,7 +440,6 @@ export function SimulationSuccessModal({
             {hasNextScenario ? 'Proceed to next scenario' : 'Next scenario coming soon'}
           </button> : null}
         </div>
-      </section>
-    </div>
+      </SimulationDialog>
   );
 }

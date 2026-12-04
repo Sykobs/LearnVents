@@ -65,6 +65,7 @@ export interface DyssynchronyAssessmentRules {
 }
 
 export interface DyssynchronyAssessmentResult {
+  window?: { start: number; end: number };
   observedEfforts: number;
   requiredEfforts: number;
   passed: boolean;
@@ -584,6 +585,7 @@ export interface SimulationMeasurements {
   inspiratoryExpiratoryRatio: MeasurementRecord | null;
   autoPeepCmH2O: MeasurementRecord | null;
   deliveredMinusExpiredTidalVolumeL: MeasurementRecord | null;
+  endExpiratoryVolumeChangeL?: MeasurementRecord | null;
   deliveredTidalVolumeL: MeasurementRecord | null;
   peakInspiratoryPressureCmH2O: MeasurementRecord | null;
   plateauPressureCmH2O: MeasurementRecord | null;
@@ -680,6 +682,7 @@ export interface PreloadAssessmentState {
   stabilitySeconds: number;
   unsafeSeconds: number;
   patientChecked: boolean;
+  deteriorationAssessed: boolean;
   lineChecked: boolean;
   escalationAt: number | null;
   perfusionAdequate: boolean;
@@ -694,6 +697,7 @@ export interface PreloadDebrief {
   deteriorationAt: number | null;
   patientChecked: boolean;
   lineChecked: boolean;
+  checks?: readonly { kind: PreloadBedsideCheck; atSeconds: number; finding: string }[];
   timeline: readonly PreloadCaseSample[];
 }
 

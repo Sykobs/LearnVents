@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type Ref } from 'react';
 import type { HoldMode, SimulationState } from '../domain';
 
 interface Props {
@@ -9,6 +9,8 @@ interface Props {
   onInspiratoryHold: () => void;
   onExpiratoryHold: () => void;
   hideHolds?: boolean;
+  reducedPace?: boolean;
+  pauseButton?: Ref<HTMLButtonElement>;
 }
 
 const holdFeedback = {
@@ -28,7 +30,8 @@ function formatElapsed(seconds: number): string {
   return `${String(minutes).padStart(2, '0')}:${String(wholeSeconds % 60).padStart(2, '0')}`;
 }
 
-export function SimulationToolbar({ session, onStart, onPause, onReset, onInspiratoryHold, onExpiratoryHold, hideHolds = false }: Props) {
+export function SimulationToolbar({ session, onStart, onPause, onReset, onInspiratoryHold, onExpiratoryHold,
+  hideHolds = false, reducedPace = false, pauseButton }: Props) {
   const [feedbackMode, setFeedbackMode] = useState<HoldMode | null>(null);
   const activePsv = session.activeSettings.ventilation?.mode === 'PSV' && !session.spontaneousBreathing?.backupActive;
   const waitingForBreath = session.spontaneousBreathing?.hasBreath === false;
@@ -53,9 +56,10 @@ export function SimulationToolbar({ session, onStart, onPause, onReset, onInspir
     <div className="simulation-toolbar">
       <div className="toolbar-main">
         <div className={`run-state state-${session.status}`}><span />{statusLabel}</div>
+        {running && reducedPace ? <small className="simulation-pace" role="status">Simulation time is slowed</small> : null}
         <span className="elapsed-time"><span className="clock-icon">◷</span>{formatElapsed(session.simulationTimeSeconds)}</span>
         {running
-          ? <button className="button button-pause" type="button" onClick={onPause}><span aria-hidden="true">Ⅱ</span> Pause</button>
+          ? <button ref={pauseButton} className="button button-pause" type="button" onClick={onPause}><span aria-hidden="true">Ⅱ</span> Pause</button>
           : <button className="button button-start" type="button" onClick={onStart} disabled={ended}><span aria-hidden="true">▶</span> {session.status === 'paused' ? 'Resume' : ended ? statusLabel : 'Start simulation'}</button>}
         <button className="button button-reset" type="button" onClick={() => { setFeedbackMode(null); onReset(); }}><span aria-hidden="true">↻</span> Reset</button>
       </div>

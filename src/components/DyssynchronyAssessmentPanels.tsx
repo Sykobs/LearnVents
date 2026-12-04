@@ -1,3 +1,4 @@
+import { SimulationDialog } from './SimulationDialog';
 import { useState, type ReactNode } from 'react';
 import type { DyssynchronyAssessmentResult, SimulationState, VentilatorSettings } from '../domain';
 import { WAVEFORM_WINDOW_SECONDS } from '../engine/waveformGenerator';
@@ -26,24 +27,18 @@ function matchChoices<T>(submitted: readonly T[], expected: readonly T[]): boole
   return submitted.length === expected.length && expected.every((item) => submitted.includes(item));
 }
 
-function focusDialogTitle(node: HTMLHeadingElement | null) {
-  node?.focus();
-}
-
 function AssessmentDialog({ title, kicker, wide, children, actions }: {
   title: string; kicker: string; wide?: boolean; children: ReactNode; actions: ReactNode;
 }) {
-  return <div className="dialog-backdrop">
-    <section className={'dialog-card briefing-dialog' + (wide ? ' dyssynchrony-review-dialog' : '')}
-      role="dialog" aria-modal="true" aria-labelledby="dyssynchrony-dialog-title">
-      <div className="dialog-body">
-        <span className="section-kicker">{kicker}</span>
-        <h2 id="dyssynchrony-dialog-title" ref={focusDialogTitle} tabIndex={-1}>{title}</h2>
-        {children}
-      </div>
-      <div className="dialog-footer briefing-actions">{actions}</div>
-    </section>
-  </div>;
+  return <SimulationDialog className={'briefing-dialog' + (wide ? ' dyssynchrony-review-dialog' : '')}
+    titleId="dyssynchrony-dialog-title">
+    <div className="dialog-body">
+      <span className="section-kicker">{kicker}</span>
+      <h2 id="dyssynchrony-dialog-title" tabIndex={-1}>{title}</h2>
+      {children}
+    </div>
+    <div className="dialog-footer briefing-actions">{actions}</div>
+  </SimulationDialog>;
 }
 
 export function DyssynchronyBriefing({ encounter, onBegin, onBack }: {
@@ -183,15 +178,18 @@ function verificationFindings(result: DyssynchronyAssessmentResult, minimumVenti
   ];
 }
 
-function RecordedWaveforms({ capture }: { capture: SimulationState }) {
+function RecordedWaveforms({ capture, scored }: { capture: SimulationState; scored: boolean }) {
   const breathing = capture.spontaneousBreathing!;
   const log = breathing.dyssynchrony!;
-  const start = capture.simulationTimeSeconds - WAVEFORM_WINDOW_SECONDS;
+  const window = scored ? capture.dyssynchronyAssessment?.window : undefined;
+  const start = window?.start ?? capture.simulationTimeSeconds - WAVEFORM_WINDOW_SECONDS;
+  const end = window?.end ?? capture.simulationTimeSeconds;
   return <WaveformPanel waveforms={capture.waveforms} measurements={capture.measurements}
     holdActive={capture.holdActive} holdRequest={capture.holdRequest} autoPeepSafety={capture.autoPeepSafety}
     activeTidalVolumeL={capture.measurements.deliveredTidalVolumeL?.value ?? capture.activeSettings.tidalVolumeL}
     error={null} sandboxMode={false} gasExchangeEnabled={false} assessmentReplay
-    breathingEvents={breathing.events} dyssynchrony={{ ...log, events: log.events.filter((event) => event.timeSeconds >= start) }}
+    replayWindow={window}
+    breathingEvents={breathing.events} dyssynchrony={{ ...log, events: log.events.filter((event) => event.timeSeconds >= start && event.timeSeconds <= end) }}
     showBreathingMarkers />;
 }
 
@@ -225,7 +223,7 @@ export function DyssynchronyDebrief({ attempt, actions }: { attempt: Dyssynchron
       <button type="button" className="button button-secondary" aria-pressed={trace === 'before'} onClick={() => setTrace('before')}>Before adjustments</button>
       <button type="button" className="button button-secondary" aria-pressed={trace === 'after'} onClick={() => setTrace('after')}>After adjustments</button>
     </div>
-    <RecordedWaveforms capture={attempt[trace]} />
+    <RecordedWaveforms capture={attempt[trace]} scored={trace === 'after'} />
   </AssessmentDialog>;
 }
 

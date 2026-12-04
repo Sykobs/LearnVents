@@ -16,7 +16,8 @@ export class SpontaneousDrive {
   private effortActive = false;
   private heartbeat = -1;
 
-  constructor(settings: SpontaneousBreathingSettings, readonly circulationHeartRate?: number) {
+  constructor(settings: SpontaneousBreathingSettings, readonly circulationHeartRate?: number,
+    private readonly eventHistorySeconds = WAVEFORM_WINDOW_SECONDS) {
     this.settings = this.validate({ ...settings, heartRateBpm: circulationHeartRate ?? settings.heartRateBpm });
   }
 
@@ -84,6 +85,6 @@ export class SpontaneousDrive {
     const heartbeat = Math.floor(this.heartCycles(time) + 1e-9);
     if (heartbeat !== this.heartbeat && this.settings.cardiacAmplitudeCmH2O > 0) this.record({ timeSeconds: time, kind: 'heartbeat' });
     this.heartbeat = heartbeat;
-    while (this.events.length && this.events[0].timeSeconds < time - WAVEFORM_WINDOW_SECONDS) this.events.shift();
+    while (this.events.length && this.events[0].timeSeconds < time - this.eventHistorySeconds) this.events.shift();
   }
 }

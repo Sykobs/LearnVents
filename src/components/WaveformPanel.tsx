@@ -39,6 +39,7 @@ interface Props {
   dyssynchrony?: DyssynchronyState;
   showBreathingMarkers?: boolean;
   assessmentReplay?: boolean;
+  replayWindow?: { start: number; end: number };
   pressureScaleMax?: number;
   pressureCompanion?: ReactNode;
   onShowBreathingMarkers?: (show: boolean) => void;
@@ -103,6 +104,7 @@ export function WaveformPanel({
   showBreathingMarkers,
   onShowBreathingMarkers,
   assessmentReplay = false,
+  replayWindow,
   pressureScaleMax,
   pressureCompanion,
 }: Props) {
@@ -224,22 +226,23 @@ export function WaveformPanel({
             ? (Math.floor(activeTidalVolumeL * 1000 / 100) + 1) * 100
             : key === 'pressureCmH2O' ? pressureScaleMax ?? (regionalToggle || assessmentReplay ? 40 : wave.initialMax) : wave.initialMax;
           const currentPoint = points.at(-1);
-          const windowEndSeconds = currentPoint?.timeSeconds ?? 0;
+          const windowEndSeconds = replayWindow?.end ?? currentPoint?.timeSeconds ?? 0;
+          const windowLength = replayWindow ? Math.max(0.01, replayWindow.end - replayWindow.start) : WAVEFORM_WINDOW_SECONDS;
           const holdMarkers = breakdown ? pressureHoldMarkers(breakdown.measurements, windowEndSeconds) : [];
           const bounds = chartBounds(overlays.length || extra.length || pressureTracks.length ? [
             ...points, ...overlays.flat(), ...potentialFlows.flat(), ...extra.flatMap((track) => track.samples),
             ...pressureTracks.flatMap((track) => track.samples),
             ...holdMarkers.map((marker) => ({ timeSeconds: marker.timestampSeconds, value: marker.value })),
           ] : points, wave.display, wave.min, initialMax, wave.tightVolumeScale);
-          const path = pathFor(points, wave.display, bounds.min, bounds.max, windowEndSeconds, isCapnography ? 'zero-step' : 'linear');
+          const path = pathFor(points, wave.display, bounds.min, bounds.max, windowEndSeconds, isCapnography ? 'zero-step' : 'linear', windowLength);
           const zeroPosition = (bounds.max / (bounds.max - bounds.min)) * 100;
           const showZeroLine = (wave.showZeroLine || breakdown) && bounds.min < 0;
           const isVolume = wave.key === 'lungVolumeL';
           const alert = isPressure ? pressureAlert : undefined;
           const capnographyAlert = isCapnography && highEtCo2Alarm;
-          const windowStartSeconds = windowEndSeconds - WAVEFORM_WINDOW_SECONDS;
+          const windowStartSeconds = windowEndSeconds - windowLength;
           const errorPosition = error
-            ? `${Math.max(0, Math.min(100, ((error.timeSeconds - windowStartSeconds) / WAVEFORM_WINDOW_SECONDS) * 100))}%`
+            ? `${Math.max(0, Math.min(100, ((error.timeSeconds - windowStartSeconds) / windowLength) * 100))}%`
             : '0%';
           const card = (
             <article className={`wave-card${isVolume && safetyClass ? ` ${safetyClass}` : ''}${alert ? ` pressure-alert--${alert}` : ''}${capnographyAlert ? ' etco2-alert' : ''}`}
@@ -299,8 +302,8 @@ export function WaveformPanel({
                         const from = Math.max(effort.startSeconds, windowStartSeconds);
                         const to = Math.min(effort.endSeconds ?? windowEndSeconds, windowEndSeconds);
                         if (from >= to) return null;
-                        return <rect key={effort.id} x={540 * (from - windowStartSeconds) / WAVEFORM_WINDOW_SECONDS}
-                          width={540 * (to - from) / WAVEFORM_WINDOW_SECONDS} height="110" fill="#74dfb7" opacity=".12" />;
+                        return <rect key={effort.id} x={540 * (from - windowStartSeconds) / windowLength}
+                          width={540 * (to - from) / windowLength} height="110" fill="#74dfb7" opacity=".12" />;
                       }) : null}
                       {potentialFlows.map((samples, index) => (
                         <path key={regionalOverlay![index].id} className="regional-overlay potential-flow"
@@ -317,7 +320,7 @@ export function WaveformPanel({
                         min={bounds.min} max={bounds.max} end={windowEndSeconds} />)}
                       {showBreathingMarkers && (isPressure || key === 'flowLps') ? breathingEvents?.map((event) => {
                         if (event.kind === 'cycle' || event.timeSeconds < windowStartSeconds || event.timeSeconds > windowEndSeconds) return null;
-                        const x = 540 * (event.timeSeconds - windowStartSeconds) / WAVEFORM_WINDOW_SECONDS;
+                        const x = 540 * (event.timeSeconds - windowStartSeconds) / windowLength;
                         const marker = event.kind === 'effort' && missedEffortOnsets?.has(event.timeSeconds)
                           ? { label: 'Ineffective effort', color: '#f5ae71', dash: '3 3' } : breathingMarkers[event.kind];
                         return <line key={event.kind + event.timeSeconds} x1={x} x2={x} y1={0} y2={110}
@@ -339,7 +342,7 @@ export function WaveformPanel({
                   {breathingEvents.map((event) => {
                     if (event.kind !== 'patient-trigger' && event.kind !== 'auto-trigger') return null;
                     if (event.timeSeconds < windowStartSeconds || event.timeSeconds > windowEndSeconds) return null;
-                    const position = 100 * (event.timeSeconds - windowStartSeconds) / WAVEFORM_WINDOW_SECONDS;
+                    const position = 100 * (event.timeSeconds - windowStartSeconds) / windowLength;
                     const label = (event.triggerKind === 'flow' ? 'Flow trigger' : 'Pressure trigger')
                       + ' · ' + event.timeSeconds.toFixed(2) + ' s';
                     return <span key={event.timeSeconds} className={'pressure-trigger-marker pressure-trigger-marker--' + event.triggerKind}
@@ -351,15 +354,16 @@ export function WaveformPanel({
                 <p className="capnography-note">EtCO₂ unavailable until a valid alveolar expiration is detected.</p>
               ) : null}
               <div className="x-labels">
-                <span>oldest</span>
+                <span>{replayWindow ? replayWindow.start.toFixed(2) + ' s' : 'oldest'}</span>
                 <span>
                   {isPressure ? <span className="pressure-alert-status" role="status">
                     {alert === 'cutoff' ? 'Pressure cutoff' : alert === 'alarm' ? 'High airway pressure' : null}
                   </span> : null}
                   {isCapnography ? <span className="etco2-alert-status" role="status">{capnographyAlert ? 'High EtCO₂' : null}</span> : null}
-                  {!alert && !capnographyAlert ? '10 s rolling window' : null}
+                  {!alert && !capnographyAlert ? (replayWindow ? windowLength.toFixed(1) + ' s recorded interval'
+                    : assessmentReplay ? '10 s recording' : '10 s rolling window') : null}
                 </span>
-                <span>now</span>
+                <span>{replayWindow ? replayWindow.end.toFixed(2) + ' s' : assessmentReplay ? 'end' : 'now'}</span>
               </div>
               <PressureHoldLabels markers={holdMarkers} />
               {breakdown ? <PressureComponents breakdown={breakdown} index={selectedPressureIndex} end={windowEndSeconds} /> : null}

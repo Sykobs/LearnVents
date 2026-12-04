@@ -16,3 +16,10 @@ it('paces normal frames, bounds delayed frames and discards hidden elapsed time'
   expect(clock.takeElapsedSeconds(30000)).toBe(0);
   expect(clock.takeElapsedSeconds(30016)).toBe(0.016);
 });
+
+it.each([20, 30, 60])('keeps simulated time aligned during sustained %s fps playback', (fps) => {
+  const clock = new SimulationFrameClock();
+  let simulated = 0;
+  for (let frame = 0; frame <= fps * 10; frame++) simulated += clock.takeElapsedSeconds(frame * (1000 / fps));
+  expect(simulated).toBeCloseTo(10, 8);
+});

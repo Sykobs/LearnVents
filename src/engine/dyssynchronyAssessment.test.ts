@@ -75,3 +75,19 @@ it('preserves the selected ventilation mode and patient effort for each assessed
   expect(() => engine.updateSettings({ assistControlTrigger: undefined })).toThrow('fixed');
   expect(() => engine.updateSpontaneousBreathing({ inspiratoryEffortCmH2O: 0 })).toThrow('fixed');
 });
+
+it('retains the whole scoring window even after its beginning scrolls off the live monitor', () => {
+  const engine = new SimulationEngine(starvation.scenario);
+  engine.start();
+  engine.advance(14);
+  engine.beginDyssynchronyVerification();
+  engine.updateSettings({ inspiratoryFlowLps: 1 });
+  engine.advance(22);
+  const state = snapshot(engine);
+  const window = state.dyssynchronyAssessment!.window!;
+  const trace = engine.captureWaveforms(window.start, window.end).pressureCmH2O;
+  expect(state.dyssynchronyAssessment?.passed).toBe(true);
+  expect(state.waveforms.pressureCmH2O[0].timeSeconds).toBeGreaterThan(window.start);
+  expect(trace[0].timeSeconds).toBeCloseTo(window.start, 2);
+  expect(trace.at(-1)?.timeSeconds).toBeCloseTo(window.end, 2);
+});

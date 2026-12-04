@@ -67,7 +67,7 @@ function createMonitorStore(initial: SimulationMonitorSnapshot) {
 
 export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextScenario, teachingMode = false, assessedDyssynchrony }: Props) {
   const [engine] = useState(() => new SimulationEngine(scenario, teachingMode));
-  const [session, setSession] = useState<SimulationState>(() => engine.getSnapshot(false, true, false, true));
+  const [session, setSession] = useState<SimulationState>(() => engine.getSnapshot(false, true, false, true, false));
   const [monitor] = useState(() => createMonitorStore(session));
   const [showBreathingMarkers, setShowBreathingMarkers] = useState(false);
   const [panelDetails, setPanelDetails] = useState(() => ({
@@ -77,6 +77,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   const [overlays, setOverlays] = useState(defaultOverlays);
   const overlayRef = useRef(defaultOverlays);
   const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [reducedPace, setReducedPace] = useState(false);
   const [briefingOpen, setBriefingOpen] = useState(!teachingMode);
   const [assessment, setAssessment] = useState<DyssynchronyAssessmentRecord | null>(null);
   const [bloodGases, setBloodGases] = useState<readonly BloodGasSample[]>([]);
@@ -89,6 +90,8 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   const breathing = session.spontaneousBreathing;
   const loopPanel = useRef<HTMLDivElement>(null);
   const regionalPanel = useRef<HTMLDivElement>(null);
+  const focusPauseAfterBriefing = useRef(false);
+  const pauseButton = useRef<HTMLButtonElement>(null);
   const visible = useRef({ loops: true, regions: true });
 
   const refreshMonitor = useCallback(() => {
@@ -99,7 +102,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   const refreshSession = useCallback((forceDetails = false) => {
     const { loops, regions } = visible.current;
     const { regions: regionalTrace, physics, pressureBreakdown } = overlayRef.current;
-    const next = engine.getSnapshot(regionalTrace || physics, forceDetails || loops, pressureBreakdown, forceDetails || regions);
+    const next = engine.getSnapshot(regionalTrace || physics, forceDetails || loops, pressureBreakdown, forceDetails || regions, false);
     setSession(next);
     monitor.publish(next);
     if (forceDetails || loops || regions) setPanelDetails((current) => ({
@@ -136,15 +139,34 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
 
   useEffect(() => {
     if (session.status !== 'running') return;
+    if (focusPauseAfterBriefing.current) {
+      pauseButton.current?.focus({ preventScroll: true });
+      focusPauseAfterBriefing.current = false;
+    }
     const clock = new SimulationFrameClock();
     let nextMonitor = 0;
     let nextDashboard = 0;
     let frameId = 0;
-    const visibilityChanged = () => clock.reset();
+    let paceStarted: number | undefined;
+    let simulatedSeconds = 0;
+    const visibilityChanged = () => {
+      clock.reset();
+      paceStarted = undefined;
+      simulatedSeconds = 0;
+      setReducedPace(false);
+    };
     const tick = (timestamp: number) => {
       if (!document.hidden) {
         try {
-          const samples = engine.advance(clock.takeElapsedSeconds(timestamp));
+          paceStarted ??= timestamp;
+          const elapsed = clock.takeElapsedSeconds(timestamp);
+          const samples = engine.advance(elapsed);
+          simulatedSeconds += elapsed;
+          if (timestamp - paceStarted >= 1200) {
+            setReducedPace(simulatedSeconds * 1000 < (timestamp - paceStarted) * 0.9);
+            paceStarted = timestamp;
+            simulatedSeconds = 0;
+          }
           if (engine.status !== 'running') {
             refreshSession(true);
             return;
@@ -206,9 +228,16 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
     }
   };
 
-  const start = () => { engine.start(); refreshSession(); };
+  const start = () => {
+    if (briefingOpen) return;
+    setReducedPace(false);
+    engine.start();
+    refreshSession();
+  };
   const beginSimulation = () => {
+    focusPauseAfterBriefing.current = true;
     setBriefingOpen(false);
+    setReducedPace(false);
     engine.start();
     refreshSession();
   };
@@ -243,9 +272,10 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   };
   const finishEncounter = () => {
     if (!assessedDyssynchrony || !assessment) return;
-    const after = engine.getSnapshot(false, false);
+    const after = engine.getSnapshot(false, false, false, false, false);
     const result = after.dyssynchronyAssessment!;
-    if (result.observedEfforts < result.requiredEfforts) return;
+    if (!result.window || result.observedEfforts < result.requiredEfforts) return;
+    after.waveforms = engine.captureWaveforms(result.window.start, result.window.end);
     engine.pause();
     assessedDyssynchrony.onFinish({ ...assessment, encounter: assessedDyssynchrony.encounter, after });
   };
@@ -282,6 +312,8 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
 
       <SimulationToolbar
         session={session}
+        pauseButton={pauseButton}
+        reducedPace={reducedPace}
         onStart={start}
         onPause={pause}
         onReset={reset}

@@ -3,8 +3,28 @@ import { oxygenationFixtures } from '../scenarios/oxygenationFixtures';
 import { severeAsthmaScenario } from '../scenarios/severeAsthma';
 import { alarmPairs, supportedAlarmPairs } from './alarmLimits';
 import { SimulationEngine } from './simulationEngine';
+import { thoracicFixtures } from '../scenarios/thoracicFixtures';
 
 describe('adjustable monitor alarms', () => {
+  it('counts elapsed time for both high and low EtCO₂ alarms across valid readings', () => {
+    const base = thoracicFixtures.linear;
+    const engine = new SimulationEngine({ ...base, initialSettings: { ...base.initialSettings, lowEtCo2AlarmMmHg: 10 },
+      ventilatorEquipment: { ...base.ventilatorEquipment!, alarmRules: {
+      'high-etco2': { activationThreshold: 25, delaySeconds: 1 }, 'low-etco2': { delaySeconds: 1 },
+    } } }, true);
+    const alarms = () => engine.getSnapshot(false).activeEquipmentAlarms;
+    engine.start();
+    engine.advance(4.3);
+    expect(engine.getSnapshot(false).measurements.endTidalCo2MmHg).not.toBeNull();
+    expect(alarms()).not.toContain('high-etco2');
+    engine.advance(1);
+    expect(alarms()).toContain('high-etco2');
+    engine.updateSettings({ highEtCo2AlarmMmHg: 100, lowEtCo2AlarmMmHg: 70 });
+    expect(alarms()).not.toContain('high-etco2');
+    expect(alarms()).not.toContain('low-etco2');
+    engine.advance(1.1);
+    expect(alarms()).toContain('low-etco2');
+  });
   it('enables only the alarm pairs backed by the configured model', () => {
     const passive = { ...severeAsthmaScenario, gasExchange: undefined, ventilatorEquipment: undefined };
     expect(supportedAlarmPairs(passive)).toEqual([alarmPairs.vt]);

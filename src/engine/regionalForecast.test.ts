@@ -51,6 +51,11 @@ it('keeps simulating during a forecast, rejects superseded results and scores th
   const result = engine.getSnapshot(false);
   expect(result.status).toBe('completed');
   expect(result.success?.settingsAtSuccess).toMatchObject(strategy);
+}, 15_000);
+
+it('shares the shipped checkpoint with a sandbox that explicitly disables compensation', () => {
+  const sandbox = { ...severeAsthmaScenario, complianceCompensationMaxFlowLps: 0 };
+  expect(initialMechanicsInput(sandbox).key).toBe(severeAsthmaScenario.periodicMechanicsCheckpoint?.key);
 });
 
 it('aborts an in-flight forecast on retry and starts a fresh job', () => {

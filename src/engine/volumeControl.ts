@@ -17,6 +17,8 @@ export class SettingsValidationError extends Error {
   }
 }
 
+export const pressureControlTimeBounds = { min: 0.15, max: 4 };
+
 /** Returns a user-readable reason when a settings combination cannot form a breath. */
 export function validateVentilatorSettings(settings: VentilatorSettings): string | null {
   const values = [
@@ -53,8 +55,9 @@ export function validateVentilatorSettings(settings: VentilatorSettings): string
   }
   if (settings.ventilation?.mode === 'PCV') {
     const { pressureAbovePeepCmH2O: pressure, inspiratoryTimeSeconds: ti, pressureRiseTimeSeconds: rise } = settings.ventilation;
-    if (![pressure, ti, rise].every(Number.isFinite) || pressure <= 0 || ti <= 0 || rise < 0 || rise > ti) {
-      return 'Set a positive control pressure and inspiratory time, with pressure rise no longer than inspiration.';
+    const { min, max } = pressureControlTimeBounds;
+    if (![pressure, ti, rise].every(Number.isFinite) || pressure <= 0 || ti < min || ti > max || rise < 0 || rise > ti) {
+      return `Set a positive control pressure and an inspiratory time from ${min} to ${max} s, with rise time no longer than inspiration.`;
     }
     if (cutoff !== undefined && settings.peepCmH2O + pressure >= cutoff) return 'The inspiratory pressure target must be below the cutoff.';
     if (60 / settings.respiratoryRateBpm <= ti || !Number.isFinite(60 / settings.respiratoryRateBpm)) {

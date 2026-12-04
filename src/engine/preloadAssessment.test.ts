@@ -147,6 +147,10 @@ describe('preload-sensitive assessed case', () => {
     assessment.check('patient');
     expect(observe(base)).toBe(false);
     assessment.escalate(1);
+    expect(observe(base)).toBe(false);
+    assessment.observe({ ...base, timeSeconds: 2, mapMmHg: 60 }, 1, false);
+    expect(assessment.check('patient')).toContain('weak peripheral pulse');
+    expect(assessment.debrief().checks?.at(-1)).toMatchObject({ atSeconds: 2, kind: 'patient' });
     expect(observe({ ...base, spO2Percent: 88 })).toBe(false);
     expect(observe({ ...base, arterialPH: 7.1 })).toBe(false);
     expect(observe(base, 3)).toBe(false);

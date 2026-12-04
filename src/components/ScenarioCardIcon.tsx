@@ -1,6 +1,24 @@
 import type { ReactNode } from 'react';
 
 const icons: Record<string, ReactNode> = {
+  'peak-and-plateau': <>
+    <path className="scenario-glyph-axis" d="M6 6v38h80" />
+    <path className="scenario-glyph-gold" d="M7 42h9l6-28 12-6 4 16h31l4 18h13" />
+    <path className="scenario-glyph-mint" d="M7 42h9l10-22 8-3 4 7h31l4 18h13" />
+    <circle className="scenario-glyph-gold scenario-glyph-solid" cx="34" cy="8" r="2" />
+    <circle className="scenario-glyph-mint scenario-glyph-solid" cx="54" cy="24" r="2" />
+  </>,
+  'cuff-leak-or-obstruction': <>
+    <path className="scenario-glyph-muted" d="M10 16h48q9 0 9 9v14M10 25h44q4 0 4 4v10" />
+    <path className="scenario-glyph-mint" d="M17 20h27m-5-5 5 5-5 5" />
+    <path className="scenario-glyph-rose" d="M46 24v12m-5-5 5 5 5-5m14-2 12-8m-6 0h6v6" />
+    <path className="scenario-glyph-gold" d="m54 37 8-8m-8 0 8 8" />
+  </>,
+  'sandbox-dyssynchrony': <>
+    <path className="scenario-glyph-axis" d="M5 40h82" />
+    <path className="scenario-glyph-mint" d="M5 36h12l4 8 5-12 5-18 8-4 9 7v19h13l5 7 6-7h15" />
+    <path className="scenario-glyph-rose" strokeDasharray="3 4" d="M10 25h8m32 0h10m14 0h10" />
+  </>,
   'dyssynchrony-assessment': <>
     <path className="scenario-glyph-muted" d="M5 41h82" />
     <path className="scenario-glyph-gold" d="M5 39h9v-22l6-4 6 8 8-6v24h10v-20l5-5h8v25h5v-20l5-5h9v25h11" />

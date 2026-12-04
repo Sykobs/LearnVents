@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { defaultPressureSupport } from '../engine/pressureSupport';
 import { spontaneousBounds } from '../engine/spontaneousDrive';
 import { alarmThreshold, highAirwayPressureLimit, supportedAlarmPairs } from '../engine/alarmLimits';
+import { pressureControlTimeBounds } from '../engine/volumeControl';
 import type { PatientTrigger, PressureSupportSettings, SimulationScenario, SpontaneousBreathingSettings, SpontaneousBreathingState,
   VentilatorSettings, VentilationModeSettings } from '../domain';
 
@@ -10,30 +11,32 @@ function NumericControl({ label, value, unit, step, min, max, onChange, applyImm
   applyImmediately?: boolean;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
-  return <label className="ventilator-number">
-    <span>{label}{unit ? <small>{unit}</small> : null}</span>
-    <input key={applyImmediately ? 'live' : value} type="number" min={min} max={max} step={step}
-      value={applyImmediately ? draft ?? String(value) : undefined} defaultValue={applyImmediately ? undefined : value}
-      onChange={applyImmediately ? (event) => {
-        const input = event.currentTarget;
-        setDraft(input.value);
-        const entered = input.valueAsNumber;
-        if (Number.isFinite(entered) && entered >= min && (max === undefined || entered <= max) && entered !== value) {
-          onChange(entered);
-        }
-      } : undefined}
-      onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
-      onBlur={(event) => {
-        if (applyImmediately) {
+  const [error, setError] = useState(false);
+  const inputId = useId();
+  const errorId = inputId + '-error';
+  const valid = (number: number) => Number.isFinite(number) && number >= min && (max === undefined || number <= max);
+  return <div className="ventilator-number-field">
+    <label className="ventilator-number" htmlFor={inputId}>
+      <span>{label}{unit ? <small>{unit}</small> : null}</span>
+      <input id={inputId} type="number" min={min} max={max} step={step}
+        aria-invalid={error || undefined} aria-describedby={error ? errorId : undefined} value={draft ?? String(value)}
+        onChange={(event) => {
+          const input = event.currentTarget;
+          setDraft(input.value);
+          setError(false);
+          if (applyImmediately && valid(input.valueAsNumber) && input.valueAsNumber !== value) onChange(input.valueAsNumber);
+        }}
+        onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
+        onBlur={(event) => {
+          const entered = event.currentTarget.valueAsNumber;
           setDraft(null);
-          return;
-        }
-        const input = event.currentTarget;
-        const entered = input.valueAsNumber;
-        input.value = String(value);
-        if (Number.isFinite(entered) && entered !== value) onChange(entered);
-      }} />
-  </label>;
+          setError(!valid(entered));
+          if (!applyImmediately && valid(entered) && entered !== value) onChange(entered);
+        }} />
+    </label>
+    {error ? <p className="numeric-error" id={errorId} role="alert">{max === undefined
+      ? `Enter ${min} or higher.` : `Enter a value from ${min} to ${max}.`}</p> : null}
+  </div>;
 }
 
 export function VentilatorControllerControls({ scenario, settings, onChange }: {
@@ -74,7 +77,7 @@ export function VentilatorControllerControls({ scenario, settings, onChange }: {
           <NumericControl label="Inspiratory pressure above PEEP" value={pressureMode.pressureAbovePeepCmH2O}
             unit="cmH₂O" step={0.5} min={0.1} max={44} onChange={(pressureAbovePeepCmH2O) => updateMode({ pressureAbovePeepCmH2O })} />
           <NumericControl label="Inspiratory time" value={pressureMode.inspiratoryTimeSeconds}
-            unit="s" step={0.05} min={0.15} max={4} onChange={(inspiratoryTimeSeconds) => updateMode({ inspiratoryTimeSeconds })} />
+            unit="s" step={0.05} {...pressureControlTimeBounds} onChange={(inspiratoryTimeSeconds) => updateMode({ inspiratoryTimeSeconds })} />
           <NumericControl label="Ramp" value={pressureMode.pressureRiseTimeSeconds}
             unit="s" step={0.05} min={0} max={pressureMode.inspiratoryTimeSeconds} onChange={(pressureRiseTimeSeconds) => updateMode({ pressureRiseTimeSeconds })} />
         </>
@@ -155,7 +158,8 @@ function PressureSupportControls({ mode, settings, onChange, onMode }: {
       </> : <>
         <NumericControl label="Backup pressure above PEEP" value={backup.pressureAbovePeepCmH2O} unit="cmH₂O" step={0.5} min={0.1} max={50}
           onChange={(pressureAbovePeepCmH2O) => onMode({ backup: { ...backup, pressureAbovePeepCmH2O } })} />
-        <NumericControl label="Backup inspiratory time" value={backup.inspiratoryTimeSeconds} unit="s" step={0.05} min={Math.max(0.15, backup.pressureRiseTimeSeconds)} max={4}
+        <NumericControl label="Backup inspiratory time" value={backup.inspiratoryTimeSeconds} unit="s" step={0.05}
+          min={pressureControlTimeBounds.min} max={pressureControlTimeBounds.max}
           onChange={(inspiratoryTimeSeconds) => onMode({ backup: { ...backup, inspiratoryTimeSeconds } })} />
         <NumericControl label="Backup ramp" value={backup.pressureRiseTimeSeconds} unit="s" step={0.05} min={0} max={backup.inspiratoryTimeSeconds}
           onChange={(pressureRiseTimeSeconds) => onMode({ backup: { ...backup, pressureRiseTimeSeconds } })} />

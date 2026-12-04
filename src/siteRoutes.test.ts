@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { libraryPath, readSiteRoute, scenarioPath } from './siteRoutes';
-import { assessedScenarios } from './suiteCatalog';
-import { sandboxModels } from './scenarios/sandboxes';
+import { catalogueTracks } from './suiteCatalog';
 
 describe('LearnCCRN navigation', () => {
   it('recognises the homepage and LearnVents library', () => {
@@ -10,12 +9,11 @@ describe('LearnCCRN navigation', () => {
     expect(readSiteRoute(libraryPath + '/')).toEqual({ page: 'library' });
   });
 
-  it('round-trips every assessed and sandbox deep link', () => {
-    for (const { id } of assessedScenarios) {
-      expect(readSiteRoute(scenarioPath('assessed', id))).toEqual({ page: 'assessed', id });
-    }
-    for (const { id } of sandboxModels) {
-      expect(readSiteRoute(scenarioPath('sandbox', id) + '/')).toEqual({ page: 'sandbox', id });
+  it('round-trips every tutorial, assessment and sandbox deep link', () => {
+    for (const { suite, cards } of catalogueTracks) {
+      for (const { id } of cards) {
+        expect(readSiteRoute(scenarioPath(suite, id) + '/')).toEqual({ page: suite, id });
+      }
     }
   });
 

@@ -42,6 +42,7 @@ export class DyssynchronyAssessment {
     const window = efforts.slice(-(requiredEfforts + 1));
     const start = window[0].startSeconds;
     const end = window.at(-1)!.startSeconds;
+    result.window = { start, end };
     const assessedEfforts = window.slice(0, -1);
     const breaths = log.breaths.filter(({ timeSeconds }) => timeSeconds >= start && timeSeconds < end);
     const events = log.events.filter(({ timeSeconds }) => timeSeconds >= start && timeSeconds < end);

@@ -61,6 +61,8 @@ import {
   createWaveformSeries,
   pushWaveformSample,
   SIMULATION_SAMPLE_INTERVAL_SECONDS,
+  WAVEFORM_WINDOW_SECONDS,
+  type WaveformSample,
 } from './waveformGenerator';
 import {
   calculateBreathTiming,
@@ -90,6 +92,7 @@ interface OutputSample {
 interface CurrentBreath {
   number: number;
   startVolumeL: number;
+  startLungVolumeL: number;
   endInspiratoryVolumeL: number | null;
   peakRecord: MeasurementRecord | null;
   plateauRecord: MeasurementRecord | null;
@@ -141,8 +144,10 @@ export class SimulationEngine {
   private ards?: ArdsAssessment;
   private preload?: PreloadAssessment;
   private ardsBreathTotalPeep: number | null = null;
+  private ardsCutoffChangedOnBreath: number | null = null;
 
   private readonly ticksPerSecond: number;
+  private readonly delayedEtCo2Alarm: boolean;
 
   constructor(private readonly scenario: SimulationScenario, private readonly startInSandbox = false,
     private readonly sampleIntervalSeconds = SIMULATION_SAMPLE_INTERVAL_SECONDS) {
@@ -150,10 +155,11 @@ export class SimulationEngine {
       throw new RangeError('Use a 10 ms or 5 ms simulation step.');
     }
     this.ticksPerSecond = 1 / sampleIntervalSeconds;
-    const permitsBloodGas = startInSandbox || scenario.ardsAssessment || scenario.preloadAssessment;
-    if ((scenario.bloodGas && (!permitsBloodGas || !scenario.cardiovascular || !scenario.compartments?.length)) ||
+    const alarmRules = scenario.ventilatorEquipment?.alarmRules;
+    this.delayedEtCo2Alarm = Boolean(alarmRules?.['high-etco2']?.delaySeconds || alarmRules?.['low-etco2']?.delaySeconds);
+    if ((scenario.bloodGas && (!scenario.cardiovascular || !scenario.compartments?.length)) ||
         ((scenario.ardsAssessment || scenario.preloadAssessment) && !scenario.bloodGas)) {
-      throw new RangeError('Blood gas assessment requires a regional circulation model and a compatible assessment or sandbox.');
+      throw new RangeError('Blood gas simulation requires regional circulation, and blood gas assessments require a gas model.');
     }
     if (scenario.cardiovascular && !scenario.compartments?.length) throw new RangeError('Circulation requires regional compartments.');
     const settings = this.withPressureCutoff(copySettings(scenario.initialSettings));
@@ -173,11 +179,12 @@ export class SimulationEngine {
       throw new RangeError('Thoracic mechanics require regional lung compartments.');
     }
     if (scenario.spontaneousBreathing) {
-      if ((!startInSandbox && !scenario.dyssynchronyAssessment) || !scenario.compartments?.length || !scenario.thoracicMechanics?.enabled ||
+      if (!scenario.compartments?.length || !scenario.thoracicMechanics?.enabled ||
           !scenario.ventilatorEquipment || !scenario.circuitComplianceLPerCmH2O || scenario.regionalInitialState) {
         throw new RangeError('Spontaneous breathing requires thoracic mechanics, a compliant active circuit and a compatible scenario.');
       }
-      this.drive = new SpontaneousDrive(scenario.spontaneousBreathing, scenario.cardiovascular?.heartRateBpm);
+      this.drive = new SpontaneousDrive(scenario.spontaneousBreathing, scenario.cardiovascular?.heartRateBpm,
+        scenario.dyssynchronyAssessment && !startInSandbox ? assessmentHistorySeconds : undefined);
       this.assistTrigger = new InspiratoryTriggerDetector();
       if (scenario.dyssynchronyAssessment && !startInSandbox) {
         this.dyssynchrony = new DyssynchronyMonitor(assessmentHistorySeconds);
@@ -273,6 +280,12 @@ export class SimulationEngine {
 
   get status(): SimulationStatus { return this.state.status; }
 
+  get activeHold(): HoldMode | null { return this.state.holdActive; }
+
+  private get usesPassiveSafetyOutcomes(): boolean {
+    return !this.state.sandboxMode && !this.scenario.bloodGas && !this.drive;
+  }
+
   private get psvSettings(): PressureSupportSettings | undefined {
     const mode = this.state.activeSettings.ventilation;
     return mode?.mode === 'PSV' ? mode : undefined;
@@ -314,7 +327,7 @@ export class SimulationEngine {
 
   setForecastExecutor(executor?: RegionalForecastExecutor): void {
     this.forecastExecutor = executor;
-    this.regional?.setForecastExecutor(!this.startInSandbox && !this.ards && !this.preload && this.gasExchange ? executor : undefined);
+    this.regional?.setForecastExecutor(this.usesPassiveSafetyOutcomes && this.gasExchange ? executor : undefined);
     if (!executor) this.pendingForecastRecovery = undefined;
   }
 
@@ -326,7 +339,7 @@ export class SimulationEngine {
       activeSettings: copySettings(this.state.activeSettings),
       holdActive: this.state.holdActive,
       holdRequest: this.state.holdRequest,
-      waveforms: cloneWaveformSeries(this.state.waveforms),
+      waveforms: this.captureWaveforms((this.state.waveforms.pressureCmH2O.at(-1)?.timeSeconds ?? 0) - WAVEFORM_WINDOW_SECONDS, Infinity),
       measurements: cloneMeasurements(this.state.measurements),
       autoPeepSafety: { ...this.state.autoPeepSafety },
       activeEquipmentAlarms: [...this.equipmentAlarm.active],
@@ -342,12 +355,12 @@ export class SimulationEngine {
       cardiovascular: this.regional?.cardiovascular?.snapshot(),
       oxygenation: this.regional?.bloodGas?.snapshot(this.regional.cardiovascular!.cardiacOutputLpm),
       measurementHistory: includePressureBreakdown
-        ? this.state.measurementHistory.map((entry) => ({ metric: entry.metric, record: { ...entry.record } })) : [],
+        ? this.measurementsInWindow(this.state.simulationTimeSeconds - WAVEFORM_WINDOW_SECONDS) : [],
     };
   }
 
   getSnapshot(includeRegionalTraces = true, includeVentilatorLoops = includeRegionalTraces,
-    includePressureBreakdown = false, includeRecruitmentTrends = false): SimulationState {
+    includePressureBreakdown = false, includeRecruitmentTrends = false, includeMeasurementHistory = true): SimulationState {
     const monitor = this.getMonitorSnapshot(includeRegionalTraces, includePressureBreakdown, true, includeRecruitmentTrends);
     return {
       ...this.state,
@@ -381,7 +394,8 @@ export class SimulationEngine {
             regionalChanges: this.state.success.regionalChanges?.map((change) => ({ ...change })),
           }
         : null,
-      measurementHistory: this.state.measurementHistory.map((entry) => ({ metric: entry.metric, record: { ...entry.record } })),
+      measurementHistory: includeMeasurementHistory
+        ? this.state.measurementHistory.map((entry) => ({ metric: entry.metric, record: { ...entry.record } })) : monitor.measurementHistory,
       maneuverEvents: this.state.maneuverEvents.map((event) => ({ ...event })),
     };
   }
@@ -413,7 +427,7 @@ export class SimulationEngine {
       this.lastOutput = this.expiratoryBoundaryOutput();
       this.regional?.record(this.state.simulationTimeSeconds, this.state.activeSettings.peepCmH2O, this.lastOutput.pressureCmH2O);
       // Keep the pre-inspiratory expiratory-flow sample so residual emptying is visible.
-      pushWaveformSample(this.state.waveforms, {
+      this.recordWaveform({
         timeSeconds: this.state.simulationTimeSeconds,
         pressureCmH2O: this.lastOutput.pressureCmH2O,
         flowLps: this.lastOutput.flowLps,
@@ -488,8 +502,9 @@ export class SimulationEngine {
   }
 
   private ardsSettingsPending(): boolean {
-    return this.ards !== undefined && this.state.pendingSettings !== null &&
-      caseVentilationChanged(this.state.activeSettings, this.state.pendingSettings);
+    return this.ards !== undefined &&
+      (this.ardsCutoffChangedOnBreath === this.state.breathNumber ||
+        (this.state.pendingSettings !== null && caseVentilationChanged(this.state.activeSettings, this.state.pendingSettings)));
   }
 
   checkPreloadPatient(check: PreloadBedsideCheck): string | null {
@@ -525,6 +540,7 @@ export class SimulationEngine {
     this.ards = fresh.ards;
     this.preload = fresh.preload;
     this.ardsBreathTotalPeep = null;
+    this.ardsCutoffChangedOnBreath = null;
     this.equipmentAlarm = fresh.equipmentAlarm;
     this.lastOutput = { ...fresh.lastOutput };
     this.setForecastExecutor(this.forecastExecutor);
@@ -669,7 +685,15 @@ export class SimulationEngine {
         }
       }
     }
+    const cutoffChanged = active.inspiratoryPressureCutoffCmH2O !== this.state.activeSettings.inspiratoryPressureCutoffCmH2O;
     this.state.activeSettings = active;
+    if (cutoffChanged && this.state.phase !== 'ready' && !this.state.sandboxMode) {
+      if (this.ards) {
+        this.ards.settingsApplied();
+        this.ardsCutoffChangedOnBreath = this.state.breathNumber;
+      }
+      if (this.preload) this.preload.settingsApplied(this.regional!.preloadSample(time, active.peepCmH2O));
+    }
     if ('highEtCo2AlarmMmHg' in changes || 'lowEtCo2AlarmMmHg' in changes) this.observeEtCo2Alarm(time);
     if ('highMapAlarmMmHg' in changes || 'lowMapAlarmMmHg' in changes ||
         'highSpO2AlarmPercent' in changes || 'lowSpO2AlarmPercent' in changes) {
@@ -882,7 +906,7 @@ export class SimulationEngine {
     if (this.state.status === 'failed') {
       this.lastOutput = output;
       this.regional?.record(this.state.simulationTimeSeconds, this.state.activeSettings.peepCmH2O, output.pressureCmH2O);
-      pushWaveformSample(this.state.waveforms, {
+      this.recordWaveform({
         timeSeconds: this.state.simulationTimeSeconds,
         pressureCmH2O: output.pressureCmH2O,
         flowLps: output.flowLps,
@@ -897,7 +921,7 @@ export class SimulationEngine {
     this.observeCirculatoryAlarms(this.state.simulationTimeSeconds, this.sampleIntervalSeconds);
     this.lastOutput = output;
     this.regional?.record(this.state.simulationTimeSeconds, this.state.activeSettings.peepCmH2O, output.pressureCmH2O);
-    pushWaveformSample(this.state.waveforms, {
+    this.recordWaveform({
       timeSeconds: this.state.simulationTimeSeconds,
       pressureCmH2O: output.pressureCmH2O,
       flowLps: output.flowLps,
@@ -1088,6 +1112,10 @@ export class SimulationEngine {
       breath.number,
       timeSeconds,
     ));
+    const endLungVolumeL = this.regional?.totalDistendingVolumeL ?? this.state.lungVolumeL;
+    this.recordMeasurement('endExpiratoryVolumeChangeL', createMeasurementRecord(
+      endLungVolumeL - breath.startLungVolumeL, breath.number, timeSeconds,
+    ));
     if (breath.peakRecord && this.regional?.sensorConnected !== false) {
       const dynamicCompliance = calculateDynamicCompliance(
         expiredVolume,
@@ -1235,7 +1263,7 @@ export class SimulationEngine {
           this.triggerSuccess(timeSeconds);
           return this.lastOutput;
         }
-      } else if (!this.state.sandboxMode) {
+      } else if (this.usesPassiveSafetyOutcomes) {
         const breath = this.requireCurrentBreath();
         const delivered = this.regional?.hasAerationPhysics ? this.regional.deliveredVolumeL ?? 0 :
           (breath.endInspiratoryVolumeL ?? breath.startVolumeL) - breath.startVolumeL;
@@ -1382,10 +1410,10 @@ export class SimulationEngine {
     }
   }
 
-  private observeEtCo2Alarm(time: number): void {
+  private observeEtCo2Alarm(time: number, seconds = 0): void {
     if (!this.gasExchange) return;
     const reading = this.state.measurements.endTidalCo2MmHg?.value;
-    this.observeAlarmPair(alarmPairs.etCo2, reading === undefined ? null : Number(reading.toFixed(1)), time, this.state.breathNumber);
+    this.observeAlarmPair(alarmPairs.etCo2, reading === undefined ? null : Number(reading.toFixed(1)), time, this.state.breathNumber, seconds);
   }
 
   private observeCirculatoryAlarms(time: number, seconds = 0): void {
@@ -1418,6 +1446,7 @@ export class SimulationEngine {
     this.currentBreath = {
       number,
       startVolumeL: this.state.lungVolumeL,
+      startLungVolumeL: this.regional?.totalDistendingVolumeL ?? this.state.lungVolumeL,
       endInspiratoryVolumeL: null,
       peakRecord: null,
       plateauRecord: null,
@@ -1474,7 +1503,7 @@ export class SimulationEngine {
         'drivingPressureCmH2O', 'staticComplianceLPerCmH2O', 'dynamicComplianceLPerCmH2O',
         'airwayResistanceCmH2OPerLps'] as const) this.state.measurements[key] = null;
       this.observeEtCo2Alarm(timeSeconds);
-    }
+    } else if (this.delayedEtCo2Alarm) this.observeEtCo2Alarm(timeSeconds, durationSeconds);
     this.updateAutoPeepState();
     const measurementHold = this.state.holdActive !== null && (this.regional?.intactMeasurementHold ?? true);
     if (!this.state.sandboxMode && this.regional?.inflationViolation) {
@@ -1486,7 +1515,7 @@ export class SimulationEngine {
       if (this.state.status === 'failed') return;
     }
     const co2Failure = this.gasExchange?.advance(durationSeconds, timeSeconds, expiredVolumeL,
-      this.state.sandboxMode || Boolean(this.ards || this.preload), regionalGas, measurementHold);
+      !this.usesPassiveSafetyOutcomes, regionalGas, measurementHold);
     if (this.preload) {
       if (!this.state.sandboxMode) {
         const sample = this.regional!.preloadSample(timeSeconds, this.state.activeSettings.peepCmH2O);
@@ -1508,7 +1537,7 @@ export class SimulationEngine {
       return;
     }
     const safety = this.state.autoPeepSafety;
-    if (this.state.sandboxMode || this.dyssynchronyAssessment || durationSeconds <= 0) return;
+    if (!this.usesPassiveSafetyOutcomes || durationSeconds <= 0) return;
 
     const rules = this.scenario.autoPeepSafetyRules;
     const assessmentEndsAt = rules.initialAssessmentSeconds ?? 0;
@@ -1898,6 +1927,13 @@ export class SimulationEngine {
     }
   }
 
+  private measurementsInWindow(start: number): SimulationState['measurementHistory'] {
+    const history = this.state.measurementHistory;
+    let index = history.length;
+    while (index > 0 && history[index - 1].record.timestampSeconds >= start) index--;
+    return history.slice(index).map(({ metric, record }) => ({ metric, record: { ...record } }));
+  }
+
   private recordMeasurement<K extends keyof SimulationMeasurements>(metric: K, record: MeasurementRecord): void {
     this.state.measurements[metric] = record;
     this.state.measurementHistory.push({ metric, record: { ...record } });
@@ -1916,6 +1952,14 @@ export class SimulationEngine {
     };
   }
 
+  private recordWaveform(sample: WaveformSample): void {
+    pushWaveformSample(this.state.waveforms, sample, this.dyssynchronyAssessment ? assessmentHistorySeconds : WAVEFORM_WINDOW_SECONDS);
+  }
+
+  captureWaveforms(start: number, end: number) {
+    return cloneWaveformSeries(this.state.waveforms, start, end);
+  }
+
   private recordPhaseBoundarySample(timeSeconds: number, sample: {
     pressureCmH2O: number;
     flowLps: number;
@@ -1927,7 +1971,7 @@ export class SimulationEngine {
       lastPoint?.timeSeconds ?? 0,
       Math.min(this.waveformStepEndTime, timeSeconds),
     );
-    pushWaveformSample(this.state.waveforms, {
+    this.recordWaveform({
       ...sample,
       lungVolumeL: this.waveformVolume(sample.lungVolumeL),
       timeSeconds: boundedTime,
@@ -2025,7 +2069,7 @@ export class SimulationEngine {
       return;
     }
     if (!settingsChanged || this.state.status === 'completed') return;
-    if (this.gasExchange && !this.state.sandboxMode) {
+    if (this.gasExchange && this.usesPassiveSafetyOutcomes) {
       this.state.completionBlockers = null;
       this.state.autoPeepSafety.successConditionActive = false;
       this.state.autoPeepSafety.successConditionElapsedSeconds = 0;
@@ -2036,7 +2080,7 @@ export class SimulationEngine {
       }
       this.gasExchange.evaluateSettings(previousSettings, this.state.activeSettings);
     }
-    this.evaluateSettingsForRecovery(timeSeconds);
+    if (this.usesPassiveSafetyOutcomes) this.evaluateSettingsForRecovery(timeSeconds);
   }
 
   private applyForecastRecovery(timeSeconds = this.state.simulationTimeSeconds): void {
@@ -2166,6 +2210,7 @@ export type { RespiratoryPhase };
 function caseVentilationChanged(a: VentilatorSettings, b: VentilatorSettings): boolean {
   return a.tidalVolumeL !== b.tidalVolumeL || a.respiratoryRateBpm !== b.respiratoryRateBpm ||
     a.peepCmH2O !== b.peepCmH2O || a.fio2Percent !== b.fio2Percent || a.inspiratoryFlowLps !== b.inspiratoryFlowLps ||
+    a.inspiratoryPressureCutoffCmH2O !== b.inspiratoryPressureCutoffCmH2O ||
     a.inspiratoryPauseSeconds !== b.inspiratoryPauseSeconds || (a.flowPattern ?? 'square') !== (b.flowPattern ?? 'square') ||
     (a.inspiratoryRiseTimeSeconds ?? 0) !== (b.inspiratoryRiseTimeSeconds ?? 0) ||
     JSON.stringify(a.ventilation ?? { mode: 'VCV' }) !== JSON.stringify(b.ventilation ?? { mode: 'VCV' });

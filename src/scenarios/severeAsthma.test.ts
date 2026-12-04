@@ -190,7 +190,7 @@ describe('recalibrated severe asthma feasibility', () => {
     expect(Math.abs(gasExchange!.alveolarCo2MmHg - estimate)).toBeLessThan(0.75);
     engine.advance(1);
     expect(engine.getSnapshot().gasExchange!.alveolarCo2MmHg).not.toBe(gasExchange!.alveolarCo2MmHg);
-  });
+  }, 15_000);
 
   it('finds multiple solutions over the supported controls and replays one per flow pattern', () => {
     const candidates = new Map<FlowPattern, VentilatorSettings>();

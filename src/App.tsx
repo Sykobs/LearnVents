@@ -7,8 +7,8 @@ const LearnVents = lazy(() => import('./components/LearnVents'));
 export default function App() {
   const route = readSiteRoute(window.location.pathname);
   useEffect(() => {
-    document.title = route.page === 'home' ? 'LearnCCRN — Critical care simulation'
-      : route.page === 'missing' ? 'Page not found — LearnCCRN' : 'LearnVents — ICU ventilator simulation';
+    if (route.page === 'home') document.title = 'LearnCCRN - Critical care simulation';
+    if (route.page === 'missing') document.title = 'Page not found - LearnCCRN';
   }, [route.page]);
 
   if (route.page === 'home') return <LearnCCRNHome />;

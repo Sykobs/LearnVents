@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
+import { prehistoryFingerprint } from './prehistory-fingerprint.mjs';
 
 // Preserve the ordered tracer profile on a bounded volume grid at restart.
 function compactPackets(packets) {
@@ -47,7 +48,8 @@ try {
     tracer.packets = compactPackets(tracer.packets);
   }
   const file = preload ? 'preload-prehistory.json' : 'ards-prehistory.json';
-  fs.writeFileSync(new URL('../src/scenarios/' + file, import.meta.url), JSON.stringify(state) + '\n');
+  fs.writeFileSync(new URL('../src/scenarios/' + file, import.meta.url),
+    JSON.stringify({ ...state, fingerprint: prehistoryFingerprint(scenario) }) + '\n');
   console.log(simulation.ardsMeasurements(state.deliveredVolumeL, state.plateauCmH2O));
 } finally {
   await server.close();

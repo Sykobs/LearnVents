@@ -40,36 +40,47 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 
 /* Scenario selection */
 .selection-shell { display: flex; flex-direction: column; }
-.scenario-selection { background: var(--bg); }
-.selection-content { width: min(60rem, calc(100% - 3rem)); margin: 0 auto; padding: clamp(2.5rem, 7vh, 5.5rem) 0 2rem; }
+.scenario-selection { --catalogue-inset: clamp(1rem, 4vw, 5rem); }
+.selection-content { width: min(100%, 108rem); margin: 0 auto; padding: clamp(1.35rem, 3vw, 2.6rem) 0 2.25rem; }
 .eyebrow, .case-eyebrow, .section-kicker { color: var(--muted); font-size: .8125rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; }
 .eyebrow { color: var(--mint); }
-.selection-content h1 { margin: .45rem 0 1.75rem; font-size: clamp(2rem, 5vw, 3.25rem); font-weight: 650; line-height: 1.12; letter-spacing: -.045em; }
-.scenario-ladders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1.25rem, 4vw, 3.75rem); }
-.scenario-ladder h2 { color: #e6eef7; font-size: clamp(1.125rem, 2.15vw, 1.5rem); margin: 0 0 .65rem; letter-spacing: -.02em; }
-.scenario-ladder-window { position: relative; }
-.scenario-ladder-window::before, .scenario-ladder-window::after {
-  content: ''; position: absolute; z-index: 1; inset-inline: 0 .65rem; height: 2.25rem; pointer-events: none;
-  opacity: 0; transition: opacity .18s ease;
+.selection-content h1 { margin: 0 var(--catalogue-inset) 1.15rem; font-size: clamp(2.5rem, 5vw, 3.6rem); font-weight: 680; line-height: 1.05; letter-spacing: -.06em; }
+.scenario-tracks { display: grid; gap: .9rem; }
+.scenario-track { --track-accent: var(--mint); min-width: 0; border-top: 1px solid var(--line); }
+.track-assessed { --track-accent: var(--amber); }
+.track-sandbox { --track-accent: var(--sky); }
+.scenario-track-heading { margin: 0 var(--catalogue-inset); padding: .6rem 0 .35rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.scenario-track-heading h2 { margin: 0; font-size: clamp(1.15rem, 2.3vw, 1.6rem); letter-spacing: -.03em; }
+.track-controls { display: flex; gap: .35rem; }
+.track-controls button { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--panel); cursor: pointer; color: var(--track-accent); font-size: 1.125rem; }
+.track-controls button:hover:not(:disabled) { border-color: var(--track-accent); }
+.track-controls button:disabled { opacity: .35; cursor: default; }
+.scenario-track-list {
+  --card-gap: clamp(1.4rem, 2.6vw, 2.6rem);
+  display: grid; grid-auto-flow: column; grid-auto-columns: clamp(15.25rem, 25vw, 19.25rem); gap: var(--card-gap);
+  list-style: none; margin: 0; padding: .35rem var(--catalogue-inset) .9rem;
+  overflow-x: auto; overscroll-behavior-inline: contain; scroll-padding-inline: var(--catalogue-inset);
+  scroll-snap-type: x proximity; scrollbar-width: thin; scrollbar-color: #52677d transparent;
 }
-.scenario-ladder-window::before { top: 0; background: linear-gradient(var(--bg) 10%, transparent); }
-.scenario-ladder-window::after { bottom: 0; background: linear-gradient(transparent, var(--bg) 90%); }
-.scenario-ladder-window[data-fade-top="true"]::before, .scenario-ladder-window[data-fade-bottom="true"]::after { opacity: 1; }
-.scenario-ladder-list {
-  --card-height: 8.5rem; --card-gap: .75rem;
-  display: grid; gap: var(--card-gap); max-height: min(24rem, max(20.5rem, calc(100dvh - 15rem)));
-  list-style: none; margin: 0; padding: .25rem .45rem .4rem .25rem;
-  overflow-y: auto; scrollbar-width: thin; scrollbar-color: #4d6378 transparent; scrollbar-gutter: stable;
-  overscroll-behavior-y: contain; scroll-padding-block: 1.5rem;
+.scenario-track-list:focus-visible { outline: 2px solid var(--track-accent); outline-offset: -2px; }
+.scenario-track-list > li { position: relative; min-width: 0; scroll-snap-align: start; }
+.scenario-track-list > li:not(:last-child)::after {
+  content: ''; position: absolute; inset-inline-start: 100%; width: var(--card-gap); top: 50%;
+  border-top: 3px dotted var(--track-accent); opacity: .53; pointer-events: none;
 }
-.scenario-ladder-list:focus-visible { outline: 2px solid var(--mint); border-radius: .6rem; }
 .scenario-card {
-  display: grid; grid-template-columns: clamp(3.1rem, 8vw, 5.25rem) minmax(0, 1fr) auto; align-items: center; gap: .85rem;
-  width: 100%; height: var(--card-height); padding: .85rem; text-decoration: none; border: 1px solid var(--line); border-radius: .85rem;
-  background: var(--panel); text-align: left; cursor: pointer; transition: border-color .2s ease, background .2s ease;
+  display: grid; grid-template-columns: minmax(0, 1fr) 1.75rem; grid-template-rows: auto 1fr;
+  gap: .68rem .5rem; min-height: 10.25rem; height: 100%; padding: .65rem;
+  color: inherit; text-decoration: none; border: 1px solid var(--line); border-radius: .85rem;
+  background: var(--panel); transition: border-color .2s ease, background .2s ease;
 }
-.scenario-card:hover, .scenario-card:focus-visible { border-color: var(--mint); background: #172739; }
-.scenario-card-trace { width: 100%; height: 3.15rem; padding: .25rem; border: 1px solid #293b4d; border-radius: .45rem; background: #10222a; }
+.scenario-card:hover, .scenario-card:focus-visible { border-color: var(--track-accent); background: #172739; }
+.scenario-card-graphic {
+  grid-column: 1 / -1; display: grid; place-items: center; height: 3.7rem; border: 1px solid #2c4054; border-radius: .47rem;
+  background: radial-gradient(ellipse at 50% 100%, rgba(81, 129, 151, .24), transparent 66%),
+    repeating-linear-gradient(90deg, rgba(161, 204, 218, .055) 0 1px, transparent 1px 14px), #10212d;
+}
+.scenario-card-trace { width: 6.1rem; height: 100%; }
 .scenario-trace-axis { stroke: #a2b3c4; stroke-width: 1; opacity: .64; stroke-dasharray: 4 4; }
 .scenario-trace-line { stroke: var(--flow-color); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .scenario-glyph-axis { stroke: #728c9c; stroke-width: 1.2; opacity: .68; }
@@ -83,14 +94,37 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 :is(.scenario-glyph-mint, .scenario-glyph-gold, .scenario-glyph-rose, .scenario-glyph-muted):not([stroke-width]) { stroke-width: 2.35; }
 .scenario-glyph-shaded { fill: currentColor; fill-opacity: .23; }
 .scenario-glyph-solid { fill: currentColor; }
-.scenario-card-copy { display: grid; min-width: 0; gap: .24rem; }
-.scenario-card-copy strong { color: #f0f4fa; font-size: clamp(1rem, 2vw, 1.25rem); font-weight: 670; line-height: 1.18; }
-.scenario-card-meta, .scenario-card-description {
-  color: var(--muted); font-size: .8125rem; line-height: 1.28; overflow: hidden;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1;
+.scenario-card-copy { min-width: 0; padding: 0 .1rem; }
+.scenario-card-copy h3 { margin: 0; color: #f0f4fa; font-size: 1.02rem; font-weight: 680; line-height: 1.2; }
+.scenario-card-copy p { margin: .35rem 0 0; color: var(--muted); font-size: .82rem; line-height: 1.36; }
+.arrow-circle { width: 1.75rem; height: 1.75rem; display: grid; place-items: center; align-self: end; border-radius: 50%; color: var(--track-accent); border: 1px solid var(--line); }
+
+/* Interactive tutorials */
+.tutorial-shell { width: min(76rem, calc(100% - 2rem)); margin: 0 auto; padding: clamp(1.5rem, 4vw, 3rem) 0; }
+.tutorial-shell > h1 { margin: 0; font-size: clamp(2rem, 4vw, 3.1rem); letter-spacing: -.045em; line-height: 1.12; }
+.tutorial-description { max-width: 64ch; color: var(--muted); }
+.tutorial-grid { display: grid; grid-template-columns: minmax(16rem, .82fr) minmax(0, 1.18fr); align-items: start; gap: 1rem; margin-top: 1.25rem; }
+.tutorial-instructions, .tutorial-evidence { min-width: 0; padding: clamp(.875rem, 2.5vw, 1.4rem); border: 1px solid var(--line); border-radius: .85rem; background: var(--panel); }
+.tutorial-steps { margin: 0 0 1rem; padding-left: 1.4rem; color: var(--muted); }
+.tutorial-steps li { padding: .25rem .35rem; border-radius: .35rem; }
+.tutorial-steps li[aria-current] { color: var(--mint); background: rgba(93, 224, 186, .08); font-weight: 650; }
+.tutorial-steps p { margin: .2rem 0 .3rem; font-size: .88rem; }
+.tutorial-current { border-top: 1px solid var(--line); padding: .9rem 0 1.15rem; }
+.tutorial-current h2, .tutorial-evidence h2 { margin: 0 0 .4rem; font-size: 1.28rem; line-height: 1.2; }
+.tutorial-current p { margin: .45rem 0 .85rem; }
+.tutorial-actions { display: flex; gap: .45rem; flex-wrap: wrap; }
+.tutorial-actions button[aria-pressed="true"] { border-color: var(--mint); color: var(--mint); }
+.tutorial-feedback { color: var(--mint); }
+.tutorial-feedback:empty { margin: 0; }
+.tutorial-current details { margin-top: .85rem; color: var(--muted); }
+.tutorial-current summary { cursor: pointer; }
+.tutorial-evidence-scroll { overflow-x: auto; margin-bottom: .8rem; }
+.tutorial-evidence .waveforms-panel { margin-top: .8rem; }
+.numeric-error { margin: .15rem 0 .4rem; color: var(--coral); font-size: .8rem; }
+.simulation-pace { color: var(--amber); }
+@media (max-width: 760px) {
+  .tutorial-grid { grid-template-columns: minmax(0, 1fr); }
 }
-.scenario-card-description { -webkit-line-clamp: 2; }
-.arrow-circle { width: 1.8rem; height: 1.8rem; display: grid; place-items: center; border-radius: 50%; color: var(--mint); border: 1px solid rgba(93, 224, 186, .3); }
 
 /* Simulation workspace */
 .workspace-topbar { padding: 0 clamp(17px, 2.4vw, 38px); gap: .75rem; }
@@ -456,8 +490,12 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .failure-marker { position: absolute; z-index: 4; top: 0; bottom: 0; width: 1px; background: var(--coral); box-shadow: 0 0 7px rgba(250, 140, 129, .55); }
 .failure-marker span { position: absolute; top: 5px; right: 4px; padding: 3px 5px; border: 1px solid rgba(250, 140, 129, .42); border-radius: 4px; color: #ffc0b8; background: rgba(31, 18, 21, .92); font: 0.8125rem var(--font-mono); white-space: nowrap; transform: translateX(-100%); }
 /* Briefing and scenario results */
-.dialog-backdrop { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: clamp(.625rem, 3vw, 1.5rem); background: rgba(4, 8, 14, .82); backdrop-filter: blur(8px); }
-body:has(.dialog-backdrop) { overflow: hidden; }
+body:has(dialog[open]) { overflow: hidden; }
+.dialog-card.simulation-dialog { color: #e8edf5; padding: 0; width: min(var(--simulation-dialog-width, 40rem), calc(100% - 1.5rem)); max-height: calc(100dvh - 1.5rem); }
+.simulation-dialog.briefing-dialog { --simulation-dialog-width: 44rem; }
+.simulation-dialog.dyssynchrony-review-dialog { --simulation-dialog-width: 58rem; }
+.simulation-dialog:not([open]) { display: none; }
+.simulation-dialog::backdrop { background: rgba(4, 8, 14, .82); backdrop-filter: blur(8px); }
 .dialog-card { --dialog-padding: clamp(1rem, 4vw, 2rem); display: grid; grid-template-rows: minmax(0, 1fr) auto; width: min(40rem, 100%); max-height: 100%; min-height: 0; overflow: hidden; border: 1px solid #37495d; border-radius: 1rem; background: #162233; box-shadow: 0 1.5rem 5rem rgba(0, 0, 0, .52); }
 .briefing-dialog { width: min(44rem, 100%); }
 .dialog-body { overflow-y: auto; overscroll-behavior: contain; padding: clamp(1rem, 4vh, 1.5rem) var(--dialog-padding); scrollbar-color: #72859a #162233; }
@@ -566,9 +604,6 @@ body:has(.dialog-backdrop) { overflow: hidden; }
   .measure-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 44rem) {
-  .selection-content { width: min(30rem, calc(100% - 2rem)); }
-  .scenario-ladders { grid-template-columns: minmax(0, 1fr); }
-  .scenario-ladder-list { max-height: 20.5rem; }
   .sandbox-config-grid { grid-template-columns: minmax(0, 1fr); }
   .workspace-topbar { padding-inline: .875rem; }
   .workspace-brand-row { gap: .625rem; }
