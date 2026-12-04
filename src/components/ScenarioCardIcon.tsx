@@ -20,6 +20,21 @@ const icons: Record<string, ReactNode> = {
     <path className="scenario-glyph-rose" d="M46 24v12m-5-5 5 5 5-5m14-2 12-8m-6 0h6v6" />
     <path className="scenario-glyph-gold" d="m54 37 8-8m-8 0 8 8" />
   </>,
+  'auto-peep': <>
+    <path className="scenario-glyph-axis" d="M6 6v38h80M7 23h79" />
+    <path className="scenario-glyph-mint" d="M8 23h8V10h9v13c0 21 14 14 24 9V10h10v13c0 21 14 14 24 9" />
+    <path className="scenario-glyph-rose" d="M44 32h5m29 0h5" />
+  </>,
+  'driving-pressure': <>
+    <path className="scenario-glyph-axis" d="M6 6v38h80" />
+    <path className="scenario-glyph-mint" d="M8 38h10l6-26 7-3 4 8h17l4 21h26" />
+    <path className="scenario-glyph-gold" d="M54 17h17m-7 0v21m-4-17 4-4 4 4m-8 13 4 4 4-4" />
+  </>,
+  'breath-timing': <>
+    <path className="scenario-glyph-axis" d="M7 7v38h78" />
+    <path className="scenario-glyph-mint" d="M9 22h6V9h13v13h28V9h13v13h14" />
+    <path className="scenario-glyph-gold" d="M9 41h6V28h13v13h13V28h13v13h13V28h13v13h3" />
+  </>,
   'sandbox-dyssynchrony': <>
     <path className="scenario-glyph-axis" d="M5 40h82" />
     <path className="scenario-glyph-mint" d="M5 36h12l4 8 5-12 5-18 8-4 9 7v19h13l5 7 6-7h15" />

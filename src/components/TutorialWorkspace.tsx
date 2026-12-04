@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { calculateInspiratoryExpiratoryRatio } from '../engine/volumeControl';
 import { tutorials, type TutorialDefinition, type TutorialEvidence } from '../scenarios/tutorials';
 import { libraryPath } from '../siteRoutes';
 import { tutorialCards } from '../suiteCatalog';
@@ -8,6 +9,13 @@ interface CompletedStep {
   step: string;
   choice: string;
 }
+
+const timingRows: readonly [string, string, (sample: TutorialEvidence) => number | undefined][] = [
+  ['Set respiratory rate', '/min', ({ activeSettings }) => activeSettings.respiratoryRateBpm],
+  ['Cycle time', 's', ({ timing }) => timing?.cycleTimeSeconds],
+  ['Inspiratory time', 's', ({ timing }) => timing && timing.cycleTimeSeconds - timing.expiratoryTimeSeconds],
+  ['Expiratory time', 's', ({ timing }) => timing?.expiratoryTimeSeconds],
+];
 
 function readProgress(key: string, version: number): CompletedStep[] {
   try {
@@ -52,11 +60,24 @@ function Evidence({ evidence }: { evidence: readonly TutorialEvidence[] }) {
       <table className="abg-results">
         <thead><tr><th scope="col">Measurement</th>{evidence.map(({ label }) => <th key={label} scope="col">{label}</th>)}</tr></thead>
         <tbody>
-          <tr><th scope="row">Set peak flow <small>L/min</small></th>{evidence.map(({ label, activeSettings }) =>
-            <td key={label}>{Math.round(activeSettings.inspiratoryFlowLps * 60)}</td>)}</tr>
+          {evidence.every(({ activeSettings }) => activeSettings.ventilation?.mode !== 'PCV') ?
+            <tr><th scope="row">Set peak flow <small>L/min</small></th>{evidence.map(({ label, activeSettings }) =>
+              <td key={label}>{Math.round(activeSettings.inspiratoryFlowLps * 60)}</td>)}</tr> : null}
+          {evidence.some(({ measurements }) => measurements.totalPeepCmH2O) ?
+            <tr><th scope="row">Set PEEP <small>cmH₂O</small></th>{evidence.map(({ label, activeSettings }) =>
+              <td key={label}>{activeSettings.peepCmH2O}</td>)}</tr> : null}
+          {evidence.some(({ timing }) => timing) ? <>
+            {timingRows.map(([name, unit, read]) => <tr key={name}><th scope="row">{name} <small>{unit}</small></th>
+              {evidence.map((sample) => <td key={sample.label}>{read(sample)?.toFixed(unit === 's' ? 2 : 0) ?? '-'}</td>)}</tr>)}
+            <tr><th scope="row">I:E</th>{evidence.map(({ label, activeSettings }) =>
+              <td key={label}>1:{calculateInspiratoryExpiratoryRatio(activeSettings).toFixed(1)}</td>)}</tr>
+          </> : null}
           {([
             ['Peak airway pressure', 'cmH₂O', 'peakInspiratoryPressureCmH2O', 1],
             ['Plateau pressure', 'cmH₂O', 'plateauPressureCmH2O', 1],
+            ['Total PEEP', 'cmH₂O', 'totalPeepCmH2O', 1],
+            ['Auto-PEEP', 'cmH₂O', 'autoPeepCmH2O', 1],
+            ['Driving pressure', 'cmH₂O', 'drivingPressureCmH2O', 1],
             ['Inspired Vt', 'mL', 'deliveredTidalVolumeL', 1000],
             ['Expired Vt', 'mL', 'exhaledTidalVolumeL', 1000],
             ['Inspired − expired Vt', 'mL', 'deliveredMinusExpiredTidalVolumeL', 1000],
@@ -64,6 +85,9 @@ function Evidence({ evidence }: { evidence: readonly TutorialEvidence[] }) {
           ] as const).filter(([, , metric]) => evidence.some(({ measurements }) => measurements[metric])).map(([label, unit, metric, scale]) =>
             <tr key={metric}><th scope="row">{label} <small>{unit}</small></th>
               {evidence.map((sample) => <td key={sample.label}>{value(sample.measurements[metric]?.value, scale)}</td>)}</tr>)}
+          {evidence.some(({ trappedVolumeL }) => trappedVolumeL !== undefined) ?
+            <tr><th scope="row">Trapped volume (modelled) <small>mL</small></th>{evidence.map(({ label, trappedVolumeL }) =>
+              <td key={label}>{value(trappedVolumeL, 1000)}</td>)}</tr> : null}
         </tbody>
       </table>
     </div>
@@ -124,10 +148,13 @@ function Lesson({ id, definition, variant, onReset }: {
       </div> : <div className="tutorial-current">
         <h2 ref={stepHeading} tabIndex={-1}>Tutorial complete</h2><p>{definition.takeaway}</p>
       </div>}
-      <button type="button" className="button button-secondary" onClick={() => {
-        saveProgress(storageKey, definition.version, []);
-        onReset();
-      }}>Restart tutorial</button>
+      <div className="tutorial-actions">
+        <button type="button" className="button button-secondary" onClick={() => {
+          saveProgress(storageKey, definition.version, []);
+          onReset();
+        }}>Restart tutorial</button>
+        <a className="button button-secondary" href={libraryPath}>Return to menu</a>
+      </div>
     </section>
     <Evidence evidence={saved.session.evidence} />
   </div>;

@@ -39,7 +39,7 @@ export function PreloadBedsidePanel({ assessment, time, check, escalate }: {
       <div aria-live="polite">
         {results.map((result) => result.kind === 'escalation'
           ? assessment.escalationAt !== null && <p key={result.kind}><strong>Call logged at {assessment.escalationAt.toFixed(1)} s.</strong>{' '}
-            Give the team the recent ventilator change, MAP and cardiac output trends, and your bedside findings.</p>
+            Escalated acute deterioration of patient to Junior Registrar. Received instructions: <em>Undo prior ventilation changes, reassess post.</em></p>
           : <p key={result.kind}><strong>{bedsideLabels[result.kind]} · {result.time.toFixed(1)} s</strong> {result.message}</p>)}
       </div>
     </div>

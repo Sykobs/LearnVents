@@ -20,6 +20,12 @@ export const tutorialCards = [
     description: 'Predict what happens when inspiratory flow rises, then use a hold to compare peak and plateau pressure.' },
   { id: 'cuff-leak-or-obstruction', title: 'Cuff leak or ETT obstruction?', graphic: 'cuff-leak-or-obstruction',
     description: 'Read pressure and volume, inspect the airway and use the next breaths to verify your intervention.' },
+  { id: 'auto-peep', title: 'Auto-PEEP and dynamic hyperinflation', graphic: 'auto-peep',
+    description: 'Shorten expiration in a passive obstructive lung and use an expiratory hold to measure auto-PEEP.' },
+  { id: 'driving-pressure', title: 'Driving pressure', graphic: 'driving-pressure',
+    description: 'Use paired holds to measure driving pressure, then compare two tidal volumes.' },
+  { id: 'breath-timing', title: 'Respiratory rate, inspiratory time and I:E', graphic: 'breath-timing',
+    description: 'Change respiratory rate and inspiratory time in pressure control. Predict what happens to the I:E ratio.' },
 ] as const satisfies readonly CatalogueCard[];
 
 export const assessedCards = [
