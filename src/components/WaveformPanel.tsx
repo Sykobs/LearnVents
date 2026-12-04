@@ -340,7 +340,7 @@ export function WaveformPanel({
                   ) : null}
                   {holdMarkers.map((marker) => <span className={`pressure-hold-dot${marker.incompleteEquilibration ? ' hold-reading-incomplete' : ''}`}
                     key={marker.key} style={{ left: `${marker.position}%`, top: `${100 * (bounds.max - marker.value) / (bounds.max - bounds.min)}%` }} />)}
-                  {error && error.type !== 'co2' && error.type !== 'circulatory-collapse' && isVolume ? <div className="failure-marker" style={{ left: errorPosition }}><span>Simulation Failed · {error.timeSeconds.toFixed(2)} s</span></div> : null}
+                  {error && error.type !== 'co2' && error.type !== 'circulatory-collapse' && error.type !== 'failure-to-escalate' && isVolume ? <div className="failure-marker" style={{ left: errorPosition }}><span>Simulation Failed · {error.timeSeconds.toFixed(2)} s</span></div> : null}
                   {!path ? <div className="chart-empty"><span className="empty-wave-icon">∿</span><span>Start simulation to generate this trace</span></div> : null}
                 </div>
               </div>

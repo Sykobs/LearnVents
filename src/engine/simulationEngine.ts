@@ -403,9 +403,7 @@ export class SimulationEngine {
   start(): void {
     if (this.state.status === 'running' || this.state.status === 'failed' || this.state.status === 'completed') return;
     if (this.state.phase === 'ready') {
-      if (this.preload) this.updateSettings({ peepCmH2O: this.preload.rules.challengePeepCmH2O });
       this.applyPendingSettings(this.state.simulationTimeSeconds);
-      if (this.preload) this.preload.settingsApplied(this.regional!.preloadSample(0, this.state.activeSettings.peepCmH2O));
       if (this.psvSettings || this.state.activeSettings.assistControlTrigger) {
         const time = this.state.simulationTimeSeconds;
         if (this.psvSettings) this.lastOutput = this.beginNextBreath(time);
@@ -642,6 +640,10 @@ export class SimulationEngine {
 
   /** Mechanical settings apply at the next breath. Compatible alarm edits apply immediately. */
   updateSettings(changes: Partial<VentilatorSettings>): void {
+    this.queueSettings(changes);
+  }
+
+  private queueSettings(changes: Partial<VentilatorSettings>, scripted = false): void {
     if (this.state.status === 'failed' || this.state.status === 'completed') {
       throw new Error('Settings cannot be changed after this scenario has ended. Retry to start again.');
     }
@@ -658,6 +660,20 @@ export class SimulationEngine {
     }
     const error = validateVentilatorSettings(settings) ?? validateAlarmLimits(this.scenario, settings);
     if (error) throw new SettingsValidationError(error);
+    if (!scripted && this.preload && !this.state.sandboxMode && this.state.status !== 'ready' &&
+        settings.peepCmH2O !== this.state.settings.peepCmH2O) {
+      const failure = this.preload.checkPeepAdjustment(this.state.simulationTimeSeconds);
+      if (failure) {
+        this.stopForError(failure);
+        return;
+      }
+    }
+    const pendingChallengePeep = this.state.sandboxMode ? undefined : this.preload?.pendingChallengePeep;
+    if (pendingChallengePeep !== undefined) {
+      const planned = this.withPressureCutoff({ ...settings, peepCmH2O: pendingChallengePeep });
+      const conflict = validateVentilatorSettings(planned) ?? validateAlarmLimits(this.scenario, planned);
+      if (conflict) throw new SettingsValidationError(`The planned PEEP increase conflicts with these settings. ${conflict}`);
+    }
     this.state.settings = settings;
 
     const active = { ...this.state.activeSettings };
@@ -1279,6 +1295,9 @@ export class SimulationEngine {
   }
 
   private beginNextBreath(timeSeconds: number, action?: BreathStart): OutputSample {
+    if (this.preload && !this.state.sandboxMode && this.preload.startChallenge(timeSeconds)) {
+      this.queueSettings({ peepCmH2O: this.preload.rules.challengePeepCmH2O }, true);
+    }
     this.applyPendingSettings(timeSeconds);
     const mode = this.psvSettings;
     this.firstAssistDeadline = undefined;
@@ -1874,7 +1893,8 @@ export class SimulationEngine {
   }
 
   private stopForError(error: SimulationError): void {
-    if (this.state.status !== 'running' || this.state.sandboxMode) return;
+    if (this.state.sandboxMode ||
+        (this.state.status !== 'running' && !(this.state.status === 'paused' && error.type === 'failure-to-escalate'))) return;
     this.state.error = error;
     this.state.status = 'failed';
     this.regional?.retainForecasts([]);
@@ -1883,7 +1903,7 @@ export class SimulationEngine {
     this.state.simulationTimeSeconds = error.timeSeconds;
     this.state.autoPeepSafety = {
       ...this.state.autoPeepSafety,
-      hyperinflationStatus: error.type === 'co2' || error.type === 'circulatory-collapse'
+      hyperinflationStatus: error.type === 'co2' || error.type === 'circulatory-collapse' || error.type === 'failure-to-escalate'
         ? this.state.autoPeepSafety.hyperinflationStatus : 'critical',
       criticalErrorActive: false,
       recoveryEvaluationActive: false,

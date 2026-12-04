@@ -86,8 +86,8 @@ function PreloadBriefing({ scenario, onBegin, onBack, preloadBaseline }: Briefin
         <BriefingPatientProfile scenario={scenario} />
         <div className="briefing-section">
           <h3>Handover before the change</h3>
-          <p>Set PEEP was increased from {scenario.initialSettings.peepCmH2O} to {rules.challengePeepCmH2O} cmH₂O.
-            FiO₂ was {scenario.initialSettings.fio2Percent}%.</p>
+          <p>Set PEEP is {scenario.initialSettings.peepCmH2O} cmH₂O, with an increase to {rules.challengePeepCmH2O} cmH₂O planned.
+            FiO₂ is {scenario.initialSettings.fio2Percent}%.</p>
           {preloadBaseline ? <p>Before the increase, MAP was {preloadBaseline.mapMmHg.toFixed(0)} mmHg, cardiac output was{' '}
             {preloadBaseline.cardiacOutputLpm.toFixed(1)} L/min and SpO₂ was {preloadBaseline.spO2Percent?.toFixed(0)}%.</p> : null}
         </div>
@@ -102,6 +102,7 @@ function PreloadBriefing({ scenario, onBegin, onBack, preloadBaseline }: Briefin
         </div>
         <div className="briefing-section">
           <h3>Failure conditions</h3>
+          <p>Call the ICU team before adjusting PEEP if MAP falls below {rules.minimumMapMmHg} mmHg.</p>
           <p>You have {rules.assessmentSeconds} seconds to assess the patient before the collapse timer can start. Alarms stay active.</p>
           <p>After that, the scenario ends if MAP stays below {rules.failureMapMmHg} mmHg and cardiac output stays below{' '}
             {rules.failureOutputFraction * 100}% of baseline for {rules.unsafeSeconds} continuous seconds.
@@ -218,7 +219,11 @@ export function SimulationErrorModal({ error, onRetry }: FailureProps) {
                 <div><dt>AutoPEEP at failure</dt><dd>{error.autoPeepCmH2O.toFixed(1)} cmH₂O</dd></div>
               </dl>
             </div>
-          ) : error.type === 'circulatory-collapse' ? <div className="failure-details">
+          ) : error.type === 'failure-to-escalate' ? <div className="failure-details">
+            <h3>Failure to escalate</h3>
+            <p>Failure to escalate: You adjusted the PEEP on a deteriorating patient without first seeking medical advice.</p>
+            <PreloadOutcomeDetails result={error.preload} />
+          </div> : error.type === 'circulatory-collapse' ? <div className="failure-details">
             <h3>Circulatory collapse</h3>
             <p>Arterial pressure and cardiac output stayed severely reduced for {error.durationSeconds.toFixed(0)} seconds.</p>
             <PreloadOutcomeDetails result={error.preload} />

@@ -2,14 +2,20 @@ import { useState } from 'react';
 import type { PreloadAssessmentRules, PreloadAssessmentState, PreloadBedsideCheck, PreloadCaseSample, PreloadDebrief,
   SimulationState } from '../domain';
 
+type BedsideResult = { kind: PreloadBedsideCheck; message: string; time: number } | { kind: 'escalation' };
+const bedsideLabels = { patient: 'Patient', 'arterial-line': 'Arterial line' };
+
 export function PreloadBedsidePanel({ assessment, time, check, escalate }: {
   assessment: PreloadAssessmentState; time: number;
   check: (kind: PreloadBedsideCheck) => string | null; escalate: () => void;
 }) {
-  const [findings, setFindings] = useState<Partial<Record<PreloadBedsideCheck, { message: string; time: number }>>>({});
+  const [results, setResults] = useState<BedsideResult[]>([]);
+  const showResult = (result: BedsideResult) => {
+    setResults((previous) => [result, ...previous.filter(({ kind }) => kind !== result.kind)]);
+  };
   const assess = (kind: PreloadBedsideCheck) => {
     const message = check(kind);
-    if (message) setFindings((previous) => ({ ...previous, [kind]: { message, time } }));
+    if (message) showResult({ kind, message, time });
   };
   return <section className="simulation-status-panel preload-bedside" aria-label="Bedside assessment">
     <h2>Bedside assessment</h2>
@@ -17,7 +23,10 @@ export function PreloadBedsidePanel({ assessment, time, check, escalate }: {
       <div className="preload-bedside-actions">
         <button type="button" className="button button-secondary" onClick={() => assess('patient')}>Check the patient</button>
         <button type="button" className="button button-secondary" onClick={() => assess('arterial-line')}>Check the arterial line</button>
-        <button type="button" className="button button-start" disabled={assessment.escalationAt !== null} onClick={escalate}>
+        <button type="button" className="button button-secondary" disabled={assessment.escalationAt !== null} onClick={() => {
+          escalate();
+          showResult({ kind: 'escalation' });
+        }}>
           {assessment.escalationAt === null ? 'Call ICU team' : 'ICU team called'}
         </button>
       </div>
@@ -28,10 +37,10 @@ export function PreloadBedsidePanel({ assessment, time, check, escalate }: {
           and SpO₂ was {assessment.baseline.spO2Percent?.toFixed(0) ?? 'unavailable'}%.</p>
       </details>
       <div aria-live="polite">
-        {findings.patient ? <p><strong>Patient · {findings.patient.time.toFixed(1)} s</strong> {findings.patient.message}</p> : null}
-        {findings['arterial-line'] ? <p><strong>Arterial line · {findings['arterial-line'].time.toFixed(1)} s</strong> {findings['arterial-line'].message}</p> : null}
-        {assessment.escalationAt !== null ? <p><strong>Call logged at {assessment.escalationAt.toFixed(1)} s.</strong>{' '}
-          Give the team the recent ventilator change, MAP and cardiac output trends, and your bedside findings.</p> : null}
+        {results.map((result) => result.kind === 'escalation'
+          ? assessment.escalationAt !== null && <p key={result.kind}><strong>Call logged at {assessment.escalationAt.toFixed(1)} s.</strong>{' '}
+            Give the team the recent ventilator change, MAP and cardiac output trends, and your bedside findings.</p>
+          : <p key={result.kind}><strong>{bedsideLabels[result.kind]} · {result.time.toFixed(1)} s</strong> {result.message}</p>)}
       </div>
     </div>
   </section>;
@@ -81,8 +90,6 @@ const signals = [
 export function PreloadOutcomeDetails({ result }: { result: PreloadDebrief }) {
   const { baseline, lowestMap, final, timeline } = result;
   const peakSetPeep = Math.max(...timeline.map((sample) => sample.peepCmH2O));
-  const escalationDelay = result.escalationAt !== null && result.deteriorationAt !== null
-    ? result.escalationAt - result.deteriorationAt : null;
   const width = 300;
   const chartHeight = 34;
   const x = (time: number) => width * time / Math.max(final.timeSeconds, 1);
@@ -100,9 +107,9 @@ export function PreloadOutcomeDetails({ result }: { result: PreloadDebrief }) {
       </table>
     </div>
     <p>{result.escalationAt === null ? 'An ICU team call was not recorded.' : `You called the ICU team at ${result.escalationAt.toFixed(1)} s.`}
-      {' '}{escalationDelay !== null ? `That was ${Math.abs(escalationDelay).toFixed(1)} s ${escalationDelay < 0 ? 'before' : 'after'} perfusion first fell below the case target. ` : ''}
-      {result.patientChecked ? 'You checked bedside perfusion.' : 'No bedside perfusion check was recorded.'}
+      {' '}{result.patientChecked ? 'You checked bedside perfusion.' : 'No bedside perfusion check was recorded.'}
       {result.lineChecked ? ' You verified the arterial line.' : ''}</p>
+    <p>In practice, do not adjust PEEP without a medical directive.</p>
     {lowestMap.spO2Percent !== null && baseline.spO2Percent !== null && lowestMap.spO2Percent >= baseline.spO2Percent - 2
       ? <p>SpO₂ stayed close to baseline at the lowest MAP. Blood flow fell despite the preserved saturation.</p> : null}
     {final.peepCmH2O < peakSetPeep && final.mapMmHg > lowestMap.mapMmHg + 5

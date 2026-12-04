@@ -442,6 +442,11 @@ export type SimulationError =
       thresholdMmHg: number | null;
     }
   | {
+      type: 'failure-to-escalate';
+      timeSeconds: number;
+      preload: PreloadDebrief;
+    }
+  | {
       type: 'circulatory-collapse';
       timeSeconds: number;
       durationSeconds: number;
@@ -651,6 +656,7 @@ export interface ArdsCaseMeasurements {
 
 export interface PreloadAssessmentRules {
   challengePeepCmH2O: number;
+  challengeStartSeconds: number;
   assessmentSeconds: number;
   minimumMapMmHg: number;
   minimumOutputFraction: number;
