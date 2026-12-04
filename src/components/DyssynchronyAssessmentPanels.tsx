@@ -117,7 +117,7 @@ export function DyssynchronyEncounterPanel({ encounter, session, recorded, submi
         <button className="button button-start" type="submit" disabled={!patterns.length || !clues.length}>Submit assessment</button>
       </form> : null}
     </> : <>
-      <p>Restore one assisted breath per patient effort. Deliver {Math.round(low * 1000)}–{Math.round(high * 1000)} mL per breath and at least {encounter.scenario.dyssynchronyAssessment!.minimumInspiredMinuteVentilationLpm} L/min of inspired ventilation, without reaching the pressure cutoff.</p>
+      <p>Restore one assisted breath per patient effort. Deliver {Math.round(low * 1000)}–{Math.round(high * 1000)} mL per breath without reaching the pressure cutoff. Keep minute ventilation above {encounter.scenario.dyssynchronyAssessment!.minimumInspiredMinuteVentilationLpm}L/min.</p>
       <p role="status">{session.pendingSettings ? 'Waiting for the updated settings to take effect.'
         : result.passed ? 'Correction verified over three consecutive efforts.'
         : completeWindow ? 'Correction criteria still unmet. Adjust and reassess, or submit this result.'
