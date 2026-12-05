@@ -57,3 +57,20 @@ it('produces a sloped asthma capnogram that flattens when expiratory obstruction
   expect(healthy.lateChangeByTime).toBeLessThan(1);
   expect(asthma.final).toBeCloseTo(asthma.endTidal, 1);
 });
+
+it('keeps a single phase 0 downstroke at flow reversal in live and captured asthma traces', () => {
+  const engine = new SimulationEngine({ ...severeAsthmaScenario, initialSettings: {
+    ...settings, respiratoryRateBpm: 12, tidalVolumeL: 0.42, inspiratoryFlowLps: 0.7,
+    peepCmH2O: 3, inspiratoryPauseSeconds: 0,
+  } }, true);
+  engine.start();
+  engine.advance(20.2);
+  for (const trace of [engine.getSnapshot(false).waveforms, engine.captureWaveforms(19.94, 20.12)]) {
+    const samples = trace.capnographyMmHg.flatMap(({ timeSeconds, value }, i) =>
+      timeSeconds >= 19.94 && timeSeconds <= 20.12 ? [{ co2: value, flow: trace.flowLps[i].value }] : []);
+    const reversal = samples.findIndex(sample => sample.flow > 0);
+    expect(reversal).toBeGreaterThan(0);
+    for (const sample of samples.slice(0, reversal)) expect(sample.co2).toBeGreaterThan(40);
+    for (const sample of samples.slice(reversal)) expect(sample.co2).toBe(0);
+  }
+});

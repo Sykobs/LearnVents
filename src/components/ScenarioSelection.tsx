@@ -5,13 +5,16 @@ import { tourPath, demonstratorPath, scenarioPath } from '../siteRoutes';
 import { catalogueSections, demonstratorCard, difficulties, type CatalogueCard, type Difficulty } from '../suiteCatalog';
 import { ScenarioCardIcon } from './ScenarioCardIcon';
 
-function ScenarioCard({ card, href, preview }: { card: CatalogueCard; href: string; preview?: () => void }) {
+function ScenarioCard({ card, href, preview, grouped = false }: {
+  card: CatalogueCard; href: string; preview?: () => void; grouped?: boolean;
+}) {
+  const Title = grouped ? 'h3' : 'h2';
   const copy = <>
     <ScenarioCardIcon scenarioId={card.graphic} />
     <span className="scenario-card-arrow" aria-hidden="true">→</span>
     <div className="scenario-card-copy">
       {card.difficulty ? <span className="scenario-card-difficulty" data-difficulty={card.difficulty}>{card.difficulty}</span> : null}
-      <h2>{card.title}</h2>
+      <Title>{card.title}</Title>
       <p>{card.description}</p>
     </div>
   </>;
@@ -24,11 +27,19 @@ export function ScenarioSelection({ preview, filtered }: { preview?: (suite: 'tu
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const difficultyControl = useRef<HTMLSelectElement>(null);
   const activeSection = catalogueSections.find(({ suite }) => suite === activeSuite)!;
-  const cards: readonly CatalogueCard[] = activeSuite === 'sandbox' ? [demonstratorCard, ...activeSection.cards] : activeSection.cards;
-  const canFilter = activeSection.cards.some((card) => card.difficulty);
+  const { cards } = activeSection;
+  const sandbox = activeSuite === 'sandbox';
+  const canFilter = cards.some((card) => card.difficulty);
   const visibleCards = canFilter && difficulty
     ? cards.filter((card) => card.difficulty === difficulty)
     : cards;
+  const resultCount = visibleCards.length + (sandbox ? 1 : 0);
+  const grid = <ul className="catalogue-grid">
+    {visibleCards.map((card) => <li key={card.id}>
+      <ScenarioCard preview={preview && (() => preview(activeSuite, card))} card={card}
+        href={scenarioPath(activeSuite, card.id)} grouped={sandbox} />
+    </li>)}
+  </ul>;
 
   function moveTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const count = catalogueSections.length;
@@ -79,13 +90,21 @@ export function ScenarioSelection({ preview, filtered }: { preview?: (suite: 'tu
           {activeSuite === suite ? <>
             <p className="catalogue-subtitle">{subtitle}</p>
             <span className="catalogue-result-count" role="status">
-              {visibleCards.length} {visibleCards.length === 1 ? 'result' : 'results'}
+              {resultCount} {resultCount === 1 ? 'result' : 'results'}
             </span>
-            {visibleCards.length ? <ul className="catalogue-grid">
-              {visibleCards.map((card) => <li key={card.id}>
-                <ScenarioCard preview={preview && (() => preview(suite, card))} card={card} href={card === demonstratorCard ? demonstratorPath : scenarioPath(suite, card.id)} />
-              </li>)}
-            </ul> : <div className="catalogue-empty">
+            {sandbox ? <>
+              <section className="catalogue-group" aria-labelledby="educator-group-title">
+                <h2 id="educator-group-title">For Educator Use</h2>
+                <ul className="catalogue-grid"><li>
+                  <ScenarioCard card={demonstratorCard} href={demonstratorPath} grouped
+                    preview={preview && (() => preview('sandbox', demonstratorCard))} />
+                </li></ul>
+              </section>
+              <section className="catalogue-group" aria-labelledby="focused-group-title">
+                <h2 id="focused-group-title">Focused Simulations</h2>
+                {grid}
+              </section>
+            </> : visibleCards.length ? grid : <div className="catalogue-empty">
               <p>No results at {difficulty.toLowerCase()} difficulty.</p>
               <button className="button button-secondary" type="button" onClick={() => {
                 setDifficulty('');

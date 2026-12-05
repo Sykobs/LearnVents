@@ -1069,7 +1069,8 @@ export class SimulationEngine {
     this.recordPhaseBoundarySample(timeSeconds, {
       ...output,
       lungVolumeL,
-      capnographyMmHg: this.gasExchange ? 0 : undefined,
+      // At breath onset the sensor may still see expiratory gas until flow reverses.
+      capnographyMmHg: fraction === 0 ? this.capnographyForDisplay() : this.gasExchange ? 0 : undefined,
     });
   }
 

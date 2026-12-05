@@ -116,7 +116,10 @@ try {
   await click('Sandbox (12)');
   await visibleCards(12);
   assert.equal(await evaluate('Boolean(document.querySelector(".catalogue-filter"))'), false);
-  await waitFor('document.querySelector("#sandbox-catalogue a[href$=demonstrator]")');
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('#sandbox-catalogue .catalogue-group')].map(group => [
+    group.querySelector('h2').textContent, group.querySelectorAll('.scenario-card').length,
+  ])`), [['For Educator Use', 1], ['Focused Simulations', 11]]);
+  await waitFor('document.querySelector("#educator-group-title + ul a[href$=demonstrator]")');
 
   await click('Quizzes');
   await filter('');

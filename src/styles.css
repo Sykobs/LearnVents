@@ -67,6 +67,12 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
   list-style: none; margin: 0; padding: 0;
 }
 .catalogue-grid > li { min-width: 0; }
+.catalogue-group h2 { margin: 0 0 .85rem; font-size: 1.2rem; }
+.catalogue-group + .catalogue-group {
+  margin-top: clamp(1.5rem, 3vw, 2.5rem);
+  padding-top: clamp(1.25rem, 2.5vw, 2rem);
+  border-top: 1px solid var(--line);
+}
 .catalogue-empty { padding: 1.25rem; border: 1px solid var(--line); border-radius: .85rem; background: var(--panel); }
 .catalogue-empty p { margin: 0 0 .75rem; color: var(--muted); }
 .scenario-card {
