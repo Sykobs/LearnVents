@@ -16,6 +16,7 @@ import { PressureComponents, PressureHoldLabels, PressureLegend, PressureTrackPa
   pressureHoldMarkers, pressureOverview, type PressureBreakdownOptions } from './PressureBreakdown';
 import { regionalColor } from './RegionalMechanicsPanel';
 import { chartBounds, formatScale, pathFor, type TracePoint } from './waveformChart';
+import { WaveformCursor } from './WaveformCursor';
 
 interface Props {
   holdActive: HoldMode | null;
@@ -303,10 +304,21 @@ export function WaveformPanel({
                   {showZeroLine ? <span className="zero-label" style={{ top: `${zeroPosition}%` }}>0</span> : null}
                   <span>{formatScale(bounds.min)}</span>
                 </div>
-                <div className="chart-grid" aria-hidden="true">
+                <WaveformCursor className="chart-grid" label={wave.title + ' trace'} unit={wave.unit}
+                  start={windowStartSeconds} end={windowEndSeconds} min={bounds.min} max={bounds.max}
+                  decimals={wave.tightVolumeScale ? 0 : 1}
+                  traces={[
+                    { samples: points, display: wave.display, interpolation: isCapnography ? 'zero-step' : 'linear',
+                      label: isPressure && (breakdown || overlays.length || extra.length) ? 'Airway pressure' : undefined },
+                    ...overlays.map((samples, index) => ({ samples, display: wave.display, label: regionalOverlay![index].name })),
+                    ...potentialFlows.map((samples, index) => ({ samples, display: wave.display,
+                      label: regionalOverlay![index].name + ' unrestricted' })),
+                    ...extra.map(({ samples, label }) => ({ samples, label, display: wave.display })),
+                    ...pressureTracks.map(({ samples, label, step }) => ({ samples, label, interpolation: step ? 'step' as const : 'linear' as const })),
+                  ]}>
                   {showZeroLine ? <div className="zero-baseline" style={{ top: `${zeroPosition}%` }} /> : null}
                   {path ? (
-                    <svg viewBox="0 0 540 110" preserveAspectRatio="none">
+                    <svg viewBox="0 0 540 110" preserveAspectRatio="none" aria-hidden="true">
                       {assessmentReplay && isPressure ? dyssynchrony?.efforts.map((effort) => {
                         const from = Math.max(effort.startSeconds, windowStartSeconds);
                         const to = Math.min(effort.endSeconds ?? windowEndSeconds, windowEndSeconds);
@@ -344,7 +356,7 @@ export function WaveformPanel({
                     key={marker.key} style={{ left: `${marker.position}%`, top: `${100 * (bounds.max - marker.value) / (bounds.max - bounds.min)}%` }} />)}
                   {error && error.type !== 'co2' && error.type !== 'circulatory-collapse' && error.type !== 'failure-to-escalate' && isVolume ? <div className="failure-marker" style={{ left: errorPosition }}><span>Simulation Failed · {error.timeSeconds.toFixed(2)} s</span></div> : null}
                   {!path ? <div className="chart-empty"><span className="empty-wave-icon">∿</span><span>Start simulation to generate this trace</span></div> : null}
-                </div>
+                </WaveformCursor>
               </div>
               {isPressure && breathingEvents ? (
                 <div className="pressure-trigger-markers" role="group" aria-label="Inspiratory trigger markers">
@@ -381,22 +393,28 @@ export function WaveformPanel({
           );
           return isPressure && pressureCompanion ? <div className="preload-pressure-pair" key={wave.key}>{pressureCompanion}{card}</div> : card;
         })}
-        {physicsOverlay?.circuit?.valveOpening ? (
-          <article className="wave-card" aria-label="Expiratory valve opening">
-            <div className="wave-card-head"><div className="wave-name"><strong>Expiratory valve opening</strong><span>%</span></div>
-              <strong>{Math.round(100 * (physicsOverlay.circuit.valveOpening.at(-1)?.value ?? 0))}%</strong></div>
-            <div className="wave-chart"><div className="y-labels"><span>100</span><span>0</span></div>
-              <div className="chart-grid" aria-hidden="true"><svg viewBox="0 0 540 110" preserveAspectRatio="none">
-                <path stroke="#ffc38e" d={pathFor(physicsOverlay.circuit.valveOpening, (value) => value * 100, 0, 100,
-                  physicsOverlay.circuit.valveOpening.at(-1)?.timeSeconds ?? 0)} />
-              </svg></div></div>
-          </article>
-        ) : null}
+        {physicsOverlay?.circuit?.valveOpening && <ValveOpening samples={physicsOverlay.circuit.valveOpening} />}
       </div>
     </section>
   );
 }
 
+function ValveOpening({ samples }: { samples: readonly TracePoint[] }) {
+  const end = samples.at(-1)?.timeSeconds ?? 0;
+  const percent = (value: number) => value * 100;
+  return <article className="wave-card" aria-label="Expiratory valve opening">
+    <div className="wave-card-head"><div className="wave-name"><strong>Expiratory valve opening</strong><span>%</span></div>
+      <strong>{Math.round(percent(samples.at(-1)?.value ?? 0))}%</strong></div>
+    <div className="wave-chart"><div className="y-labels"><span>100</span><span>0</span></div>
+      <WaveformCursor className="chart-grid" label="Expiratory valve opening trace" unit="%" traces={[{ samples, display: percent }]}
+        start={end - WAVEFORM_WINDOW_SECONDS} end={end} min={0} max={100}>
+        <svg viewBox="0 0 540 110" preserveAspectRatio="none" aria-hidden="true">
+          <path stroke="#ffc38e" d={pathFor(samples, percent, 0, 100, end)} />
+        </svg>
+      </WaveformCursor>
+    </div>
+  </article>;
+}
 
 const missedTriggerText = {
   'below-threshold': 'The signal stayed below the trigger threshold.',

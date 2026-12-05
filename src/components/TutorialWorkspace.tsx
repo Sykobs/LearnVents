@@ -95,7 +95,7 @@ function Evidence({ evidence }: { evidence: readonly TutorialEvidence[] }) {
       {evidence.map(({ label }, index) => <button key={label} type="button" className="button button-secondary"
         aria-pressed={shownIndex === index} onClick={() => setVisible(index)}>{label}</button>)}
     </div> : null}
-    <WaveformPanel waveforms={shown.waveforms} measurements={shown.measurements} autoPeepSafety={shown.autoPeepSafety}
+    <WaveformPanel key={shownIndex + '-' + shown.simulationTimeSeconds} waveforms={shown.waveforms} measurements={shown.measurements} autoPeepSafety={shown.autoPeepSafety}
       holdActive={null} holdRequest={null} activeTidalVolumeL={shown.activeSettings.tidalVolumeL}
       error={null} sandboxMode gasExchangeEnabled={false} assessmentReplay
       replayWindow={shown.fromSeconds === undefined ? undefined : { start: shown.fromSeconds, end: shown.simulationTimeSeconds }} />

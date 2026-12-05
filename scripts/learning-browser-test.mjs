@@ -128,6 +128,12 @@ try {
   await click('Release the hold immediately');
   await waitFor('document.querySelector(".tutorial-feedback")?.textContent.includes("before a settled")');
   await click('Hold until pressure settles');
+  const recordedTrace = 'document.querySelector(".tutorial-evidence .waveform-cursor-active")';
+  await waitFor(recordedTrace);
+  await evaluate(recordedTrace + '.focus()');
+  await command('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'End', code: 'End', windowsVirtualKeyCode: 35 });
+  await command('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await waitFor(recordedTrace + '.querySelector(".waveform-guide-pinned")');
   await click('Continue');
   await command('Page.reload');
   await waitFor(heading('Make a prediction'));
@@ -147,6 +153,30 @@ try {
   await waitFor('document.querySelector(".run-state")?.textContent.includes("Running")');
   await waitFor('document.activeElement.classList.contains("button-pause")');
   await waitFor('document.querySelector(".wave-card .co2-trend svg polyline")');
+  const pressureTrace = 'document.querySelector(\'[aria-label="Pressure trace"]\')';
+  await waitFor(pressureTrace + '?.classList.contains("waveform-cursor-active")');
+  await waitFor('document.querySelector(".elapsed-time").textContent.includes("00:01")');
+  await evaluate(pressureTrace + '.scrollIntoView({block:"center"})');
+  const point = await evaluate(`(() => {
+    const plot = ${pressureTrace};
+    const box = plot.getBoundingClientRect();
+    return { x: Math.floor(box.right) - 2, y: Math.round(box.top + box.height / 2) };
+  })()`);
+  await command('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
+  await waitFor(pressureTrace + '.querySelector(".waveform-reading-preview")');
+  assert.match(await evaluate(pressureTrace + '.querySelector(".waveform-reading-preview").textContent'), /\d+\.\d{2} s · \d+\.\d cmH₂O/);
+  await command('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 });
+  await command('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 });
+  const pinnedGuide = pressureTrace + '.querySelector(".waveform-guide-pinned")';
+  const pinnedReadout = pressureTrace + '.querySelector(".waveform-reading-pin [role=status]")';
+  await waitFor(pinnedGuide);
+  const readout = await evaluate(pinnedReadout + '.textContent');
+  const pinX = Number.parseFloat(await evaluate(pinnedGuide + '.style.getPropertyValue("--guide-x")'));
+  await waitFor(`parseFloat(${pinnedGuide}?.style.getPropertyValue("--guide-x")) < ${pinX - 1}`);
+  assert.equal(await evaluate(pinnedReadout + '.textContent'), readout);
+  await evaluate(pressureTrace + '.querySelector(".waveform-reading-pin button").click()');
+  await waitFor('!' + pinnedGuide);
+  await evaluate('window.scrollTo(0, 0)');
   assert.equal(await evaluate('[...document.querySelectorAll("button")].some(button => /^(Show|Hide) CO2 trend$/.test(button.textContent.trim()))'), false);
   assert.equal(await evaluate('document.querySelector(".button-reset").nextElementSibling.textContent'), 'View simulation briefing');
   await click('View simulation briefing');
@@ -222,6 +252,14 @@ try {
   await evaluate(popup(3, 'dialog[open] button') + '.click()');
 
   await waitFor(popup(3, '.oxygenation-panel [aria-label="Simulated pulse oximetry pleth waveform"] path') + '?.getAttribute("d").includes("L")');
+  const pleth = popup(3, '[aria-label="Pulse oximetry pleth trace"]');
+  await evaluate(`(() => {
+    const plot = ${pleth};
+    const box = plot.getBoundingClientRect();
+    const PopupMouseEvent = plot.ownerDocument.defaultView.MouseEvent;
+    plot.dispatchEvent(new PopupMouseEvent('click', { bubbles: true, clientX: box.right - 2, clientY: box.top + 15 }));
+  })()`);
+  await waitFor(pleth + '.querySelector(".waveform-reading-pin")?.textContent.includes("a.u.")');
   const mode = popup(1, 'select[aria-label="Ventilation mode"]');
   assert.equal(await evaluate('window.testPopups[1].document.querySelector(".workspace-settings-fields").firstElementChild.querySelector("select")?.ariaLabel'), 'Ventilation mode');
   const setMode = (value) => evaluate(`(() => {

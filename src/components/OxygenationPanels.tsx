@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { ArterialBloodGas, CardiovascularState, OxygenationState } from '../domain';
+import { WAVEFORM_WINDOW_SECONDS } from '../engine/waveformGenerator';
+import { WaveformCursor } from './WaveformCursor';
 import { pathFor } from './waveformChart';
 
 export interface BloodGasSample {
@@ -69,11 +71,12 @@ export function OxygenationPanel({ oxygenation, pleth }: {
         </strong></div>
       </div>
       <div className="wave-chart">
-        <div className="chart-grid">
+        <WaveformCursor className="chart-grid" label="Pulse oximetry pleth trace" unit="a.u." decimals={2}
+          traces={hasSignal ? [{ samples: pleth }] : []} start={end - WAVEFORM_WINDOW_SECONDS} end={end} min={0} max={1.4}>
           {hasSignal ? <svg viewBox="0 0 540 110" preserveAspectRatio="none" role="img" aria-label="Simulated pulse oximetry pleth waveform">
             <path d={path} stroke="var(--sky)" />
           </svg> : <span className="chart-empty">{saturation === null ? 'No pulse oximetry signal' : 'Waiting for pulse samples'}</span>}
-        </div>
+        </WaveformCursor>
       </div>
       <div className="x-labels pleth-time"><span>oldest</span><span>10 s rolling window</span><span>now</span></div>
     </section>

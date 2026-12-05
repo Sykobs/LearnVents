@@ -102,6 +102,7 @@ export async function checkTour({ command, origin, evaluate, until, click, waitF
     await next();
     await click('Draw ABG');
     await click('Close results');
+    await waitFor('!document.querySelector(".abg-dialog")');
     await prompt('Open Ventilator settings and change FiO');
     await click('Show me where');
     assert.equal(await evaluate('document.activeElement.dataset.setting'), 'FiO₂');
@@ -109,6 +110,7 @@ export async function checkTour({ command, origin, evaluate, until, click, waitF
     await prompt('Draw a second ABG');
     await click('Draw ABG');
     await click('Close results');
+    await waitFor('!document.querySelector(".abg-dialog")');
     await click('ABG 1');
     await click('Close results');
     await ask('The arterial trace');

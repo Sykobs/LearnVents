@@ -1,6 +1,36 @@
 import { WAVEFORM_WINDOW_SECONDS } from '../engine/waveformGenerator';
 
 export type TracePoint = { timeSeconds: number; value: number | null };
+export type TraceInterpolation = 'linear' | 'zero-step' | 'step';
+
+function usesStep(mode: TraceInterpolation, previous: number, next: number): boolean {
+  return mode === 'step' ? previous !== next : mode === 'zero-step' && ((previous === 0) !== (next === 0));
+}
+
+// Evaluate the plotted trace at this time without bridging missing data.
+export function traceValueAt(
+  points: readonly TracePoint[],
+  timeSeconds: number,
+  display: (value: number) => number,
+  interpolation: TraceInterpolation = 'linear',
+): number | null {
+  let low = 0;
+  let high = points.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (points[middle].timeSeconds <= timeSeconds) low = middle + 1;
+    else high = middle;
+  }
+  const before = points[low - 1];
+  if (!before || before.value === null) return null;
+  const value = display(before.value);
+  if (before.timeSeconds === timeSeconds) return value;
+  const after = points[low];
+  if (!after || after.value === null) return null;
+  if (usesStep(interpolation, before.value, after.value)) return value;
+  const fraction = (timeSeconds - before.timeSeconds) / (after.timeSeconds - before.timeSeconds);
+  return value + fraction * (display(after.value) - value);
+}
 
 export function formatScale(value: number): string {
   return Math.abs(value) >= 10 ? String(Math.round(value)) : value.toFixed(1);
@@ -44,7 +74,7 @@ export function pathFor(
   min: number,
   max: number,
   windowEndSeconds: number,
-  interpolation: 'linear' | 'zero-step' | 'step' = 'linear',
+  interpolation: TraceInterpolation = 'linear',
   windowSeconds = WAVEFORM_WINDOW_SECONDS,
 ): string {
   if (points.length === 0) return '';
@@ -56,8 +86,7 @@ export function pathFor(
     const y = 110 - ((display(point.value) - min) / valueSpan) * 110;
     const previous = points[index - 1]?.value;
     const hasPrevious = previous !== undefined && previous !== null;
-    const transition = hasPrevious && (interpolation === 'step' ? previous !== point.value :
-      interpolation === 'zero-step' && ((previous === 0) !== (point.value === 0)));
+    const transition = hasPrevious && usesStep(interpolation, previous, point.value);
     const previousY = transition ? 110 - ((display(previous) - min) / valueSpan) * 110 : 0;
     const step = transition ? `L ${x.toFixed(2)} ${previousY.toFixed(2)} ` : '';
     return `${step}${hasPrevious ? 'L' : 'M'} ${x.toFixed(2)} ${y.toFixed(2)}`;

@@ -2,6 +2,7 @@ import type { MeasurementHistoryEntry, PressureBreakdownSample, RegionalMechanic
 import { WAVEFORM_WINDOW_SECONDS } from '../engine/waveformGenerator';
 import { regionalColor } from './RegionalMechanicsPanel';
 import { chartBounds, formatScale, pathFor, type TracePoint } from './waveformChart';
+import { WaveformCursor } from './WaveformCursor';
 
 export interface PressureTrack {
   label: string;
@@ -162,12 +163,14 @@ export function PressureComponents({ breakdown, index, end }: { breakdown: Press
             {min < 0 ? <span className="zero-label" style={{ top: `${zero}%` }}>0</span> : null}
             <span>{formatScale(min)}</span>
           </div>
-          <div className="chart-grid" aria-hidden="true">
+          <WaveformCursor key={region.id} className="chart-grid" label={region.name + ' pressure components'}
+            unit="cmH₂O" start={end - WAVEFORM_WINDOW_SECONDS} end={end} min={min} max={max}
+            traces={tracks.map(({ label, samples, step }) => ({ label, samples, interpolation: step ? 'step' : 'linear' }))}>
             {min < 0 ? <div className="zero-baseline" style={{ top: `${zero}%` }} /> : null}
-            <svg viewBox="0 0 540 110" preserveAspectRatio="none">
+            <svg viewBox="0 0 540 110" preserveAspectRatio="none" aria-hidden="true">
               {tracks.map((track) => <PressureTrackPath key={track.label} track={track} min={min} max={max} end={end} />)}
             </svg>
-          </div>
+          </WaveformCursor>
         </div>
       ) : null}
       <p className="pressure-explanation">For a connected, patent path, Paw is the sum of the ETT drop, regional airway drop

@@ -515,7 +515,8 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
               {effortError ? <p className="settings-error" role="alert">{effortError}</p> : null}</> }),
             controls: <div className="demonstrator-controls">{ventilatorControls}</div>,
             ventilator: <div className="demonstrator-ventilator">{ventilatorView}</div>,
-            monitor: <><PatientMonitor store={monitor} heartRate={scenario.cardiovascular?.heartRateBpm}
+            monitor: <><PatientMonitor key={session.status === 'ready' ? 'monitor-ready' : 'monitor-started'}
+              store={monitor} heartRate={scenario.cardiovascular?.heartRateBpm}
               bloodGasControls={arterialBloodGases} />{bloodGasDialog}</>,
           }} />
           {settingsError ? <p className="settings-error" role="alert">{settingsError}</p> : null}
