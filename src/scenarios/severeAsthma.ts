@@ -138,9 +138,13 @@ export const severeAsthmaScenario: SimulationScenario = {
     enforceRegionalDistension: false,
     useCurrentPeepForFailure: true,
   },
-  gasExchange: { ...sprint7SevereAsthmaScenario.gasExchange!, safety: {
-    ...sprint7SevereAsthmaScenario.gasExchange!.safety, minimumEffectiveVentilationLpm: 0.10, minimumSensorAlveolarSampleL: 0.001,
-  } },
+  gasExchange: {
+    ...sprint7SevereAsthmaScenario.gasExchange!,
+    airwayTransport: { regionalDeadSpaceFraction: 0.45, mixingFraction: 0.45 },
+    safety: {
+      ...sprint7SevereAsthmaScenario.gasExchange!.safety, minimumEffectiveVentilationLpm: 0.10, minimumSensorAlveolarSampleL: 0.001,
+    },
+  },
   thoracicMechanics: { enabled: true, chestWallComplianceLPerCmH2O: 0.20,
     referencePleuralPressureCmH2O: -5, referenceTotalDistendingVolumeL: 0 },
   compartments: severeAsthmaCompartments.map((region) => ({

@@ -14,7 +14,7 @@ import { thoracicFixtures } from './thoracicFixtures';
 
 type RegionalShunt = BloodGasConfiguration['shuntByRegion'][string];
 type CarbonDioxide = Pick<GasExchangeConfiguration,
-  'deadSpaceL' | 'co2ProductionMlPerMin' | 'co2DistributionVolumeL' | 'initialAlveolarCo2MmHg'>;
+  'deadSpaceL' | 'co2ProductionMlPerMin' | 'co2DistributionVolumeL' | 'initialAlveolarCo2MmHg' | 'airwayTransport'>;
 type Thorax = Omit<ThoracicMechanics, 'enabled' | 'regionalPleuralOffsetsCmH2O'>;
 
 export interface DemonstratorRegion extends LungCompartment {
@@ -163,7 +163,7 @@ export function demonstratorPreset(preset: Preset = 'linear'): DemonstratorConfi
       complianceMl: (model.circuitComplianceLPerCmH2O ?? 0.002) * 1000, compensationLpm: 0,
       tubeEnabled: preset !== 'obstructive' || Boolean(model.endotrachealTube), tube: model.endotrachealTube ?? syntheticTube },
     carbonDioxide: { co2ProductionMlPerMin: preset === 'obstructive' ? gas.co2ProductionMlPerMin : 200,
-      deadSpaceL: gas.deadSpaceL, co2DistributionVolumeL: gas.co2DistributionVolumeL,
+      deadSpaceL: gas.deadSpaceL, co2DistributionVolumeL: gas.co2DistributionVolumeL, airwayTransport: gas.airwayTransport,
       initialAlveolarCo2MmHg: preset === 'obstructive' ? gas.initialAlveolarCo2MmHg : 40,
       exchangeConductanceLpm: model.regionalExchangeConductanceLpm ?? 24 },
     circulationEnabled: true,
@@ -218,6 +218,7 @@ export function createDemonstrator(configuration: DemonstratorConfiguration,
     cardiovascular: configuration.circulationEnabled ? circulation : undefined,
     bloodGas: bloodGasEnabled ? { ...oxygenation, shuntByRegion: Object.fromEntries(regions.map(({ id, shunt }) => [id, shunt])) } : undefined,
     gasExchange: { ...severeAsthmaScenario.gasExchange!, deadSpaceL: carbonDioxide.deadSpaceL,
+      airwayTransport: carbonDioxide.airwayTransport,
       co2ProductionMlPerMin: carbonDioxide.co2ProductionMlPerMin, co2DistributionVolumeL: carbonDioxide.co2DistributionVolumeL,
       initialAlveolarCo2MmHg: carbonDioxide.initialAlveolarCo2MmHg },
     regionalExchangeConductanceLpm: carbonDioxide.exchangeConductanceLpm,

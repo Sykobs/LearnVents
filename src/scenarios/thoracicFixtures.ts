@@ -2,6 +2,7 @@ import type { LungCompartment, SimulationScenario } from '../domain';
 import { severeAsthmaScenario } from './severeAsthma';
 
 const thoracic = severeAsthmaScenario.thoracicMechanics!;
+const { airwayTransport: _asthmaAirwayTransport, ...sharedAirwayGas } = severeAsthmaScenario.gasExchange!;
 const linearRegion: LungCompartment = {
   id: 'linear', name: 'Linear lung', complianceLPerCmH2O: 0.05, referenceLungRecoilCmH2O: 5,
   inspiratoryResistanceCmH2OPerLps: 10, expiratoryResistanceCmH2OPerLps: 12,
@@ -12,6 +13,7 @@ const linear: SimulationScenario = {
   ...severeAsthmaScenario, id: 'linear-thorax', title: 'Linear lung and chest wall',
   subtitle: 'Thoracic mechanics · calibration fixture',
   compartments: [linearRegion], thoracicMechanics: thoracic, initialRegionalDistendingVolumesL: [0.12],
+  gasExchange: sharedAirwayGas,
 };
 
 const recruitmentRegions: LungCompartment[] = [

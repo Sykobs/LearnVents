@@ -8,21 +8,91 @@ export interface Packet {
   volumeL: number;
   content: number;
   expiration: number;
+  alveolarFraction?: number;
 }
 
 interface TransportOnly {
   freshPressureMmHg: number;
 }
 
-/** Packets are ordered from sensor to alveoli. Each crossing preserves volume and tracer mass. */
-class SharedDeadSpace {
-  packets: Packet[];
+interface AirwayState {
+  packets: readonly Packet[];
+  mixing?: Packet;
+}
 
-  constructor(volumeL: number, concentration: number) {
-    this.packets = volumeL > 0 ? [{ volumeL, content: volumeL * concentration, expiration: -1 }] : [];
+interface AirwayOutput {
+  content: number;
+  alveolarVolumeL: number;
+}
+
+function alveolarFraction(packet: Packet, expiration: number): number {
+  return expiration >= 0 && packet.expiration === expiration ? packet.alveolarFraction ?? 1 : 0;
+}
+
+/** An ordered plug-flow segment with a mixed volume at its proximal end. */
+class ConductingAirway {
+  private packets: Packet[];
+  private mixing?: Packet;
+
+  constructor(volumeL: number, concentration: number, mixingFraction = 0) {
+    const mixingL = volumeL * mixingFraction;
+    const plugL = volumeL - mixingL;
+    this.packets = plugL > 0 ? [{ volumeL: plugL, content: plugL * concentration, expiration: -1 }] : [];
+    if (mixingL > 0) this.mixing = { volumeL: mixingL, content: mixingL * concentration, expiration: -1 };
   }
 
-  move(incoming: Packet, inspiratory: boolean): { content: number; alveolarVolumeL: number } {
+  *reservoirs(): Iterable<Packet> {
+    if (this.mixing) yield this.mixing;
+    yield* this.packets;
+  }
+
+  snapshot(): AirwayState {
+    return { packets: this.packets.map((packet) => ({ ...packet })), mixing: this.mixing && { ...this.mixing } };
+  }
+
+  restore(state: AirwayState, uniform = false) {
+    if (Boolean(state.mixing) !== Boolean(this.mixing)) {
+      throw new RangeError('Saved airway gas does not match the configured mixed volume.');
+    }
+    const copy = (packet: Packet): Packet => ({
+      volumeL: packet.volumeL, content: uniform ? packet.volumeL : packet.content, expiration: -1,
+    });
+    this.packets = state.packets.map(copy);
+    this.mixing = state.mixing && copy(state.mixing);
+  }
+
+  move(incoming: Packet, inspiratory: boolean, expiration: number): AirwayOutput {
+    if (!this.mixing) return this.displace(incoming, inspiratory, expiration);
+    const { volumeL } = incoming;
+    if (inspiratory) {
+      const mixed = this.mix(incoming, expiration);
+      return this.displace({ volumeL, content: mixed.content,
+        expiration, alveolarFraction: mixed.alveolarVolumeL / volumeL }, true, expiration);
+    }
+    const displaced = this.displace(incoming, false, expiration);
+    return this.mix({ volumeL, content: displaced.content,
+      expiration, alveolarFraction: displaced.alveolarVolumeL / volumeL }, expiration);
+  }
+
+  private mix(incoming: Packet, expiration: number): AirwayOutput {
+    const stored = this.mixing!;
+    const turnover = incoming.volumeL / stored.volumeL;
+    // Solve the well-mixed mass balance over this displaced volume. Share the
+    // same transport with the tracer that marks gas exhaled on this breath.
+    const retained = turnover > 0 ? -Math.expm1(-turnover) / turnover : 1;
+    const oldFraction = alveolarFraction(stored, expiration);
+    const newFraction = alveolarFraction(incoming, expiration);
+    const outputFraction = oldFraction * retained + newFraction * (1 - retained);
+    const oldConcentration = stored.content / stored.volumeL;
+    const content = oldConcentration * incoming.volumeL * retained + incoming.content * (1 - retained);
+    const exchanged = -Math.expm1(-turnover);
+    stored.content = stored.content * (1 - exchanged) + (incoming.content / incoming.volumeL) * stored.volumeL * exchanged;
+    stored.expiration = expiration;
+    stored.alveolarFraction = oldFraction * (1 - exchanged) + newFraction * exchanged;
+    return { content, alveolarVolumeL: incoming.volumeL * outputFraction };
+  }
+
+  private displace(incoming: Packet, inspiratory: boolean, expiration: number): AirwayOutput {
     if (inspiratory) this.packets.unshift(incoming);
     else this.packets.push(incoming);
     let remaining = incoming.volumeL;
@@ -31,7 +101,7 @@ class SharedDeadSpace {
     while (remaining > 0 && this.packets.length) {
       const packet = inspiratory ? this.packets.at(-1)! : this.packets[0];
       const volume = Math.min(packet.volumeL, remaining);
-      if (!inspiratory && incoming.expiration >= 0 && packet.expiration === incoming.expiration) alveolarVolumeL += volume;
+      alveolarVolumeL += volume * alveolarFraction(packet, expiration);
       const portion = packet.content * (volume / packet.volumeL);
       content += portion;
       remaining -= volume;
@@ -47,11 +117,20 @@ class SharedDeadSpace {
   }
 }
 
+export interface GasTransportState {
+  regional: readonly number[];
+  circuit: number;
+  packets: readonly Packet[];
+  mixing?: Packet;
+  branches?: readonly AirwayState[];
+}
+
 /** Pressure-volume tracer storage. Exchange, advection and dead space all conserve content. */
 export class ParallelGas {
   private systemicContent: number;
   private regionalContent: number[];
-  private deadSpace: SharedDeadSpace;
+  private readonly deadSpace: ConductingAirway;
+  private readonly branchAirways: readonly ConductingAirway[];
   private expiration = 0;
   private eliminatedContent = 0;
   private producedContent = 0;
@@ -84,7 +163,13 @@ export class ParallelGas {
     this.conductanceLps = regions.map((region) => totalConductanceLpm / 60 * region.perfusionWeight / weights);
     this.systemicContent = configuration.co2DistributionVolumeL * systemicCo2MmHg;
     this.regionalContent = regionalCo2MmHg.map((co2, i) => co2 * (regions[i].baselineGasVolumeL + volumesL[i]));
-    this.deadSpace = new SharedDeadSpace(configuration.deadSpaceL, systemicCo2MmHg);
+    const { regionalDeadSpaceFraction = 0, mixingFraction = 0 } = configuration.airwayTransport ?? {};
+    const regionalDeadSpace = configuration.deadSpaceL * regionalDeadSpaceFraction;
+    this.deadSpace = new ConductingAirway(configuration.deadSpaceL - regionalDeadSpace, systemicCo2MmHg, mixingFraction);
+    const totalBaselineGas = sum(regions.map((region) => region.baselineGasVolumeL));
+    this.branchAirways = regionalDeadSpace > 0 ? regions.map((region) => new ConductingAirway(
+      regionalDeadSpace * region.baselineGasVolumeL / totalBaselineGas, systemicCo2MmHg, mixingFraction,
+    )) : [];
     this.circuitStoredL = circuitStoredL;
     this.circuitContent = circuitStoredL * systemicCo2MmHg;
   }
@@ -94,14 +179,25 @@ export class ParallelGas {
       systemicCo2MmHg: this.systemicCo2MmHg, circuitStoredL: this.circuitStoredL, transport: this.transportState() };
   }
 
-  transportState() {
-    return { regional: [...this.regionalContent], circuit: this.circuitContent, packets: this.deadSpaceProfile() };
+  transportState(): GasTransportState {
+    const { packets, mixing } = this.deadSpace.snapshot();
+    return { regional: [...this.regionalContent], circuit: this.circuitContent, packets,
+      ...(mixing && { mixing }),
+      ...(this.branchAirways.length && { branches: this.branchAirways.map((airway) => airway.snapshot()) }) };
   }
 
-  restoreTransport(state: ReturnType<ParallelGas['transportState']>): void {
+  restoreTransport(state: GasTransportState): void {
+    this.restoreAirways(state);
     this.regionalContent = [...state.regional];
     this.circuitContent = state.circuit;
-    this.deadSpace.packets = state.packets.map((packet) => ({ ...packet, expiration: -1 }));
+  }
+
+  private restoreAirways(state: Pick<GasTransportState, 'packets' | 'mixing' | 'branches'>, uniform = false): void {
+    if ((state.branches?.length ?? 0) !== this.branchAirways.length) {
+      throw new RangeError('Saved airway gas does not match the regional airway configuration.');
+    }
+    this.deadSpace.restore(state, uniform);
+    this.branchAirways.forEach((airway, i) => airway.restore(state.branches![i], uniform));
   }
 
   get systemicCo2MmHg(): number {
@@ -119,7 +215,7 @@ export class ParallelGas {
   inventory() {
     return {
       systemic: this.systemicContent, regional: [...this.regionalContent],
-      deadSpace: sum(this.deadSpace.packets.map((packet) => packet.content)),
+      deadSpace: this.airwayContent(),
       circuit: this.circuitContent,
       eliminated: this.eliminatedContent, produced: this.producedContent, emittedByPath: { ...this.emittedByPath },
     };
@@ -127,14 +223,27 @@ export class ParallelGas {
 
   deadSpaceMeanCo2MmHg(): number {
     const volume = this.configuration.deadSpaceL;
-    return volume > 0 ? sum(this.deadSpace.packets.map((packet) => packet.content)) / volume : 0;
+    return volume > 0 ? this.airwayContent() / volume : 0;
   }
 
-  deadSpaceProfile(): readonly Packet[] { return this.deadSpace.packets.map((packet) => ({ ...packet })); }
+  private *airwayReservoirs(): Iterable<Packet> {
+    yield* this.deadSpace.reservoirs();
+    for (const airway of this.branchAirways) yield* airway.reservoirs();
+  }
+
+  private airwayContent(): number {
+    let content = 0;
+    for (const packet of this.airwayReservoirs()) content += packet.content;
+    return content;
+  }
+
+  deadSpaceProfile(): readonly Packet[] {
+    return Array.from(this.airwayReservoirs(), (packet) => ({ ...packet }));
+  }
 
   /** Volume-normalized L1 distance between ordered profiles, independent of packet partitioning. */
   deadSpaceDistance(previous: readonly Packet[], maximum = false): number {
-    const current = this.deadSpace.packets;
+    const current = Array.from(this.airwayReservoirs());
     if (current.length === 0 && previous.length === 0) return 0;
     let a = 0, b = 0, usedA = 0, usedB = 0, difference = 0;
     while (a < current.length && b < previous.length) {
@@ -157,14 +266,15 @@ export class ParallelGas {
     const copy = new ParallelGas(this.regions, this.configuration, this.totalConductanceLpm, volumes, 1,
       undefined, this.circuitStoredL);
     copy.productionEnabled = false;
-    copy.deadSpace.packets = this.deadSpace.packets.map(({ volumeL }) => ({ volumeL, content: volumeL, expiration: -1 }));
+    copy.restoreAirways(this.transportState(), true);
     copy.circuitContent = this.circuitStoredL;
     return copy;
   }
 
   maximumConcentrationMmHg(volumes: readonly number[]): number {
-    return Math.max(this.systemicCo2MmHg, ...this.regionalCo2MmHg(volumes), this.circuitCo2MmHg,
-      ...this.deadSpace.packets.map(({ volumeL, content }) => content / volumeL));
+    let maximum = Math.max(this.systemicCo2MmHg, ...this.regionalCo2MmHg(volumes), this.circuitCo2MmHg);
+    for (const { volumeL, content } of this.airwayReservoirs()) maximum = Math.max(maximum, content / volumeL);
+    return maximum;
   }
 
   get circuitCo2MmHg(): number { return this.circuitStoredL > 0 ? this.circuitContent / this.circuitStoredL : 0; }
@@ -172,7 +282,7 @@ export class ParallelGas {
   copyAtVolumes(previous: readonly number[], next: readonly number[], circuitStoredL = this.circuitStoredL): ParallelGas {
     const copy = new ParallelGas(this.regions, this.configuration, this.totalConductanceLpm, next,
       this.systemicCo2MmHg, this.regionalCo2MmHg(previous), circuitStoredL);
-    copy.deadSpace.packets = this.deadSpace.packets.map((packet) => ({ ...packet, expiration: -1 }));
+    copy.restoreAirways(this.transportState());
     copy.circuitContent = this.circuitCo2MmHg * circuitStoredL;
     return copy;
   }
@@ -191,17 +301,25 @@ export class ParallelGas {
     const regionalBeforeAdvection = sum(this.regionalContent);
     let reinspiredCo2MmHgL = 0;
     let outgoingContent = 0;
+    let outgoingAlveolarL = 0;
     let totalIn = 0;
     let totalOut = 0;
+    const expiration = phase === 'expiration' ? this.expiration : -1;
     for (let i = 0; i < change.length; i++) {
       if (change[i] > 0) totalIn += change[i];
-      else {
-        const removed = -change[i] * pressure[i];
+      else if (change[i] < 0) {
+        const volumeL = -change[i];
+        const removed = volumeL * pressure[i];
         this.regionalContent[i] -= removed;
-        totalOut -= change[i];
-        outgoingContent += removed;
+        totalOut += volumeL;
+        const branch = this.branchAirways[i];
+        const packet = { volumeL, content: removed, expiration };
+        const output = branch?.move(packet, false, expiration);
+        outgoingContent += output?.content ?? removed;
+        outgoingAlveolarL += output?.alveolarVolumeL ?? (expiration >= 0 ? volumeL : 0);
       }
     }
+    const outgoingAlveolarFraction = totalOut ? outgoingAlveolarL / totalOut : 0;
     const closed = phase === 'inspiratory-hold' || phase === 'expiratory-hold';
     const external = closed && !circuit ? 0 : totalIn - totalOut;
     let expiredAlveolarVolumeL = 0;
@@ -213,8 +331,8 @@ export class ParallelGas {
       const airwayIn = Math.max(0, external);
       const content = airwayOut > 0 ? outgoingContent * (airwayOut / totalOut) : 0;
       const airway = airwayOut > 0 ? this.deadSpace.move({
-        volumeL: airwayOut, content, expiration: phase === 'expiration' ? this.expiration : -1,
-      }, false) : { content: 0, alveolarVolumeL: 0 };
+        volumeL: airwayOut, content, expiration, alveolarFraction: outgoingAlveolarFraction,
+      }, false, expiration) : { content: 0, alveolarVolumeL: 0 };
       outgoingContent -= content;
       const ettIn = Math.max(0, fault.ettL);
       const ettOut = Math.max(0, -fault.ettL);
@@ -232,7 +350,7 @@ export class ParallelGas {
       this.emit('cuff', mixed * cuffOut);
       if (!fault.connected) this.emit('patientOutlet', fromEtt);
       if (airwayIn > 0) {
-        reinspiredCo2MmHgL = this.deadSpace.move({ volumeL: airwayIn, content: mixed * airwayIn, expiration: -1 }, true).content;
+        reinspiredCo2MmHgL = this.deadSpace.move({ volumeL: airwayIn, content: mixed * airwayIn, expiration: -1 }, true, -1).content;
         outgoingContent += reinspiredCo2MmHgL;
       }
       expiredAlveolarVolumeL = airway.alveolarVolumeL;
@@ -240,11 +358,13 @@ export class ParallelGas {
       sensorCo2MmHg = fault.connected && ettOut > 0 ? mixed : 0;
     } else if (external > 1e-12) {
       const incoming = circuit ? this.moveCircuit(circuit, external, 0, transportOnly?.freshPressureMmHg) : 0;
-      reinspiredCo2MmHgL = this.deadSpace.move({ volumeL: external, content: incoming, expiration: -1 }, true).content;
+      reinspiredCo2MmHgL = this.deadSpace.move({ volumeL: external, content: incoming, expiration: -1 }, true, -1).content;
       outgoingContent += reinspiredCo2MmHgL;
     } else if (external < -1e-12) {
       const content = outgoingContent * (-external / totalOut);
-      const emitted = this.deadSpace.move({ volumeL: -external, content, expiration: phase === 'expiration' ? this.expiration : -1 }, false);
+      const emitted = this.deadSpace.move({
+        volumeL: -external, content, expiration, alveolarFraction: outgoingAlveolarFraction,
+      }, false, expiration);
       if (circuit) this.moveCircuit(circuit, external, emitted.content, transportOnly?.freshPressureMmHg);
       else this.emit('patientOutlet', emitted.content);
       outgoingContent -= content;
@@ -256,11 +376,14 @@ export class ParallelGas {
     if (totalIn > 0) {
       const mixed = outgoingContent / totalIn;
       for (let i = 0; i < change.length; i++) {
-        if (change[i] > 0) this.regionalContent[i] += change[i] * mixed;
+        if (change[i] > 0) {
+          const packet = { volumeL: change[i], content: change[i] * mixed, expiration: -1 };
+          this.regionalContent[i] += this.branchAirways[i]?.move(packet, true, -1).content ?? packet.content;
+        }
       }
     } else if (Math.abs(external) <= 1e-12 && outgoingContent > 0) {
       // Retain round-off-sized unmatched outflow in the original reservoirs.
-      for (let i = 0; i < change.length; i++) this.regionalContent[i] -= change[i] * pressure[i];
+      for (let i = 0; i < change.length; i++) this.regionalContent[i] -= change[i] * (outgoingContent / totalOut);
     }
     const netPulmonaryAdvectiveClearanceMmHgL = regionalBeforeAdvection - sum(this.regionalContent);
     this.systemicContent += halfProduction;
@@ -405,7 +528,7 @@ export function predictRegionalGas(
       convergenceResiduals = {
         peakMmHg: Math.abs(previousPeak - maxSystemicCo2MmHg),
         endpointMmHg: endSignature.reduce((largest, value, i) => Math.max(largest, Math.abs(value - previousEnd[i])), 0),
-        airwayProfileMmHg: mechanics.equipment ? model.deadSpaceDistance(previousAirway) : 0,
+        airwayProfileMmHg: mechanics.equipment || model.configuration.airwayTransport ? model.deadSpaceDistance(previousAirway) : 0,
       };
       if (Object.values(convergenceResiduals).every((difference) => difference <= pressureToleranceMmHg)) {
         if (Number.isFinite(periodicErrorToleranceMmHg)) {
@@ -429,7 +552,9 @@ export function predictRegionalGas(
     }
     previousPeak = maxSystemicCo2MmHg;
     previousEnd = endSignature;
-    if (mechanics.equipment || Number.isFinite(periodicErrorToleranceMmHg)) previousAirway = model.deadSpaceProfile();
+    if (mechanics.equipment || model.configuration.airwayTransport || Number.isFinite(periodicErrorToleranceMmHg)) {
+      previousAirway = model.deadSpaceProfile();
+    }
   }
   return { converged, unavailableReason, convergenceResiduals, simulatedSeconds, maxSystemicCo2MmHg, regionalPeaksMmHg,
     systemicCo2MmHg: model.systemicCo2MmHg, regionalCo2MmHg: model.regionalCo2MmHg(lung.volumesL),

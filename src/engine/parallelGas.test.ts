@@ -56,6 +56,31 @@ describe('conservative regional CO₂ transport', () => {
     expect(after.regional[1] - before.regional[1]).toBeCloseTo(2.2, 8);
   });
 
+  it.each([0, 0.45, 1])('conserves gas in regional airways with a mixing fraction of %s', (mixingFraction) => {
+    const settings = { ...configuration, airwayTransport: { regionalDeadSpaceFraction: 0.45, mixingFraction } };
+    const gas = new ParallelGas(regions, settings, 24, initialVolumes, 55, [34, 78]);
+    const before = gas.inventory();
+    const afterInspiration = initialVolumes.map((volume, i) => volume + [0.15, 0.05][i]);
+    gas.step('inspiration', 0.3, initialVolumes, [0.15, 0.05]);
+    gas.beginExpiration();
+    const sample = gas.step('expiration', 0.4, afterInspiration, [-0.12, -0.03]);
+    const afterExpiration = afterInspiration.map((volume, i) => volume - [0.12, 0.03][i]);
+    gas.step('expiratory-hold', 0.02, afterExpiration, [0.01, -0.01]);
+    const after = gas.inventory();
+    expect(after.eliminated).toBeGreaterThan(0);
+    expect(sample.expiredAlveolarVolumeL).toBeGreaterThan(0);
+    expect(sample.expiredAlveolarVolumeL).toBeLessThan(0.15);
+    expect(inventoryTotal(after) - inventoryTotal(before)).toBeCloseTo(after.produced, 9);
+    expect(sum(gas.deadSpaceProfile().map(({ volumeL }) => volumeL))).toBeCloseTo(settings.deadSpaceL, 14);
+
+    const finalVolumes = [afterExpiration[0] + 0.01, afterExpiration[1] - 0.01];
+    const restored = new ParallelGas(regions, settings, 24, finalVolumes, gas.systemicCo2MmHg);
+    restored.restoreTransport(structuredClone(gas.transportState()));
+    expect(restored.deadSpaceDistance(gas.deadSpaceProfile(), true)).toBe(0);
+    expect(restored.regionalCo2MmHg(finalVolumes)).toEqual(gas.regionalCo2MmHg(finalVolumes));
+    expect(gas.uniformPerturbation(finalVolumes).maximumConcentrationMmHg(finalVolumes)).toBeCloseTo(1, 14);
+  });
+
   it('produces a changing capnogram when differently ventilated regions have different concentrations', () => {
     function sampleCurve(co2: number[]) {
       const lung = new ParallelMechanics(regions, [0.29, 0.56]);

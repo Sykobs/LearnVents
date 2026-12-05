@@ -210,6 +210,10 @@ For absent-ventilation timing, credit a regional breath once when the accumulate
 
 Early expiration first washes out gas held in the conducting airway. The capnogram can stay low while flow is already negative. It rises as alveolar gas reaches the connected sensor. Observed effective ventilation in L/min is `60 × Ealveolar / actual breath duration`, using the relevant tagged volume and sample location.
 
+When regional airway transport is enabled, the configured dead space is split between the common airway and regional branches. Each branch receives a share of the regional volume proportional to its baseline gas volume. Signed branch transfers move gas through their own airways before outflow mixes at the junction. Inflow carries junction gas in the opposite direction, including during redistribution between regions.
+
+Each airway can include an ordered packet segment and a proximal mixed volume. For a mixed volume `Vm` exposed to a displacement `dV` at mean incoming concentration `Cin`, the new concentration is `Cin + (Cold − Cin) × exp(−dV/Vm)`. The outgoing tracer mass is incoming mass plus the change in stored mass from before to after. The same calculation tracks the fraction of gas exhaled on the current breath. The proximal signal therefore depends on gas displacement, regional emptying and CO₂ composition throughout expiration.
+
 ## Circulation, oxygenation and arterial blood gases
 
 [cardiovascular.ts](../src/engine/cardiovascular.ts) uses accepted respiratory state to calculate vascular pressures, blood flows and regional perfusion. The coupled gas model in [bloodGas.ts](../src/engine/bloodGas.ts) uses those blood transfers. The CO₂-only tracer uses its own fixed exchange weights.
@@ -349,7 +353,7 @@ For the fixed accepted mechanical replay write the tracer cycle as `x_next = A x
 
 ### Severe Asthma
 
-The assessed case has two fully recruited lung regions, 60 kg PBW, 420 mL commanded VT, 14/min, full ramp at 60 L/min with a 50 ms rise, and PEEP 3 cmH₂O. The matching mechanics checkpoint comes from the periodic solver. Gas begins at 55 mmHg in the systemic and regional pools. The case uses 0.16 L of shared conducting-airway dead space, CO₂ production of 190 mL/min, 24 L/min total exchange conductance, and a 10 L systemic distribution volume.
+The assessed case has two fully recruited lung regions, 60 kg PBW, 420 mL commanded VT, 14/min, full ramp at 60 L/min with a 50 ms rise, and PEEP 3 cmH₂O. The matching mechanics checkpoint comes from the periodic solver. Gas begins at 55 mmHg in the systemic and regional pools. The case uses 0.16 L of conducting-airway dead space split between the branches (45%) and the common airway (55%). Each airway has a mixed volume equal to 45% of its capacity. CO₂ production is 190 mL/min, total exchange conductance is 24 L/min and systemic distribution volume is 10 L.
 
 Compare equivalent end-expiratory samples. Failure uses `A = PEEPtotal,model − Pset,current`. A value strictly above 5 cmH₂O accrues unsafe exposure after the 60 s assessment period and outside eligible recovery. For a segment ending at time `t`, `drec = min(Δt, max(0, recovery budget − used time))` in recovery and zero otherwise. Count `min(Δt − drec, max(0, t − 60))` toward the 30 s limit while excessive. The shared 36 s recovery budget uses forecasts and measured trajectory. First confirmed improvement needs a 0.25 cmH₂O drop within the 0.1 cmH₂O measurement tolerance. Subsequent confirmation compares against the last confirmed end-expiratory sample and requires a drop greater than the tolerance. An acceptable sample clears the exposure and budget. Regional trapping and overdistension are teaching diagnostics. A separate relaxed plateau rule is active at 30 cmH₂O.
 

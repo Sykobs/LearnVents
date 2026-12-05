@@ -357,6 +357,12 @@ export type Co2FailureReason = 'sustained-hypercapnia' | 'critical-hypercapnia' 
 
 export interface GasExchangeConfiguration {
   deadSpaceL: number;
+  airwayTransport?: {
+    /** Fraction of total conducting dead space allocated to regional airways. */
+    regionalDeadSpaceFraction: number;
+    /** Fraction of each airway represented by a mixed volume. */
+    mixingFraction: number;
+  };
   co2ProductionMlPerMin: number;
   initialAlveolarCo2MmHg: number;
   co2DistributionVolumeL: number;

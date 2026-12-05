@@ -37,6 +37,11 @@ export function integrateAlveolarCo2(
 
 export function validateGasExchangeConfiguration(configuration: GasExchangeConfiguration): void {
   const { safety, completion } = configuration;
+  const airway = configuration.airwayTransport;
+  if (airway && [airway.regionalDeadSpaceFraction, airway.mixingFraction]
+    .some((value) => !Number.isFinite(value) || value < 0 || value > 1)) {
+    throw new RangeError('Airway partition and mixing fractions must be between zero and one.');
+  }
   if ([safety.minimumEffectiveVentilationLpm, safety.minimumSensorAlveolarSampleL]
     .some((value) => value !== undefined && (!Number.isFinite(value) || value <= 0))) {
     throw new RangeError('Ventilation credit and sensor sample limits must be finite and positive.');
