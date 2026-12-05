@@ -8,6 +8,7 @@ import { PreloadOutcomeDetails } from './PreloadPanels';
 interface BriefingProps {
   scenario: SimulationScenario;
   onBegin: () => void;
+  paused?: boolean;
   onBack?: () => void;
   preloadBaseline?: PreloadCaseSample;
 }
@@ -28,10 +29,10 @@ export function BriefingPatientProfile({ scenario }: Pick<BriefingProps, 'scenar
   );
 }
 
-export function ScenarioBriefingModal({ scenario, onBegin, onBack, preloadBaseline }: BriefingProps) {
-  if (scenario.preloadAssessment) return <PreloadBriefing scenario={scenario} onBegin={onBegin} onBack={onBack}
+export function ScenarioBriefingModal({ scenario, onBegin, onBack, preloadBaseline, paused }: BriefingProps) {
+  if (scenario.preloadAssessment) return <PreloadBriefing scenario={scenario} onBegin={onBegin} onBack={onBack} paused={paused}
     preloadBaseline={preloadBaseline} />;
-  if (scenario.ardsAssessment) return <ArdsBriefing scenario={scenario} onBegin={onBegin} onBack={onBack} />;
+  if (scenario.ardsAssessment) return <ArdsBriefing scenario={scenario} onBegin={onBegin} onBack={onBack} paused={paused} />;
 
   const safety = scenario.autoPeepSafetyRules;
   const assessmentSeconds = safety.initialAssessmentSeconds;
@@ -69,14 +70,15 @@ export function ScenarioBriefingModal({ scenario, onBegin, onBack, preloadBaseli
           </div>
         </div>
         <div className="dialog-footer briefing-actions">
-          <button className="button button-start" type="button" onClick={onBegin}>Begin simulation</button>
+        {paused ? <span className="briefing-pause-status" role="status">Simulation paused</span> : null}
+          <button className="button button-start" type="button" onClick={onBegin}>{paused ? 'Resume simulation' : 'Begin simulation'}</button>
           {onBack ? <button className="button button-secondary" type="button" onClick={onBack}>Back to scenarios</button> : null}
         </div>
       </SimulationDialog>
   );
 }
 
-function PreloadBriefing({ scenario, onBegin, onBack, preloadBaseline }: BriefingProps) {
+function PreloadBriefing({ scenario, onBegin, onBack, preloadBaseline, paused }: BriefingProps) {
   const rules = scenario.preloadAssessment!;
   return <SimulationDialog className="briefing-dialog" titleId="briefing-title">
       <div className="dialog-body">
@@ -113,13 +115,14 @@ function PreloadBriefing({ scenario, onBegin, onBack, preloadBaseline }: Briefin
         </div>
       </div>
       <div className="dialog-footer briefing-actions">
-        <button className="button button-start" type="button" onClick={onBegin}>Begin simulation</button>
+        {paused ? <span className="briefing-pause-status" role="status">Simulation paused</span> : null}
+        <button className="button button-start" type="button" onClick={onBegin}>{paused ? 'Resume simulation' : 'Begin simulation'}</button>
         {onBack ? <button className="button button-secondary" type="button" onClick={onBack}>Back to scenarios</button> : null}
       </div>
     </SimulationDialog>;
 }
 
-function ArdsBriefing({ scenario, onBegin, onBack }: BriefingProps) {
+function ArdsBriefing({ scenario, onBegin, onBack, paused }: BriefingProps) {
   const rules = scenario.ardsAssessment!;
   const [low, high] = rules.tidalVolumeMlPerKg;
   return (
@@ -156,7 +159,8 @@ function ArdsBriefing({ scenario, onBegin, onBack }: BriefingProps) {
           </div>
         </div>
         <div className="dialog-footer briefing-actions">
-          <button className="button button-start" type="button" onClick={onBegin}>Begin simulation</button>
+        {paused ? <span className="briefing-pause-status" role="status">Simulation paused</span> : null}
+          <button className="button button-start" type="button" onClick={onBegin}>{paused ? 'Resume simulation' : 'Begin simulation'}</button>
           {onBack ? <button className="button button-secondary" type="button" onClick={onBack}>Back to scenarios</button> : null}
         </div>
       </SimulationDialog>

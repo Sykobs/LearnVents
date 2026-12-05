@@ -205,6 +205,7 @@ export interface RegionalRecruitment {
 export interface RegionalAirwayClosure {
   enabled: boolean;
   initiallyClosed?: boolean;
+  fixedClosed?: boolean;
   openingPressureCmH2O: number;
   closingPressureCmH2O: number;
   openingExposureSeconds: number;

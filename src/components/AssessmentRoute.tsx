@@ -19,7 +19,7 @@ function loadAssessment(id: Exclude<keyof typeof assessedCases, 'dyssynchrony-as
   return lazy(async () => {
     const [scenario, { SimulationWorkspace }] = await Promise.all([assessedCases[id](), import('./SimulationWorkspace')]);
     const next = assessedCards[assessedCards.findIndex((card) => card.id === id) + 1];
-    return { default: () => <SimulationWorkspace scenario={scenario} onBack={goToLibrary} hasNextScenario={Boolean(next)}
+    return { default: () => <SimulationWorkspace assessed scenario={scenario} onBack={goToLibrary} hasNextScenario={Boolean(next)}
       onNextScenario={() => { if (next) window.location.assign(scenarioPath('assessed', next.id)); }} /> };
   });
 }

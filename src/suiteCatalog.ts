@@ -19,16 +19,16 @@ export const demonstratorCard = {
 } satisfies CatalogueCard;
 
 export const tutorialCards = [
+  { id: 'breath-timing', title: 'Respiratory rate, inspiratory time and I:E', graphic: 'breath-timing', difficulty: 'Beginner',
+    description: 'Change respiratory rate and inspiratory time to predict the I:E ratio.' },
   { id: 'peak-and-plateau', title: 'Peak and plateau pressure', graphic: 'peak-and-plateau', difficulty: 'Foundational',
     description: 'Change inspiratory flow and compare peak and plateau pressures using holds.' },
   { id: 'cuff-leak-or-obstruction', title: 'Cuff leak or ETT obstruction?', graphic: 'cuff-leak-or-obstruction', difficulty: 'Intermediate',
     description: 'Read pressure and volume, inspect the airway, and verify your intervention.' },
-  { id: 'auto-peep', title: 'Auto-PEEP and dynamic hyperinflation', graphic: 'auto-peep', difficulty: 'Advanced',
-    description: 'Shorten expiration and use an expiratory hold to reveal trapped gas.' },
   { id: 'driving-pressure', title: 'Driving pressure', graphic: 'driving-pressure', difficulty: 'Intermediate',
     description: 'Measure driving pressure with paired holds and compare two tidal volumes.' },
-  { id: 'breath-timing', title: 'Respiratory rate, inspiratory time and I:E', graphic: 'breath-timing', difficulty: 'Beginner',
-    description: 'Change respiratory rate and inspiratory time to predict the I:E ratio.' },
+  { id: 'auto-peep', title: 'Auto-PEEP and dynamic hyperinflation', graphic: 'auto-peep', difficulty: 'Advanced',
+    description: 'Shorten expiration and use an expiratory hold to reveal trapped gas.' },
 ] as const satisfies readonly CatalogueCard[];
 
 export const assessedCards = [
@@ -68,7 +68,7 @@ export const sandboxCards = [
 ] as const satisfies readonly CatalogueCard[];
 
 export const catalogueSections: readonly { suite: ScenarioSuite; title: string; subtitle: string; cards: readonly CatalogueCard[] }[] = [
+  { suite: 'assessed', title: 'Simulations', subtitle: 'Manage a case and review your decisions.', cards: assessedCards },
   { suite: 'tutorial', title: 'Quizzes', subtitle: 'Practise with guided waveform exercises.', cards: tutorialCards },
-  { suite: 'assessed', title: 'Assessed Simulations', subtitle: 'Manage a case and review your decisions.', cards: assessedCards },
   { suite: 'sandbox', title: 'Sandbox', subtitle: 'Explore focused simulations or build your own patient model.', cards: sandboxCards },
 ];

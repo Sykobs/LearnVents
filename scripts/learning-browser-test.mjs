@@ -91,7 +91,7 @@ try {
     control.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
   assert.deepEqual(await evaluate('[...document.querySelectorAll("[role=tab]")].map(tab => tab.textContent.trim())'),
-    ['Quizzes (5)', 'Assessed Simulations (4)', 'Sandbox (12)']);
+    ['Simulations (4)', 'Quizzes (5)', 'Sandbox (12)']);
   await visibleCards(5);
   assert.equal(await gridColumns(), 1);
   assert.equal(await evaluate('document.documentElement.clientWidth === document.documentElement.scrollWidth'), true);
@@ -105,7 +105,7 @@ try {
     assert.equal(await evaluate(`[...document.querySelectorAll(".scenario-card-difficulty")].every(badge => badge.textContent === ${JSON.stringify(level)})`), true);
   }
   await evaluate('document.querySelector("#tutorial-tab").focus()');
-  await command('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+  await command('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 });
   await waitFor('document.activeElement.id === "assessed-tab" && document.activeElement.getAttribute("aria-selected") === "true"');
   await waitFor('document.querySelector(".catalogue-empty")');
   await click('Show all levels');
@@ -121,7 +121,9 @@ try {
   await filter('');
   await visibleCards(5);
   await command('Emulation.setDeviceMetricsOverride', { width: 375, height: 850, deviceScaleFactor: 1, mobile: false });
-  await evaluate('document.querySelector("#tutorial-catalogue a").click()');
+  assert.deepEqual(await evaluate('[...document.querySelectorAll("#tutorial-catalogue .scenario-card-difficulty")].map(badge => badge.textContent)'),
+    ['Beginner', 'Foundational', 'Intermediate', 'Intermediate', 'Advanced']);
+  await evaluate('document.querySelector("#tutorial-catalogue a[href$=peak-and-plateau]").click()');
   await click('Release the hold immediately');
   await waitFor('document.querySelector(".tutorial-feedback")?.textContent.includes("before a settled")');
   await click('Hold until pressure settles');
@@ -143,6 +145,17 @@ try {
   await click('Begin simulation');
   await waitFor('document.querySelector(".run-state")?.textContent.includes("Running")');
   await waitFor('document.activeElement.classList.contains("button-pause")');
+  await waitFor('document.querySelector(".wave-card .co2-trend svg polyline")');
+  assert.equal(await evaluate('[...document.querySelectorAll("button")].some(button => /^(Show|Hide) CO2 trend$/.test(button.textContent.trim()))'), false);
+  assert.equal(await evaluate('document.querySelector(".button-reset").nextElementSibling.textContent'), 'View simulation briefing');
+  await click('View simulation briefing');
+  await waitFor('document.querySelector("dialog[open] .briefing-pause-status")?.textContent === "Simulation paused"');
+  await waitFor('document.querySelector(".run-state")?.textContent.includes("Paused")');
+  const pausedTime = await evaluate('document.querySelector(".elapsed-time").textContent');
+  await wait(1100);
+  assert.equal(await evaluate('document.querySelector(".elapsed-time").textContent'), pausedTime);
+  await click('Resume simulation');
+  await waitFor('!document.querySelector("dialog[open]") && document.querySelector(".run-state")?.textContent.includes("Running")');
 
   await command('Page.navigate', { url: origin + '/learnvents' });
   await click('Sandbox (12)');
@@ -238,7 +251,20 @@ try {
   await waitFor(peep + '.value === "5" && ' + peepSlider + '.value === "5"');
   await evaluate('(() => { const input = ' + peep + "; const win = input.ownerDocument.defaultView; input.focus(); Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set.call(input, '7'); input.dispatchEvent(new win.Event('input', { bubbles: true })); input.blur(); })()");
   await waitFor(peep + '.value === "7" && ' + peepSlider + '.value === "7"');
-  await evaluate('(() => { const select = ' + popup(0, '.demonstrator-patient select') + '; select.value = "recruitable"; select.dispatchEvent(new Event("change", { bubbles: true })); })()');
+  const loadPatientPreset = (preset) => evaluate(`(() => {
+    const select = ${popup(0, '.demonstrator-patient select')};
+    select.value = ${JSON.stringify(preset)};
+    select.dispatchEvent(new select.ownerDocument.defaultView.Event('change', { bubbles: true }));
+  })()`);
+  const patientOptions = await evaluate('[...' + popup(0, '.demonstrator-patient select') + '.options].map(option => option.text)');
+  for (const label of ['Healthy patient', 'ARDS lung', 'Pneumothorax', 'Severe Asthma']) assert.ok(patientOptions.includes(label));
+  await loadPatientPreset('pneumothorax');
+  await waitFor('window.testPopups[0].document.querySelectorAll(".demonstrator-region").length === 5');
+  assert.equal(await evaluate('[...window.testPopups[0].document.querySelectorAll(".demonstrator-region > summary")].filter(row => row.textContent.includes("unavailable")).length'), 2);
+  await evaluate(popup(0, '.demonstrator-apply button') + '.click()');
+  await waitFor(popup(0, '.demonstrator-apply [role=status]') + '?.textContent.includes("restarted")');
+  assert.equal(await evaluate(peep + '.value'), '7');
+  await loadPatientPreset('recruitable');
   await waitFor('window.testPopups[0].document.querySelectorAll(".demonstrator-region").length === 2');
   await evaluate(popup(0, '.demonstrator-apply button') + '.click()');
   await waitFor(popup(0, '.demonstrator-apply [role=status]') + '?.textContent.includes("restarted")');

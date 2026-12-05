@@ -43,6 +43,7 @@ interface Props {
   replayWindow?: { start: number; end: number };
   pressureScaleMax?: number;
   pressureCompanion?: ReactNode;
+  co2Trend?: ReactNode;
   onShowBreathingMarkers?: (show: boolean) => void;
 }
 
@@ -109,6 +110,7 @@ export function WaveformPanel({
   replayWindow,
   pressureScaleMax,
   pressureCompanion,
+  co2Trend,
 }: Props) {
   const [selectedPressureRegion, setSelectedPressureRegion] = useState('');
   const missedEffortOnsets = showBreathingMarkers && dyssynchrony
@@ -372,6 +374,7 @@ export function WaveformPanel({
                 </span>
                 <span>{replayWindow ? replayWindow.end.toFixed(2) + ' s' : assessmentReplay ? 'end' : 'now'}</span>
               </div>
+              {isCapnography && co2Trend ? <div className="capnography-note">{co2Trend}</div> : null}
               <PressureHoldLabels markers={holdMarkers} />
               {breakdown ? <PressureComponents breakdown={breakdown} index={selectedPressureIndex} end={windowEndSeconds} /> : null}
             </article>

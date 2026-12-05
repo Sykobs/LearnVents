@@ -42,7 +42,8 @@ export function validateThorax(regions: readonly LungCompartment[], thorax?: Tho
 
 export function initialAeration(region: LungCompartment): AerationState {
   return { fraction: region.recruitment?.enabled ? region.recruitment.initialFraction : 1,
-    closed: !!region.airwayClosure?.enabled && !!region.airwayClosure.initiallyClosed, openingExposure: 0, closingExposure: 0,
+    closed: !!region.airwayClosure?.enabled && !!(region.airwayClosure.fixedClosed || region.airwayClosure.initiallyClosed),
+    openingExposure: 0, closingExposure: 0,
     recruited: 0, derecruited: 0 };
 }
 

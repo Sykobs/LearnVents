@@ -45,14 +45,62 @@ export interface DemonstratorConfiguration {
 }
 
 export const demonstratorPresets = [
+  { id: 'healthy', label: 'Healthy patient' },
+  { id: 'ards', label: 'ARDS lung' },
+  { id: 'pneumothorax', label: 'Pneumothorax' },
+  { id: 'obstructive', label: 'Severe Asthma' },
   { id: 'linear', label: 'Linear lung' },
   { id: 'stiff', label: 'Stiff chest wall' },
-  { id: 'obstructive', label: 'Obstructive lung' },
   { id: 'recruitable', label: 'Recruitable shunt' },
 ] as const;
 
 type Preset = typeof demonstratorPresets[number]['id'];
+// The five parallel branches are scaled to normal combined respiratory-system mechanics.
+const healthyRegions = ([
+  ['right-upper', 'Right upper lobe', 0.021, 26, 32, 0.43, 0.18],
+  ['right-middle', 'Right middle lobe', 0.020, 30, 38, 0.34, 0.14],
+  ['right-lower', 'Right lower lobe', 0.028, 20, 26, 0.55, 0.23],
+  ['left-upper', 'Left upper lobe', 0.024, 25, 31, 0.48, 0.20],
+  ['left-lower', 'Left lower lobe', 0.029, 21, 28, 0.60, 0.25],
+] as const).map(([id, name, compliance, inspiratoryResistance, expiratoryResistance, gasVolume, perfusionWeight]) => ({
+  id, name, complianceLPerCmH2O: compliance, inspiratoryResistanceCmH2OPerLps: inspiratoryResistance,
+  expiratoryResistanceCmH2OPerLps: expiratoryResistance, baselineGasVolumeL: gasVolume, perfusionWeight,
+  referenceLungRecoilCmH2O: 5,
+}));
+
+const healthy: SimulationScenario = { ...thoracicFixtures.linear, compartments: healthyRegions,
+  initialRegionalDistendingVolumesL: undefined };
+const baselineOxygenation = { hemoglobinGdl: 13, oxygenDemandMlPerMinute: 230 };
+const ardsCompliance = { 'right-upper': 0.012, 'right-middle': 0.004, 'right-lower': 0.0035,
+  'left-upper': 0.011, 'left-lower': 0.0045 };
+const ardsShunt = { 'right-upper': 0.08, 'right-middle': 0.20, 'right-lower': 0.30, 'left-upper': 0.10, 'left-lower': 0.26 };
+const ards: SimulationScenario = {
+  ...healthy,
+  compartments: healthyRegions.map((region) => ({ ...region,
+    complianceLPerCmH2O: ardsCompliance[region.id] })),
+  bloodGas: { ...baselineOxygenation, shuntByRegion: Object.fromEntries(Object.entries(ardsShunt).map(([id, fixedFraction]) =>
+    [id, { fixedFraction, recruitmentSensitiveFraction: 0 }])) },
+};
+
+// Fixed left-lung collapse. Pleural air accumulation and the progression to tension are outside this preset.
+const pneumothorax: SimulationScenario = {
+  ...healthy,
+  compartments: healthyRegions.map((region) => region.id.startsWith('left-') ? {
+    ...region, baselineGasVolumeL: 0.1,
+    recruitment: { enabled: true, initialFraction: 0.1, minimumFraction: 0.1,
+      openReferenceGasVolumeL: region.baselineGasVolumeL, closedReferenceGasVolumeL: 0.06,
+      openingPressureCmH2O: 14, closingPressureCmH2O: 5, openingTimeSeconds: 2, closingTimeSeconds: 4 },
+    airwayClosure: { enabled: true, fixedClosed: true, openingPressureCmH2O: 15, closingPressureCmH2O: 5,
+      openingExposureSeconds: 0.2, closingExposureSeconds: 0.2 },
+  } : region),
+  bloodGas: { ...baselineOxygenation, shuntByRegion: Object.fromEntries(['left-upper', 'left-lower'].map((id) =>
+    [id, { fixedFraction: 1, recruitmentSensitiveFraction: 0 }])) },
+};
+
 const presetModels = {
+  healthy,
+  ards,
+  pneumothorax,
   linear: thoracicFixtures.linear,
   stiff: thoracicFixtures.stiff,
   obstructive: severeAsthmaScenario,
@@ -113,7 +161,7 @@ export function demonstratorPreset(preset: Preset = 'linear'): DemonstratorConfi
     })),
     circuit: { expiratoryResistance: model.expiratoryCircuitResistanceCmH2OPerLps ?? 3,
       complianceMl: (model.circuitComplianceLPerCmH2O ?? 0.002) * 1000, compensationLpm: 0,
-      tubeEnabled: true, tube: syntheticTube },
+      tubeEnabled: preset !== 'obstructive' || Boolean(model.endotrachealTube), tube: model.endotrachealTube ?? syntheticTube },
     carbonDioxide: { co2ProductionMlPerMin: preset === 'obstructive' ? gas.co2ProductionMlPerMin : 200,
       deadSpaceL: gas.deadSpaceL, co2DistributionVolumeL: gas.co2DistributionVolumeL,
       initialAlveolarCo2MmHg: preset === 'obstructive' ? gas.initialAlveolarCo2MmHg : 40,

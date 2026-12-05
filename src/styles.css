@@ -167,6 +167,8 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .case-mode strong { font-size: 0.9375rem; font-weight: 600; }
 .case-mode strong i { color: #74849a; font-style: normal; }
 .simulation-toolbar { width: calc(100% - clamp(36px, 4.8vw, 76px)); max-width: 1644px; min-height: 54px; margin: 0 auto 16px; padding: 8px clamp(12px, 1.4vw, 22px); display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: .75rem; background: rgba(17, 26, 40, .76); }
+.toolbar-main { flex-wrap: wrap; }
+.briefing-pause-status { flex-basis: 100%; color: var(--amber); font-weight: 650; }
 .toolbar-main, .toolbar-holds { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .run-state { width: 5.5rem; flex: 0 0 5.5rem; display: flex; align-items: center; gap: .5rem; color: #c0ccda; font-size: .875rem; font-weight: 600; white-space: nowrap; }
 .run-state > span { width: 6px; height: 6px; border-radius: 50%; background: #617084; }
@@ -358,6 +360,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .flow-pattern-summary { margin: .55rem 0 0; color: var(--muted); font-size: .875rem; }
 .capnography-note, .co2-trend p { font-size: .875rem; }
 .capnography-note { margin: .5rem 0 0; color: var(--muted); }
+.capnography-note > .co2-trend { margin-top: .75rem; }
 .co2-trend .chart-grid path { stroke: #68d8ec; }
 .co2-trend-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .5rem; color: var(--muted); font-size: .9375rem; }
 .co2-trend-value strong { color: #9cebf9; font: 600 1rem var(--font-mono); }
@@ -698,6 +701,7 @@ body:has(dialog[open]) { overflow: hidden; }
   .run-state, .elapsed-time { width: auto; min-width: 0; }
   .toolbar-main :is(.button-start, .button-pause, .button-reset) { width: auto; padding-inline: .45rem; }
   .toolbar-main :is(.button-start, .button-pause) { white-space: normal; }
+  .toolbar-main .button-briefing { grid-column: 1 / -1; justify-self: start; }
   .toolbar-main .clock-icon { display: none; }
   .wave-name { flex-wrap: wrap; }
   .wave-card-head { align-items: flex-start; flex-wrap: wrap; gap: .5rem; }

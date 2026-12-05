@@ -35,6 +35,7 @@ interface Props {
   hasNextScenario: boolean;
   onNextScenario: () => void;
   teachingMode?: boolean;
+  assessed?: boolean;
   demonstrator?: {
     engine: SimulationEngine;
     windows: SandboxWindows;
@@ -73,7 +74,7 @@ function createMonitorStore(initial: SimulationMonitorSnapshot) {
   };
 }
 
-export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextScenario, teachingMode = false, assessedDyssynchrony, demonstrator }: Props) {
+export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextScenario, teachingMode = false, assessed = false, assessedDyssynchrony, demonstrator }: Props) {
   const [engine] = useState(() => demonstrator?.engine ?? new SimulationEngine(scenario, teachingMode));
   const [session, setSession] = useState<SimulationState>(() => engine.getSnapshot(false, true, false, true, false));
   const [monitor] = useState(() => createMonitorStore(session));
@@ -434,10 +435,9 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
       <LiveMonitor key={session.status === 'ready' ? 'monitor-ready' : 'monitor-started'} store={monitor} overlays={overlays} onOverlay={changeOverlay}
         compareArterialPressure={Boolean(scenario.preloadAssessment)} hidePatientMonitor={Boolean(demonstrator)}
         showBreathingMarkers={showBreathingMarkers} onShowBreathingMarkers={setShowBreathingMarkers} assessed={Boolean(assessedDyssynchrony)}
-        gasExchangeEnabled={Boolean(scenario.gasExchange)} hasRegions={Boolean(scenario.compartments)}
+        gasExchangeEnabled={Boolean(scenario.gasExchange)} gas={session.gasExchange} hasRegions={Boolean(scenario.compartments)}
         hasPhysics={Boolean((session.sandboxMode || scenario.ventilatorEquipment) && (session.circuit ||
           scenario.compartments?.some((region) => region.viscoelasticity?.enabled)))} />
-      {!demonstrator && session.gasExchange ? <MemoCo2Trend gas={session.gasExchange} arterial={Boolean(session.oxygenation)} /> : null}
     </div>
   );
 
@@ -445,6 +445,10 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
     session, reducedPace, onStart: start, onPause: pause, onReset: reset,
     onInspiratoryHold: requestInspiratoryHold, onExpiratoryHold: requestExpiratoryHold,
     hideHolds: Boolean(assessedDyssynchrony),
+    onViewBriefing: assessed || assessedDyssynchrony ? () => {
+      pause();
+      setBriefingOpen(true);
+    } : undefined,
   };
   const bloodGasDialog = openBloodGas
     ? <BloodGasDialog sample={openBloodGas} previous={bloodGases[openBloodGas.id - 2]} onClose={() => setOpenBloodGas(null)} /> : null;
@@ -490,7 +494,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
             controls: <div className="demonstrator-controls">{ventilatorControls}</div>,
             ventilator: <div className="demonstrator-ventilator">{ventilatorView}</div>,
             monitor: <><PatientMonitor store={monitor} heartRate={scenario.cardiovascular?.heartRateBpm}
-              gas={session.gasExchange} bloodGasControls={arterialBloodGases} />{bloodGasDialog}</>,
+              bloodGasControls={arterialBloodGases} />{bloodGasDialog}</>,
           }} />
           {settingsError ? <p className="settings-error" role="alert">{settingsError}</p> : null}
         </> : <div className="monitor-layout">
@@ -548,8 +552,8 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
       </main>, alarmWindow.root) : null}
       {!demonstrator ? bloodGasDialog : null}
       {briefingOpen && !session.error ? assessedDyssynchrony
-        ? <DyssynchronyBriefing encounter={assessedDyssynchrony.encounter} onBegin={beginSimulation} onBack={onBack} />
-        : <ScenarioBriefingModal scenario={scenario} onBegin={beginSimulation} onBack={onBack}
+        ? <DyssynchronyBriefing encounter={assessedDyssynchrony.encounter} onBegin={beginSimulation} onBack={onBack} paused={session.status === 'paused'} />
+        : <ScenarioBriefingModal scenario={scenario} onBegin={beginSimulation} onBack={onBack} paused={session.status === 'paused'}
           preloadBaseline={session.preloadAssessment?.baseline} /> : null}
       {session.error ? <SimulationErrorModal error={session.error} onRetry={reset} /> : null}
       {session.status === 'completed' && session.success ? (
@@ -565,12 +569,13 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   );
 }
 
-const LiveMonitor = memo(function LiveMonitor({ store, overlays, onOverlay, gasExchangeEnabled, hasRegions, hasPhysics,
+const LiveMonitor = memo(function LiveMonitor({ store, overlays, onOverlay, gasExchangeEnabled, gas, hasRegions, hasPhysics,
   showBreathingMarkers, onShowBreathingMarkers, assessed, compareArterialPressure, hidePatientMonitor = false }: {
   store: ReturnType<typeof createMonitorStore>;
   overlays: Overlays;
   onOverlay: (key: keyof Overlays, enabled: boolean) => void;
   gasExchangeEnabled: boolean;
+  gas: SimulationState['gasExchange'];
   hasRegions: boolean;
   hasPhysics: boolean;
   showBreathingMarkers: boolean;
@@ -601,6 +606,7 @@ const LiveMonitor = memo(function LiveMonitor({ store, overlays, onOverlay, gasE
         collapseOptions={hidePatientMonitor}
         sandboxMode={monitor.sandboxMode}
         gasExchangeEnabled={gasExchangeEnabled}
+        co2Trend={gas ? <MemoCo2Trend gas={gas} arterial={Boolean(monitor.oxygenation)} /> : null}
         breathingEvents={monitor.spontaneousBreathing?.events}
         dyssynchrony={assessed ? undefined : monitor.spontaneousBreathing?.dyssynchrony}
         pressureScaleMax={assessed ? 40 : undefined}
@@ -626,10 +632,9 @@ const LiveMonitor = memo(function LiveMonitor({ store, overlays, onOverlay, gasE
   );
 });
 
-function PatientMonitor({ store, heartRate, gas, bloodGasControls }: {
+function PatientMonitor({ store, heartRate, bloodGasControls }: {
   store: ReturnType<typeof createMonitorStore>;
   heartRate?: number;
-  gas: SimulationState['gasExchange'];
   bloodGasControls: ReactNode;
 }) {
   const { oxygenation, cardiovascular, measurements } = useSyncExternalStore(store.subscribe, store.read, store.read);
@@ -645,7 +650,6 @@ function PatientMonitor({ store, heartRate, gas, bloodGasControls }: {
     {bloodGasControls ? <div className="demonstrator-panel">{bloodGasControls}</div> : null}
     {cardiovascular ? <CirculationPanel circulation={cardiovascular} oxygenDeliveryMlPerMinute={oxygenation?.oxygenDeliveryMlPerMinute} /> : null}
     {oxygenation ? <OxygenationPanel oxygenation={oxygenation} pleth={cardiovascular?.pleth ?? []} /> : null}
-    {gas ? <MemoCo2Trend gas={gas} arterial={Boolean(oxygenation)} /> : null}
     {!oxygenation ? <p className="regional-note">SpO₂ and ABG are unavailable with this patient setup.</p> : null}
   </section>;
 }

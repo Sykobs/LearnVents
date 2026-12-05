@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultPressureSupport } from '../engine/pressureSupport';
 import { createDemonstrator, demonstratorInitialEffort, demonstratorInitialSettings, demonstratorPreset,
   demonstratorPresets, newDemonstratorRegion } from './demonstrator';
+import { severeAsthmaScenario } from './severeAsthma';
 
 describe('educator demonstrator', () => {
   it('maintains MAP above 65 at low PEEP and drops into the 50s at PEEP 20', () => {
@@ -33,6 +34,67 @@ describe('educator demonstrator', () => {
     expect(state.cardiovascular?.meanArterialPressureMmHg).toBeGreaterThan(0);
     expect(state.oxygenation?.spO2Percent).toBeGreaterThan(70);
     expect(engine.drawArterialBloodGas()?.result.paO2MmHg).toBeGreaterThan(40);
+  });
+
+  it('delivers volume to all five healthy and ARDS regions and reproduces their different compliances', () => {
+    const assess = (id: 'healthy' | 'ards') => {
+      const { engine } = createDemonstrator(demonstratorPreset(id));
+      engine.start();
+      engine.advance(20);
+      const before = engine.getSnapshot(false);
+      expect(before.regions).toHaveLength(5);
+      expect(before.regions!.every((region) => (region.inspiredVolumeL ?? 0) > 0)).toBe(true);
+      engine.requestInspiratoryHold();
+      for (let sample = 0; !engine.activeHold && sample < 550; sample++) engine.advance(0.01);
+      expect(engine.activeHold).toBe('inspiratory');
+      engine.advance(2);
+      engine.requestInspiratoryHold();
+      const { measurements, activeSettings } = engine.getSnapshot(false);
+      const plateau = measurements.plateauPressureCmH2O!.value;
+      return {
+        compliance: measurements.deliveredTidalVolumeL!.value / (plateau - activeSettings.peepCmH2O),
+        resistance: (measurements.peakInspiratoryPressureCmH2O!.value - plateau) / activeSettings.inspiratoryFlowLps,
+      };
+    };
+    const healthy = assess('healthy');
+    const ards = assess('ards');
+    expect(healthy.compliance).toBeGreaterThan(0.060);
+    expect(healthy.compliance).toBeLessThan(0.100);
+    expect(healthy.resistance).toBeGreaterThan(5);
+    expect(healthy.resistance).toBeLessThan(10);
+    expect(ards.compliance).toBeGreaterThan(0.020);
+    expect(ards.compliance).toBeLessThan(0.040);
+  });
+
+  it('keeps both affected pneumothorax regions unventilated and perfused even with higher PEEP', () => {
+    const { engine, scenario } = createDemonstrator(demonstratorPreset('pneumothorax'));
+    engine.start();
+    for (const peepCmH2O of [5, 20]) {
+      engine.updateSettings({ peepCmH2O });
+      engine.advance(16);
+      const { regions, cardiovascular } = engine.getSnapshot(false);
+      expect(regions).toHaveLength(5);
+      for (const region of regions!) {
+        if (region.id.startsWith('left-')) {
+          expect(region.aeration?.airwayClosed).toBe(true);
+          expect(region.aeration?.fraction).toBe(0.1);
+          expect(region.inspiredVolumeL).toBe(0);
+          expect(region.expiredVolumeL).toBe(0);
+          expect(cardiovascular!.regions.find(({ id }) => id === region.id)!.bloodFlowLpm).toBeGreaterThan(0);
+          expect(scenario.bloodGas!.shuntByRegion[region.id].fixedFraction).toBe(1);
+        } else {
+          expect(region.inspiredVolumeL).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+
+  it('reuses the assessed Severe Asthma lung mechanics and circuit', () => {
+    const { scenario } = createDemonstrator(demonstratorPreset('obstructive'));
+    expect(scenario.compartments).toMatchObject(severeAsthmaScenario.compartments!);
+    expect(scenario.thoracicMechanics).toMatchObject(severeAsthmaScenario.thoracicMechanics!);
+    expect(scenario.endotrachealTube).toEqual(severeAsthmaScenario.endotrachealTube);
+    expect(scenario.gasExchange).toMatchObject(severeAsthmaScenario.gasExchange!);
   });
 
   it('uses edited regional mechanics and retains the selected ventilator settings', () => {

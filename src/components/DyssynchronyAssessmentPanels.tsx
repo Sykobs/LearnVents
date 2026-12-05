@@ -41,11 +41,12 @@ function AssessmentDialog({ title, kicker, wide, children, actions }: {
   </SimulationDialog>;
 }
 
-export function DyssynchronyBriefing({ encounter, onBegin, onBack }: {
-  encounter: DyssynchronyEncounter; onBegin: () => void; onBack: () => void;
+export function DyssynchronyBriefing({ encounter, onBegin, onBack, paused }: {
+  encounter: DyssynchronyEncounter; onBegin: () => void; onBack: () => void; paused?: boolean;
 }) {
   return <AssessmentDialog title={encounter.scenario.title} kicker={encounter.label} actions={<>
-    <button type="button" className="button button-start" onClick={onBegin}>Begin encounter</button>
+    {paused ? <span className="briefing-pause-status" role="status">Simulation paused</span> : null}
+    <button type="button" className="button button-start" onClick={onBegin}>{paused ? 'Resume simulation' : 'Begin encounter'}</button>
     <button type="button" className="button button-secondary" onClick={onBack}>Back to scenarios</button>
   </>}>
     <p className="dialog-lead">{encounter.handover}</p>

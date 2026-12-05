@@ -90,11 +90,12 @@ export class CoupledDynamics {
           const r = regions[i].recruitment;
           const closure = regions[i].airwayClosure;
           return !Number.isFinite(a.fraction) || (r?.enabled ? a.fraction < r.minimumFraction || a.fraction > 1 : a.fraction !== 1) ||
-            (!closure?.enabled && a.closed) || [a.openingExposure, a.closingExposure, a.recruited, a.derecruited].some((n) => !Number.isFinite(n) || n < 0);
+            (!closure?.enabled && a.closed) || (closure?.enabled && closure.fixedClosed && !a.closed) ||
+            [a.openingExposure, a.closingExposure, a.recruited, a.derecruited].some((n) => !Number.isFinite(n) || n < 0);
         })) throw new RangeError('Invalid persisted regional aeration state.');
     this.aerationStepSeconds = Math.max(1e-5, Math.min(Infinity, ...regions.map(({ recruitment: r, airwayClosure: a }) => Math.min(
       r?.enabled ? Math.min(r.openingTimeSeconds, r.closingTimeSeconds) / 10 : Infinity,
-      a?.enabled ? Math.min(a.openingExposureSeconds, a.closingExposureSeconds) : Infinity))));
+      a?.enabled && !a.fixedClosed ? Math.min(a.openingExposureSeconds, a.closingExposureSeconds) : Infinity))));
     this.compliance = options.circuitComplianceLPerCmH2O ?? 0;
     this.compensation = options.compensationMaxFlowLps ?? 0;
     this.equipment = options.equipment;
@@ -520,7 +521,7 @@ export class CoupledDynamics {
       const region = this.regions[i];
       const { airwayClosure: closure, recruitment, viscoelasticity: ve } = region;
       const state = { ...a };
-      if (closure?.enabled && pressureBefore !== null && stageTrach !== null && pressureAfter !== null) {
+      if (closure?.enabled && !closure.fixedClosed && pressureBefore !== null && stageTrach !== null && pressureAfter !== null) {
         const offset = pleuralOffset(region, this.thorax);
         const exposed = (tm: number) => a.closed ? tm > closure.openingPressureCmH2O : tm < closure.closingPressureCmH2O;
         const start = exposed(pressureBefore - plBefore - offset);

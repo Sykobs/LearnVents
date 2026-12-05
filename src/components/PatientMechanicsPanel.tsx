@@ -30,7 +30,7 @@ function RegionFields({ region, onChange, onRemove, showShunt }: {
   const update = (changes: Partial<DemonstratorRegion>) => onChange({ ...region, ...changes });
   const flowLimited = nonlinearExpiration.flowLimitationEnabled;
   return <details className="demonstrator-region">
-    <summary>{region.name || 'Unnamed region'}</summary>
+    <summary>{region.name || 'Unnamed region'}{airwayClosure.enabled && airwayClosure.fixedClosed ? ' · unavailable' : ''}</summary>
     <label className="ventilator-number"><span>Region name</span><input type="text" maxLength={40}
       value={region.name} onChange={(event) => update({ name: event.currentTarget.value })} /></label>
     <Fields value={region} onChange={onChange} fields={[
@@ -104,14 +104,18 @@ function RegionFields({ region, onChange, onRemove, showShunt }: {
       <Toggle label="Airway opening and closure" checked={airwayClosure.enabled}
         onChange={(enabled) => update({ airwayClosure: { ...airwayClosure, enabled } })} />
       {airwayClosure.enabled ? <>
-        <Toggle label="Initially closed" checked={Boolean(airwayClosure.initiallyClosed)} onChange={(initiallyClosed) =>
-          update({ airwayClosure: { ...airwayClosure, initiallyClosed } })} />
-        <Fields value={airwayClosure} onChange={(value) => update({ airwayClosure: value })} fields={[
-          ['openingPressureCmH2O', 'Airway opening pressure', 'cmH₂O', -5, 60, 0.5],
-          ['closingPressureCmH2O', 'Airway closing pressure', 'cmH₂O', -10, 50, 0.5],
-          ['openingExposureSeconds', 'Time above opening pressure', 's', 0.01, 20, 0.01],
-          ['closingExposureSeconds', 'Time below closing pressure', 's', 0.01, 20, 0.01],
-        ]} />
+        <Toggle label="Keep region closed" checked={Boolean(airwayClosure.fixedClosed)} onChange={(fixedClosed) =>
+          update({ airwayClosure: { ...airwayClosure, fixedClosed } })} />
+        {!airwayClosure.fixedClosed ? <>
+          <Toggle label="Initially closed" checked={Boolean(airwayClosure.initiallyClosed)} onChange={(initiallyClosed) =>
+            update({ airwayClosure: { ...airwayClosure, initiallyClosed } })} />
+          <Fields value={airwayClosure} onChange={(value) => update({ airwayClosure: value })} fields={[
+            ['openingPressureCmH2O', 'Airway opening pressure', 'cmH₂O', -5, 60, 0.5],
+            ['closingPressureCmH2O', 'Airway closing pressure', 'cmH₂O', -10, 50, 0.5],
+            ['openingExposureSeconds', 'Time above opening pressure', 's', 0.01, 20, 0.01],
+            ['closingExposureSeconds', 'Time below closing pressure', 's', 0.01, 20, 0.01],
+          ]} />
+        </> : null}
       </> : null}
     </details>
     {onRemove ? <button className="button button-secondary" type="button" onClick={onRemove}>Remove {region.name || 'region'}</button> : null}
@@ -159,6 +163,9 @@ export function PatientMechanicsPanel({ configuration, onChange, onPreset, onApp
       </details>
       <details className="demonstrator-group" open>
         <summary>Lung regions <span>{regions.length}</span></summary>
+        {regions.some(({ airwayClosure }) => airwayClosure.enabled && airwayClosure.fixedClosed) ? (
+          <p className="regional-note">Unavailable regions stay closed as ventilator pressures change.</p>
+        ) : null}
         {regions.map((region) => <RegionFields key={region.id} region={region}
           showShunt={oxygenationEnabled && oxygenationAvailable}
           onChange={(changed) => onChange({ regions: regions.map((other) => other.id === region.id ? changed : other) })}

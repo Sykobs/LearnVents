@@ -15,7 +15,7 @@ Use the address printed by Vite. Run `npm test` for the Vitest suite, `npm run b
 
 ## LearnVents
 
-The LearnVents menu has three horizontal tracks for Interactive Tutorials, Assessed Simulations and Focused Simulations.
+The LearnVents menu has three tabs for Simulations, Quizzes and Sandbox.
 
 The peak and plateau pressure tutorial asks learners to predict the effect of higher inspiratory flow, then perform and compare holds. The equipment tutorial presents two patients with different faults. Learners use the waveforms and bedside checks to choose an intervention and verify the response. Tutorial progress resumes on the same browser.
 

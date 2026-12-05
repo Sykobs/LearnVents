@@ -3,6 +3,18 @@ import { pathFor } from './waveformChart';
 
 const identity = (value: number) => value;
 
+export function CompactTrend({ label, unit, coordinates, stroke, value }: {
+  label: string; unit: string; coordinates: string; stroke: string; value?: string;
+}) {
+  return <figure className="circulation-trend">
+    <figcaption>{label} <span>{value === undefined ? unit : value + ' ' + unit}</span></figcaption>
+    <svg viewBox="0 0 240 48" preserveAspectRatio="none" role="img" aria-label={label + ' over simulated time'}>
+      <path d="M0 1H240M0 24H240M0 47H240" stroke="#334558" fill="none" />
+      <polyline points={coordinates} fill="none" stroke={stroke} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+    </svg>
+  </figure>;
+}
+
 export function CirculationPanel({ circulation, oxygenDeliveryMlPerMinute, paired = false, spO2Percent, urgentLowMap }: {
   circulation: CardiovascularState; oxygenDeliveryMlPerMinute?: number;
   paired?: boolean; spO2Percent?: number | null; urgentLowMap?: boolean;
@@ -18,15 +30,8 @@ export function CirculationPanel({ circulation, oxygenDeliveryMlPerMinute, paire
     const max = Math.max(metric === 'cardiacOutputLpm' ? 8 : 120, ...trend.map((point) => point[metric]));
     const coordinates = trend.map((point) =>
       `${(240 * (point.timeSeconds - start) / duration).toFixed(1)},${(47 - 46 * point[metric] / max).toFixed(1)}`).join(' ');
-    return (
-      <figure className="circulation-trend">
-        <figcaption>{label} <span>{unit}</span></figcaption>
-        <svg viewBox="0 0 240 48" preserveAspectRatio="none" role="img" aria-label={`${label} over simulated time`}>
-          <path d="M0 1H240M0 24H240M0 47H240" stroke="#334558" fill="none" />
-          <polyline points={coordinates} fill="none" stroke={metric === 'cardiacOutputLpm' ? 'var(--mint)' : 'var(--arterial-color)'} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-        </svg>
-      </figure>
-    );
+    return <CompactTrend label={label} unit={unit} coordinates={coordinates}
+      stroke={metric === 'cardiacOutputLpm' ? 'var(--mint)' : 'var(--arterial-color)'} />;
   };
   const trends = <div className="circulation-trends">
     {trendChart('cardiacOutputLpm', 'Cardiac output trend', 'L/min')}
