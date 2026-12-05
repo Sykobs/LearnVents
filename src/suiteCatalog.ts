@@ -27,6 +27,8 @@ export const tutorialCards = [
     description: 'Read pressure and volume, inspect the airway, and verify your intervention.' },
   { id: 'driving-pressure', title: 'Driving pressure', graphic: 'driving-pressure', difficulty: 'Intermediate',
     description: 'Measure driving pressure with paired holds and compare two tidal volumes.' },
+  { id: 'capnography-phases', title: 'Capnography phases and airway pathology', graphic: 'capnography-phases', difficulty: 'Intermediate',
+    description: 'Identify capnogram phases and explain how obstruction and leaks change the trace.' },
   { id: 'auto-peep', title: 'Auto-PEEP and dynamic hyperinflation', graphic: 'auto-peep', difficulty: 'Advanced',
     description: 'Shorten expiration and use an expiratory hold to reveal trapped gas.' },
 ] as const satisfies readonly CatalogueCard[];

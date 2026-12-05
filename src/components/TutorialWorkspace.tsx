@@ -3,6 +3,7 @@ import { calculateInspiratoryExpiratoryRatio } from '../engine/volumeControl';
 import { tutorials, type TutorialDefinition, type TutorialEvidence } from '../scenarios/tutorials';
 import { libraryPath } from '../siteRoutes';
 import { tutorialCards } from '../suiteCatalog';
+import { CapnographyEvidence } from './CapnographyEvidence';
 import { WaveformPanel } from './WaveformPanel';
 
 interface CompletedStep {
@@ -53,6 +54,16 @@ function Evidence({ evidence }: { evidence: readonly TutorialEvidence[] }) {
   const shown = evidence[shownIndex];
   const value = (reading: number | undefined, scale = 1) =>
     reading === undefined ? '—' : (reading * scale).toFixed(scale === 1 ? 1 : 0);
+  const controls = evidence.length > 1 ? <div className="tutorial-actions" role="group" aria-label="Choose a recording">
+    {evidence.map(({ label }, index) => <button key={label} type="button" className="button button-secondary"
+      aria-pressed={shownIndex === index} onClick={() => setVisible(index)}>{label}</button>)}
+  </div> : null;
+
+  if (shown.capnogram) return <section className="tutorial-evidence" aria-labelledby="tutorial-evidence-title">
+    <h2 id="tutorial-evidence-title">Recorded evidence</h2>
+    {controls}
+    <CapnographyEvidence key={shownIndex} recording={shown} />
+  </section>;
 
   return <section className="tutorial-evidence" aria-labelledby="tutorial-evidence-title">
     <h2 id="tutorial-evidence-title">Recorded evidence</h2>
@@ -91,10 +102,7 @@ function Evidence({ evidence }: { evidence: readonly TutorialEvidence[] }) {
         </tbody>
       </table>
     </div>
-    {evidence.length > 1 ? <div className="tutorial-actions" role="group" aria-label="Choose a recording">
-      {evidence.map(({ label }, index) => <button key={label} type="button" className="button button-secondary"
-        aria-pressed={shownIndex === index} onClick={() => setVisible(index)}>{label}</button>)}
-    </div> : null}
+    {controls}
     <WaveformPanel key={shownIndex + '-' + shown.simulationTimeSeconds} waveforms={shown.waveforms} measurements={shown.measurements} autoPeepSafety={shown.autoPeepSafety}
       holdActive={null} holdRequest={null} activeTidalVolumeL={shown.activeSettings.tidalVolumeL}
       error={null} sandboxMode gasExchangeEnabled={false} assessmentReplay
@@ -115,6 +123,8 @@ function Lesson({ id, definition, variant, onReset }: {
   const steps = definition.steps(variant);
   const step = steps[stepIndex];
   const stepComplete = stepIndex < completed.length;
+  const capnography = Boolean(saved.session.evidence[0]?.capnogram);
+  const evidence = step?.recording === undefined ? saved.session.evidence : saved.session.evidence.slice(0, step.recording + 1);
   useEffect(() => { stepHeading.current?.focus({ preventScroll: true }); }, [stepIndex]);
   const act = (choice: string) => {
     const result = step.run(saved.session, choice);
@@ -126,17 +136,22 @@ function Lesson({ id, definition, variant, onReset }: {
     saveProgress(storageKey, definition.version, next);
   };
 
-  return <div className="tutorial-grid">
+  const checklist = <ol className="tutorial-steps">
+    {steps.map(({ id: stepId, title }, index) => <li key={stepId} aria-current={index === stepIndex ? 'step' : undefined}>
+      <span>{index < completed.length ? '✓ ' : ''}{title}</span>
+      {index < stepIndex && feedback[index] ? <p>{feedback[index]}</p> : null}
+    </li>)}
+  </ol>;
+  const recordedEvidence = <Evidence key={step?.recording ?? 'default'} evidence={evidence} />;
+
+  return <div className={capnography ? 'tutorial-grid capnography-quiz' : 'tutorial-grid'}>
+    {capnography && recordedEvidence}
     <section className="tutorial-instructions" aria-label="Tutorial steps">
-      <ol className="tutorial-steps">
-        {steps.map(({ id: stepId, title }, index) => <li key={stepId} aria-current={index === stepIndex ? 'step' : undefined}>
-          <span>{index < completed.length ? '✓ ' : ''}{title}</span>
-          {index < stepIndex && feedback[index] ? <p>{feedback[index]}</p> : null}
-        </li>)}
-      </ol>
+      {capnography ? <p className="capnography-quiz-progress">{step ? `Question ${stepIndex + 1} of ${steps.length}` : `${completed.length} of ${steps.length} complete`}</p> : checklist}
       {step ? <div className="tutorial-current" key={step.id}>
         <h2 ref={stepHeading} tabIndex={-1}>{step.title}</h2>
         <p>{step.prompt}</p>
+        {capnography && <a className="capnography-quiz-jump" href="#tutorial-evidence-title">View recording</a>}
         <div className="tutorial-actions">
           {stepComplete ? <button type="button" className="button button-start" onClick={() => { setStepIndex(stepIndex + 1); setAttempt(''); }}>
             {stepIndex + 1 === steps.length ? 'Finish tutorial' : 'Continue'}
@@ -148,6 +163,7 @@ function Lesson({ id, definition, variant, onReset }: {
       </div> : <div className="tutorial-current">
         <h2 ref={stepHeading} tabIndex={-1}>Tutorial complete</h2><p>{definition.takeaway}</p>
       </div>}
+      {capnography && <details className="capnography-quiz-review"><summary>Review questions and feedback</summary>{checklist}</details>}
       <div className="tutorial-actions">
         <button type="button" className="button button-secondary" onClick={() => {
           saveProgress(storageKey, definition.version, []);
@@ -156,7 +172,7 @@ function Lesson({ id, definition, variant, onReset }: {
         <a className="button button-secondary" href={libraryPath}>Return to menu</a>
       </div>
     </section>
-    <Evidence evidence={saved.session.evidence} />
+    {!capnography && recordedEvidence}
   </div>;
 }
 

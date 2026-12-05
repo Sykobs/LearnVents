@@ -4,6 +4,7 @@ import { SimulationEngine } from '../engine/simulationEngine';
 import { defaultVentilatorEquipment } from '../engine/ventilatorController';
 import { calculateBreathTiming } from '../engine/volumeControl';
 import { thoracicFixtures } from './thoracicFixtures';
+import { capnographyTutorial } from './capnographyTutorial';
 
 type EvidenceState = Pick<SimulationState, 'simulationTimeSeconds' | 'activeSettings' | 'measurements' | 'waveforms' | 'autoPeepSafety'>;
 
@@ -12,6 +13,7 @@ export interface TutorialEvidence extends EvidenceState {
   fromSeconds?: number;
   trappedVolumeL?: number;
   timing?: ReturnType<typeof calculateBreathTiming>;
+  capnogram?: { markers: readonly { label: string; timeSeconds: number }[] };
 }
 
 export interface TutorialSession {
@@ -24,6 +26,7 @@ interface TutorialStep {
   title: string;
   prompt: string;
   hint: string;
+  recording?: number;
   choices: readonly { id: string; label: string }[];
   run: (session: TutorialSession, choice: string) => { complete: boolean; feedback: string };
 }
@@ -407,4 +410,5 @@ export const tutorials = {
   'auto-peep': autoPeep,
   'driving-pressure': drivingPressure,
   'breath-timing': breathTiming,
+  'capnography-phases': capnographyTutorial,
 };

@@ -92,15 +92,15 @@ try {
     control.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
   assert.deepEqual(await evaluate('[...document.querySelectorAll("[role=tab]")].map(tab => tab.textContent.trim())'),
-    ['Simulations (4)', 'Quizzes (5)', 'Sandbox (12)']);
-  await visibleCards(5);
+    ['Simulations (4)', 'Quizzes (6)', 'Sandbox (12)']);
+  await visibleCards(6);
   assert.equal(await gridColumns(), 1);
   assert.equal(await evaluate('document.documentElement.clientWidth === document.documentElement.scrollWidth'), true);
   await command('Emulation.setDeviceMetricsOverride', { width: 768, height: 900, deviceScaleFactor: 1, mobile: false });
   assert.equal(await gridColumns(), 2);
   await command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   assert.equal(await gridColumns(), 3);
-  for (const [level, count] of [['Foundational', 1], ['Intermediate', 2], ['Advanced', 1], ['Beginner', 1]]) {
+  for (const [level, count] of [['Foundational', 1], ['Intermediate', 3], ['Advanced', 1], ['Beginner', 1]]) {
     await filter(level);
     await visibleCards(count);
     assert.equal(await evaluate(`[...document.querySelectorAll(".scenario-card-difficulty")].every(badge => badge.textContent === ${JSON.stringify(level)})`), true);
@@ -120,10 +120,10 @@ try {
 
   await click('Quizzes');
   await filter('');
-  await visibleCards(5);
+  await visibleCards(6);
   await command('Emulation.setDeviceMetricsOverride', { width: 375, height: 850, deviceScaleFactor: 1, mobile: false });
   assert.deepEqual(await evaluate('[...document.querySelectorAll("#tutorial-catalogue .scenario-card-difficulty")].map(badge => badge.textContent)'),
-    ['Beginner', 'Foundational', 'Intermediate', 'Intermediate', 'Advanced']);
+    ['Beginner', 'Foundational', 'Intermediate', 'Intermediate', 'Intermediate', 'Advanced']);
   await evaluate('document.querySelector("#tutorial-catalogue a[href$=peak-and-plateau]").click()');
   await click('Release the hold immediately');
   await waitFor('document.querySelector(".tutorial-feedback")?.textContent.includes("before a settled")');
@@ -139,6 +139,35 @@ try {
   await waitFor(heading('Make a prediction'));
   await click('Restart tutorial');
   await waitFor(heading('Measure the baseline'));
+
+  await command('Page.navigate', { url: origin + '/learnvents/tutorial/capnography-phases' });
+  await waitFor(heading('Identify segment A'));
+  assert.equal(await evaluate('[...document.querySelectorAll(".capnography-quiz-marker")].map(marker => marker.textContent).join("")'), 'ABCD');
+  assert.equal(await evaluate('document.documentElement.clientWidth === document.documentElement.scrollWidth'), true);
+  await click('The inspiratory downstroke. Fresh gas');
+  await waitFor('document.querySelector(".tutorial-feedback")?.textContent.includes("gas leaving the patient")');
+  for (const answer of ['CO₂-poor gas in the conducting airways', 'Increasing amounts of CO₂-rich alveolar gas',
+    'successive regions contributing', 'Fresh gas with little CO₂ washed past', 'At the end of C']) {
+    await click(answer);
+    await click('Continue');
+  }
+  await waitFor(heading('Explain the shark fin'));
+  await waitFor('document.querySelector(".capnography-evidence figcaption").textContent === "Recording 1"');
+  await click('Reference breath');
+  await waitFor('document.querySelector(".capnography-quiz-marker")');
+  await command('Page.reload');
+  await waitFor(heading('Explain the shark fin'));
+  await waitFor('document.querySelector(".capnography-evidence figcaption").textContent === "Recording 1"');
+  for (const answer of ['Expiratory obstruction slows', 'The kink can restrict flow', 'Some expired gas exits around the cuff']) {
+    await click(answer);
+    await click('Continue');
+  }
+  await waitFor('document.querySelector(".capnography-quiz-missing")?.textContent === "No signal"');
+  await click('There is no valid CO₂ signal');
+  await click('Finish tutorial');
+  await waitFor(heading('Tutorial complete'));
+  await click('Restart tutorial');
+  await waitFor(heading('Identify segment A'));
 
   await command('Page.navigate', { url: origin + '/learnvents/assessed/ards' });
   await waitFor('document.querySelector("dialog[open]")');

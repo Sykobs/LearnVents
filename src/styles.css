@@ -135,6 +135,62 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .tutorial-current summary { cursor: pointer; }
 .tutorial-evidence-scroll { overflow-x: auto; margin-bottom: .8rem; }
 .tutorial-evidence .waveforms-panel { margin-top: .8rem; }
+.capnography-quiz-progress { margin: 0 0 .75rem; color: var(--mint); font-weight: 650; }
+.capnography-quiz-review { margin-top: 1rem; }
+.capnography-quiz-review summary { cursor: pointer; color: var(--muted); }
+.capnography-quiz-review ol { margin-top: .7rem; }
+.capnography-quiz-jump { display: inline-block; margin-bottom: .7rem; color: var(--sky); }
+#tutorial-evidence-title { scroll-margin-top: 1rem; }
+@media (max-width: 760px) {
+  .capnography-quiz .capnography-quiz-co2 { height: 7.5rem; }
+  .capnography-quiz .capnography-quiz-flow { height: 4rem; }
+  .capnography-quiz-marker:nth-of-type(2) b { transform: translate(-50%, 1.65rem); }
+}
+@media (min-width: 761px) {
+  .capnography-quiz .tutorial-instructions { grid-column: 1; grid-row: 1; }
+  .capnography-quiz .tutorial-evidence { grid-column: 2; grid-row: 1; position: sticky; top: 1rem; }
+  .capnography-quiz-jump { display: none; }
+}
+.capnography-evidence { margin: 1rem 0 0; }
+.capnography-evidence figcaption { font-weight: 700; }
+.capnography-evidence h3 { font-size: .95rem; margin: 1.1rem 0 .35rem; }
+.capnography-evidence h3 small { font-weight: 400; color: var(--muted); }
+.capnography-quiz-co2 { height: 10rem; }
+.capnography-quiz-flow { height: 5.25rem; }
+.capnography-quiz-measurements { display: flex; flex-wrap: wrap; gap: .55rem 1rem; font-size: .85rem; }
+.capnography-quiz-measurements dt { color: var(--muted); }
+.capnography-quiz-measurements dd { margin: .2rem 0 0; font: 600 .95rem var(--font-mono); }
+.capnography-quiz-marker {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dotted #88a6bb;
+  pointer-events: none;
+}
+.capnography-quiz-marker b {
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  transform: translate(-50%, .25rem);
+  background: #203747;
+  border: 1px solid #88a6bb;
+  border-radius: .25rem;
+  font: 600 .75rem var(--font-mono);
+}
+.capnography-quiz-missing {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 0 auto;
+  display: grid;
+  place-items: center;
+  background: #152333;
+  color: var(--muted);
+  border-left: 1px dashed var(--muted);
+  font-size: .8rem;
+  pointer-events: none;
+}
 .numeric-error { margin: .15rem 0 .4rem; color: var(--coral); font-size: .8rem; }
 .simulation-pace { color: var(--amber); }
 @media (max-width: 760px) {

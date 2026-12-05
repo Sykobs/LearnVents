@@ -35,6 +35,11 @@ const icons: Record<string, ReactNode> = {
     <path className="scenario-glyph-mint" d="M9 22h6V9h13v13h28V9h13v13h14" />
     <path className="scenario-glyph-gold" d="M9 41h6V28h13v13h13V28h13v13h13V28h13v13h3" />
   </>,
+  'capnography-phases': <>
+    <path className="scenario-glyph-axis" d="M6 6v38h80" />
+    <path className="scenario-glyph-muted" d="M10 39h10l4-24h25v24h32" />
+    <path className="scenario-glyph-mint" d="M10 39h10c8 0 11-10 19-14s19-6 29-7v21h13" />
+  </>,
   'sandbox-dyssynchrony': <>
     <path className="scenario-glyph-axis" d="M5 40h82" />
     <path className="scenario-glyph-mint" d="M5 36h12l4 8 5-12 5-18 8-4 9 7v19h13l5 7 6-7h15" />
