@@ -519,6 +519,7 @@ export interface CardiovascularState {
   totalBloodVolumeL: number;
   regions: readonly { id: string; bloodFlowLpm: number; ventilationFlowLps: number; recruitedFraction: number }[];
   arterialPressure: readonly Readonly<WaveformPoint>[];
+  pleth: readonly Readonly<WaveformPoint>[];
   trend: readonly { readonly timeSeconds: number; readonly cardiacOutputLpm: number; readonly meanArterialPressureMmHg: number }[];
 }
 

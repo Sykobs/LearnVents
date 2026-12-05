@@ -13,6 +13,22 @@ const zeros = [0, 0];
 const make = () => new CardiovascularModel(fixture.cardiovascular!, lungs, -5, volumes, aeration);
 
 describe('optional circulation', () => {
+  it('records a separate pleth pulse at the configured heart rate on the arterial sampling clock', () => {
+    const heartRateBpm = 75;
+    const model = new CardiovascularModel({ ...fixture.cardiovascular!, heartRateBpm }, lungs, -5, volumes, aeration);
+    for (let sample = 1; sample <= 600; sample++) model.record(sample * 0.02);
+    const { arterialPressure, pleth } = model.snapshot();
+    expect(pleth.map(({ timeSeconds }) => timeSeconds)).toEqual(arterialPressure.map(({ timeSeconds }) => timeSeconds));
+    expect(pleth.at(-1)!.timeSeconds - pleth[0].timeSeconds).toBeCloseTo(10);
+    const peaks = pleth.filter((point, i) => point.value > 0.8 &&
+      point.value > (pleth[i - 1]?.value ?? Infinity) && point.value > (pleth[i + 1]?.value ?? Infinity));
+    expect(peaks.length).toBeGreaterThan(10);
+    expect(peaks[1].timeSeconds - peaks[0].timeSeconds).toBeCloseTo(60 / heartRateBpm);
+    const arterialPeak = arterialPressure.filter((point) => point.timeSeconds > peaks[0].timeSeconds - 0.3 &&
+      point.timeSeconds < peaks[0].timeSeconds).reduce((a, b) => a.value > b.value ? a : b);
+    expect(peaks[0].timeSeconds - arterialPeak.timeSeconds).toBeGreaterThan(0.05);
+  });
+
   it.each([75, 98, 140])('records a dicrotic dip and rebound on each pulse at %s bpm', (heartRateBpm) => {
     const model = new CardiovascularModel({ ...fixture.cardiovascular!, heartRateBpm }, lungs, -5, volumes, aeration);
     for (let sample = 1; sample <= 150; sample++) model.record(sample * 0.02);

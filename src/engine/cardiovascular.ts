@@ -23,6 +23,12 @@ const pulseMean = beat.reduce((total, value) => total + value, 0) / beat.length;
 const pulsePeak = Math.max(...beat);
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
 
+function plethPulse(phase: number): number {
+  if (phase < 0.2) return Math.sin(Math.PI * phase / 0.4) ** 2;
+  const decay = (1 - (phase - 0.2) / 0.8) ** 3;
+  return decay + 0.1 * dicroticLobe(phase, 0.49);
+}
+
 export interface AcceptedBloodTransfer {
   volumesBeforeL: readonly number[];
   outgoingL: readonly number[];
@@ -46,6 +52,7 @@ export class CardiovascularModel {
   private venousReturn = 0;
   private pulmonaryFlow = 0;
   private readonly arterial: WaveformPoint[] = [];
+  private readonly pleth: WaveformPoint[] = [];
   private readonly trend: CardiovascularState['trend'][number][] = [];
 
   constructor(private readonly configuration: CardiovascularConfiguration,
@@ -143,6 +150,7 @@ export class CardiovascularModel {
     this.updateLungs(volumes, aeration);
     this.readPressuresAndFlows();
     this.arterial.length = 0;
+    this.pleth.length = 0;
     this.trend.length = 0;
     this.record(0);
   }
@@ -158,7 +166,15 @@ export class CardiovascularModel {
       const low = Math.floor(index);
       const wave = beat[low] + (index - low) * (beat[(low + 1) % pulseSamples] - beat[low]);
       this.arterial.push({ timeSeconds, value: Math.max(0, this.pressure[0] + this.pulseScale * (wave - pulseMean)) });
-      if (timeSeconds - this.arterial[0].timeSeconds > WAVEFORM_WINDOW_SECONDS + 1e-9) this.arterial.shift();
+      // Reconstruct a peripheral pulse with a fixed transit delay and relative pulsatile amplitude.
+      const pulseTime = Math.max(0, timeSeconds - 0.12);
+      const peripheralPhase = (pulseTime * this.configuration.heartRateBpm / 60) % 1;
+      const amplitude = Math.min(1.25, this.cardiacOutput / this.configuration.restingCardiacOutputLpm);
+      this.pleth.push({ timeSeconds, value: amplitude * plethPulse(peripheralPhase) });
+      if (timeSeconds - this.arterial[0].timeSeconds > WAVEFORM_WINDOW_SECONDS + 1e-9) {
+        this.arterial.shift();
+        this.pleth.shift();
+      }
     }
     if (timeSeconds - (this.trend.at(-1)?.timeSeconds ?? -Infinity) >= 1 - 1e-9) {
       this.trend.push({ timeSeconds, cardiacOutputLpm: this.cardiacOutput, meanArterialPressureMmHg: this.pressure[0] });
@@ -181,7 +197,7 @@ export class CardiovascularModel {
         id: region.id, bloodFlowLpm: pressureGradient * this.regionalConductance[i],
         ventilationFlowLps: this.ventilation[i], recruitedFraction: this.recruitment[i],
       })),
-      arterialPressure: this.arterial.slice(), trend: this.trend.slice(),
+      arterialPressure: this.arterial.slice(), pleth: this.pleth.slice(), trend: this.trend.slice(),
     };
   }
 }

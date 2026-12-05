@@ -23,7 +23,7 @@ import { SettingControl } from './SettingControl';
 import { SimulationStatusPanel } from './SimulationStatusPanel';
 import { SimulationToolbar } from './SimulationToolbar';
 import { VentilatorLoops } from './VentilatorLoops';
-import { NumericControl, SpontaneousBreathingControls, VentilatorControllerControls } from './VentilatorControllerControls';
+import { SpontaneousBreathingControls, VentilationModeSelect, VentilatorControllerControls } from './VentilatorControllerControls';
 import { WaveformPanel } from './WaveformPanel';
 import { runForecastInWorker } from './runForecastInWorker';
 import { SimulationFrameClock } from './simulationFrameClock';
@@ -98,6 +98,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   const plannedTiming = useMemo(() => calculateBreathTiming(session.settings), [session.settings]);
   const pressureMode = session.settings.ventilation?.mode === 'PCV';
   const psv = session.settings.ventilation?.mode === 'PSV';
+  const modeLocked = Boolean(scenario.dyssynchronyAssessment) || session.status === 'failed' || session.status === 'completed';
   const activeMode = session.activeSettings.ventilation?.mode ?? 'VCV';
   const assistControl = Boolean(session.activeSettings.assistControlTrigger);
   const breathing = session.spontaneousBreathing;
@@ -343,35 +344,35 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
       <div className="section-heading settings-heading"><h2 id="ventilator-settings-title">{demonstrator ? 'Ventilator controls' : 'Ventilator settings'}</h2></div>
       {assessedDyssynchrony && !assessment ? <p className="dyssynchrony-settings-lock">Record your assessment to unlock the settings.</p> : null}
       <fieldset className="workspace-settings-fields" aria-label="Adjust ventilator settings" disabled={Boolean(assessedDyssynchrony && !assessment)}>
-        {demonstrator ? <div className="demonstrator-fields demonstrator-ventilator-fields">
-          {!pressureMode && !psv ? <NumericControl label="Tidal volume" value={Math.round(session.settings.tidalVolumeL * 1000)}
-            unit="mL" min={250} max={800} step={10} onChange={(value) => updateSetting({ tidalVolumeL: value / 1000 })} /> : null}
-          {!psv ? <NumericControl label="Respiratory rate" value={session.settings.respiratoryRateBpm}
+        {scenario.ventilatorEquipment ? <label className="ventilator-number ventilation-mode-setting">
+          <span>Ventilation mode</span>
+          <VentilationModeSelect scenario={scenario} settings={session.settings} onChange={updateSetting} disabled={modeLocked} />
+        </label> : null}
+        <div className="settings-list">
+          {!pressureMode && !psv ? <SettingControl label="Tidal volume" value={Number((session.settings.tidalVolumeL * 1000).toPrecision(12))}
+            unit="mL" min={250} max={800} step={10} accent="blue" onChange={(value) => updateSetting({ tidalVolumeL: value / 1000 })} /> : null}
+          {!psv ? <SettingControl label="Respiratory rate" value={session.settings.respiratoryRateBpm}
             unit="/min" min={6} max={35} step={1} onChange={(respiratoryRateBpm) => updateSetting({ respiratoryRateBpm })} /> : null}
-          <NumericControl label="PEEP" value={session.settings.peepCmH2O} unit="cmH₂O"
+          <SettingControl label="PEEP" value={session.settings.peepCmH2O} unit="cmH₂O"
             min={0} max={20} step={1} onChange={(peepCmH2O) => updateSetting({ peepCmH2O })} />
-          <NumericControl label="FiO₂" value={session.settings.fio2Percent} unit="%"
-            min={21} max={100} step={1} onChange={(fio2Percent) => updateSetting({ fio2Percent })} />
+          {demonstrator || session.oxygenation ? <SettingControl label="FiO₂" value={session.settings.fio2Percent} unit="%"
+            min={21} max={100} step={1} accent="blue" onChange={(fio2Percent) => updateSetting({ fio2Percent })} /> : null}
           {!pressureMode && !psv ? <>
-            <NumericControl label="Peak inspiratory flow" value={Math.round(session.settings.inspiratoryFlowLps * 60)}
-              unit="L/min" min={20} max={120} step={1} onChange={(value) => updateSetting({ inspiratoryFlowLps: value / 60 })} />
-            <NumericControl label="Inspiratory pause" value={session.settings.inspiratoryPauseSeconds}
-              unit="s" min={0} max={2} step={0.05} onChange={(inspiratoryPauseSeconds) => updateSetting({ inspiratoryPauseSeconds })} />
+            <SettingControl label="Peak inspiratory flow" value={Number((session.settings.inspiratoryFlowLps * 60).toPrecision(12))}
+              unit="L/min" min={20} max={120} step={demonstrator || scenario.dyssynchronyTraining ? 1 : 5}
+              accent="blue" onChange={(value) => updateSetting({ inspiratoryFlowLps: value / 60 })} />
+            {session.settings.flowPattern !== 'sine' ? <SettingControl label="P-ramp"
+              value={Number(((session.settings.inspiratoryRiseTimeSeconds ?? 0) * 1000).toPrecision(12))} unit="ms" min={0} max={200} step={25}
+              onChange={(value) => updateSetting({ inspiratoryRiseTimeSeconds: value / 1000 })} /> : null}
+            {demonstrator ? <SettingControl label="Inspiratory pause" value={session.settings.inspiratoryPauseSeconds}
+              unit="s" min={0} max={2} step={0.05} onChange={(inspiratoryPauseSeconds) => updateSetting({ inspiratoryPauseSeconds })} /> : null}
           </> : null}
-        </div> : <div className={`settings-list ${pressureMode ? 'settings-list--pressure' : ''}`}>
-          {!pressureMode && !psv ? <SettingControl label="Tidal volume" value={Math.round(session.settings.tidalVolumeL * 1000)} unit="mL" min={250} max={800} step={10} accent="blue" onChange={(value) => updateSetting({ tidalVolumeL: value / 1000 })} /> : null}
-          {!psv ? <SettingControl label="Respiratory rate" value={session.settings.respiratoryRateBpm} unit="/min" min={6} max={35} step={1} accent="teal" onChange={(value) => updateSetting({ respiratoryRateBpm: value })} /> : null}
-          <SettingControl label="PEEP" value={session.settings.peepCmH2O} unit="cmH₂O" min={0} max={20} step={1} accent="teal" onChange={(value) => updateSetting({ peepCmH2O: value })} />
-          {session.oxygenation ? <SettingControl label="FiO₂" value={session.settings.fio2Percent} unit="%" min={21} max={100} step={1} accent="blue" onChange={(value) => updateSetting({ fio2Percent: value })} /> : null}
-          {!pressureMode && !psv ? <SettingControl label="Peak inspiratory flow" value={Math.round(session.settings.inspiratoryFlowLps * 60)} unit="L/min" min={20} max={120} step={scenario.dyssynchronyTraining ? 1 : 5} accent="blue" onChange={(value) => updateSetting({ inspiratoryFlowLps: value / 60 })} /> : null}
-        </div>}
-        <VentilatorControllerControls scenario={scenario} settings={session.settings} onChange={updateSetting} />
+        </div>
+        <VentilatorControllerControls settings={session.settings} onChange={updateSetting} />
         {!pressureMode && !psv ? <FlowPatternControl
           selected={session.settings.flowPattern ?? 'square'}
           active={session.activeSettings.flowPattern ?? 'square'}
-          riseTimeMs={(session.settings.inspiratoryRiseTimeSeconds ?? 0) * 1000}
           onChange={(flowPattern) => updateSetting({ flowPattern })}
-          onRiseTimeChange={(milliseconds) => updateSetting({ inspiratoryRiseTimeSeconds: milliseconds / 1000 })}
         /> : null}
         {!demonstrator ? effortControls : null}
       </fieldset>
@@ -470,7 +471,13 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
         <div className="case-mode"><span className="mode-icon">{activeMode === 'PSV' ? 'PS' : activeMode === 'PCV' ? 'PC' : 'VC'}</span><div>
           <span className="section-kicker">VENTILATION MODE</span>
           <strong>{activeMode === 'PSV' ? 'Pressure support' : (activeMode === 'PCV' ? 'Pressure control' : 'Volume control') + (assistControl ? ' · A/C' : ' · CMV')}</strong>
-        </div></div>
+        </div>
+          {scenario.ventilatorEquipment && !modeLocked ? <>
+            <span aria-hidden="true">⌄</span>
+            <VentilationModeSelect scenario={scenario} settings={session.settings} onChange={updateSetting}
+              disabled={false} label="Change ventilation mode" />
+          </> : null}
+        </div>
       </section>
 
       <SimulationToolbar {...transport} pauseButton={pauseButton} />
@@ -614,7 +621,7 @@ const LiveMonitor = memo(function LiveMonitor({ store, overlays, onOverlay, gasE
         compareExpiration={overlays.regions ? { checked: compareExpiration, onChange: setCompareExpiration } : undefined}
       />
       {compareArterialPressure ? null : arterial}
-      {monitor.oxygenation && !hidePatientMonitor ? <OxygenationPanel oxygenation={monitor.oxygenation} /> : null}
+      {monitor.oxygenation && !hidePatientMonitor ? <OxygenationPanel oxygenation={monitor.oxygenation} pleth={monitor.cardiovascular?.pleth ?? []} /> : null}
     </>
   );
 });
@@ -637,7 +644,7 @@ function PatientMonitor({ store, heartRate, gas, bloodGasControls }: {
     </dl>
     {bloodGasControls ? <div className="demonstrator-panel">{bloodGasControls}</div> : null}
     {cardiovascular ? <CirculationPanel circulation={cardiovascular} oxygenDeliveryMlPerMinute={oxygenation?.oxygenDeliveryMlPerMinute} /> : null}
-    {oxygenation ? <OxygenationPanel oxygenation={oxygenation} /> : null}
+    {oxygenation ? <OxygenationPanel oxygenation={oxygenation} pleth={cardiovascular?.pleth ?? []} /> : null}
     {gas ? <MemoCo2Trend gas={gas} arterial={Boolean(oxygenation)} /> : null}
     {!oxygenation ? <p className="regional-note">SpO₂ and ABG are unavailable with this patient setup.</p> : null}
   </section>;

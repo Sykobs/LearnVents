@@ -1,6 +1,8 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { useRef, type CSSProperties, type PointerEvent } from 'react';
 import type { SimulationScenario, VentilatorSettings } from '../domain';
 import { alarmPairs, alarmThreshold, highAirwayPressureLimit, supportedAlarmPairs } from '../engine/alarmLimits';
+
+import { NumericStepper, useVerticalDrag } from './SettingControl';
 
 type LimitField = {
   name: string;
@@ -16,33 +18,10 @@ const round = (value: number) => Math.round(value * 10) / 10;
 const clamp = (value: number, { min, max }: LimitField) => Math.max(min, Math.min(max, value));
 
 function LimitInput({ field, unit }: { field: LimitField; unit: string }) {
-  const id = useId();
-  const [draft, setDraft] = useState<string | null>(null);
-  const [invalid, setInvalid] = useState(false);
-  const nudge = (delta: number) => {
-    setInvalid(false);
-    field.change(clamp(round(field.value + delta), field));
-  };
   return <div className="alarm-limit-entry">
-    <label htmlFor={id}>{field.handle === 'single' ? 'Limit' : field.handle === 'low' ? 'Low limit' : 'High limit'}</label>
-    <div className="alarm-limit-number">
-      <input id={id} type="number" inputMode="decimal" step="any" min={field.min} max={field.max}
-        aria-label={field.name + ' in ' + unit} aria-invalid={invalid || undefined} aria-describedby={invalid ? id + '-error' : undefined}
-        value={draft ?? field.value} onChange={(event) => { setDraft(event.currentTarget.value); setInvalid(false); }}
-        onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
-        onBlur={(event) => {
-          const value = round(event.currentTarget.valueAsNumber);
-          setDraft(null);
-          const valid = Number.isFinite(value) && value >= field.min && value <= field.max;
-          setInvalid(!valid);
-          if (valid && value !== field.value) field.change(value);
-        }} />
-      <div className="alarm-limit-arrows">
-        <button type="button" aria-label={'Increase ' + field.name} disabled={field.value >= field.max} onClick={() => nudge(1)}>▴</button>
-        <button type="button" aria-label={'Decrease ' + field.name} disabled={field.value <= field.min} onClick={() => nudge(-1)}>▾</button>
-      </div>
-    </div>
-    {invalid ? <p className="numeric-error" id={id + '-error'} role="alert">Enter a value from {field.min} to {field.max}.</p> : null}
+    <span>{field.handle === 'single' ? 'Limit' : field.handle === 'low' ? 'Low limit' : 'High limit'}</span>
+    <NumericStepper label={field.name} inputLabel={field.name + ' in ' + unit} unit={unit}
+      value={field.value} min={field.min} max={field.max} step={1} onChange={(value) => field.change(round(value))} />
   </div>;
 }
 
@@ -50,39 +29,21 @@ function AlarmScale({ title, unit, minimum = 0, maximum, fields }: {
   title: string; unit: string; minimum?: number; maximum: number; fields: readonly LimitField[];
 }) {
   const track = useRef<HTMLDivElement>(null);
-  const drag = useRef<AbortController | null>(null);
-  useEffect(() => () => drag.current?.abort(), []);
+  const drag = useVerticalDrag();
   const position = (value: number) => 100 * (value - minimum) / Math.max(0.1, maximum - minimum);
   const railStyle = {
     '--alarm-band-start': position(fields.length === 2 ? fields[1].value : minimum) + '%',
     '--alarm-band-end': position(fields[0].value) + '%',
   } as CSSProperties;
   const beginDrag = (event: PointerEvent<HTMLButtonElement>, field: LimitField) => {
-    const window = event.currentTarget.ownerDocument.defaultView;
-    if (event.button !== 0 || !track.current || !window) return;
-    event.preventDefault();
-    event.currentTarget.focus({ preventScroll: true });
-    drag.current?.abort();
-    const controller = new AbortController();
-    drag.current = controller;
-    const { signal } = controller;
-    const pointer = event.pointerId;
-    const bounds = track.current.getBoundingClientRect();
+    if (!track.current) return;
     let last = field.value;
-    const stop = (next: globalThis.PointerEvent) => {
-      if (pointer === next.pointerId) controller.abort();
-    };
-    window.addEventListener('pointermove', (next) => {
-      if (pointer !== next.pointerId) return;
-      const fraction = (bounds.bottom - next.clientY) / bounds.height;
+    drag(event, track.current, 0, (fraction) => {
       const value = clamp(round(minimum + fraction * (maximum - minimum)), field);
       if (value === last) return;
       last = value;
       field.change(value);
-    }, { signal });
-    window.addEventListener('pointerup', stop, { signal });
-    window.addEventListener('pointercancel', stop, { signal });
-    window.addEventListener('blur', () => controller.abort(), { signal });
+    });
   };
   return <fieldset className="alarm-scale">
     <legend>{title} <small>{unit}</small></legend>

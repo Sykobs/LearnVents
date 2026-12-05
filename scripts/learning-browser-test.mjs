@@ -207,9 +207,37 @@ try {
   await waitFor(popup(3, 'dialog[open] #abg-dialog-title'));
   await evaluate(popup(3, 'dialog[open] button') + '.click()');
 
-  const peep = '[...window.testPopups[1].document.querySelectorAll("label")].find(label => label.textContent.trim().startsWith("PEEP")).querySelector("input")';
+  await waitFor(popup(3, '.oxygenation-panel [aria-label="Simulated pulse oximetry pleth waveform"] path') + '?.getAttribute("d").includes("L")');
+  const mode = popup(1, 'select[aria-label="Ventilation mode"]');
+  assert.equal(await evaluate('window.testPopups[1].document.querySelector(".workspace-settings-fields").firstElementChild.querySelector("select")?.ariaLabel'), 'Ventilation mode');
+  const setMode = (value) => evaluate(`(() => {
+    const control = ${mode};
+    control.value = ${JSON.stringify(value)};
+    control.dispatchEvent(new control.ownerDocument.defaultView.Event('change', { bubbles: true }));
+  })()`);
+  const ramp = popup(1, 'input[aria-label="P-ramp slider"]');
+  await waitFor(ramp + '?.value === "50"');
+  await evaluate(`(() => {
+    const control = document.querySelector('.case-mode select');
+    control.value = 'PCV';
+    control.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await waitFor(ramp + '?.value === "0.15"');
+  assert.equal(await evaluate('Boolean(' + popup(1, 'input[aria-label="Inspiratory time slider"]') + ')'), true);
+  await setMode('PSV');
+  await waitFor(popup(1, 'input[aria-label="Expiratory trigger (ETS) slider"]'));
+  assert.equal(await evaluate('Boolean(' + popup(1, 'input[aria-label="Backup respiratory rate slider"]') + ')'), true);
+  await setMode('VCV');
+  await waitFor(ramp + '?.value === "50"');
+
+  const peep = popup(1, 'input[aria-label="PEEP"]');
+  const peepSlider = popup(1, 'input[aria-label="PEEP slider"]');
+  await evaluate(popup(1, 'button[aria-label="Increase PEEP"]') + '.click()');
+  await waitFor(peep + '.value === "6" && ' + peepSlider + '.value === "6"');
+  await evaluate(popup(1, 'button[aria-label="Decrease PEEP"]') + '.click()');
+  await waitFor(peep + '.value === "5" && ' + peepSlider + '.value === "5"');
   await evaluate('(() => { const input = ' + peep + "; const win = input.ownerDocument.defaultView; input.focus(); Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set.call(input, '7'); input.dispatchEvent(new win.Event('input', { bubbles: true })); input.blur(); })()");
-  await waitFor(peep + '.value === "7"');
+  await waitFor(peep + '.value === "7" && ' + peepSlider + '.value === "7"');
   await evaluate('(() => { const select = ' + popup(0, '.demonstrator-patient select') + '; select.value = "recruitable"; select.dispatchEvent(new Event("change", { bubbles: true })); })()');
   await waitFor('window.testPopups[0].document.querySelectorAll(".demonstrator-region").length === 2');
   await evaluate(popup(0, '.demonstrator-apply button') + '.click()');

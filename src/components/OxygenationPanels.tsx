@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { ArterialBloodGas, OxygenationState } from '../domain';
+import type { ArterialBloodGas, CardiovascularState, OxygenationState } from '../domain';
 import { pathFor } from './waveformChart';
 
 export interface BloodGasSample {
@@ -52,31 +52,30 @@ export function BloodGasDialog({ sample, previous, onClose }: {
 }
 
 const identity = (value: number) => value;
-const windowSeconds = 120;
 
-export function OxygenationPanel({ oxygenation }: { oxygenation: OxygenationState }) {
-  const end = oxygenation.trend.at(-1)?.timeSeconds ?? 0;
-  const points = oxygenation.trend.filter((point) => point.timeSeconds >= end - windowSeconds);
-  const trough = points.reduce((lowest, point) => point.value === null ? lowest : Math.min(lowest, point.value), 90);
-  const low = Math.max(0, Math.floor((trough - 3) / 5) * 5);
-  const path = pathFor(points, identity, low, 100, end, 'linear', windowSeconds);
+export function OxygenationPanel({ oxygenation, pleth }: {
+  oxygenation: OxygenationState; pleth: CardiovascularState['pleth'];
+}) {
+  const saturation = oxygenation.spO2Percent;
+  const end = pleth.at(-1)?.timeSeconds ?? 0;
+  const hasSignal = saturation !== null && pleth.length > 1;
+  const path = hasSignal ? pathFor(pleth, identity, 0, 1.4, end) : '';
   return (
     <section className="waveforms-panel oxygenation-panel" aria-labelledby="spo2-title">
       <div className="section-heading wave-heading">
-        <h2 id="spo2-title">SpO₂</h2>
-        <div className="co2-trend-value">Simulated saturation <strong>
-          {oxygenation.spO2Percent === null ? 'No signal' : `${oxygenation.spO2Percent.toFixed(1)}%`}
+        <h2 id="spo2-title">SpO₂ pleth</h2>
+        <div className="co2-trend-value">SpO₂ <strong>
+          {saturation === null ? 'No signal' : saturation.toFixed(1) + '%'}
         </strong></div>
       </div>
       <div className="wave-chart">
-        <div className="y-labels"><span>100%</span><span>{low}%</span></div>
         <div className="chart-grid">
-          <svg viewBox="0 0 540 110" preserveAspectRatio="none" role="img" aria-label="Simulated oxygen saturation trend">
+          {hasSignal ? <svg viewBox="0 0 540 110" preserveAspectRatio="none" role="img" aria-label="Simulated pulse oximetry pleth waveform">
             <path d={path} stroke="var(--sky)" />
-          </svg>
+          </svg> : <span className="chart-empty">{saturation === null ? 'No pulse oximetry signal' : 'Waiting for pulse samples'}</span>}
         </div>
       </div>
-      <div className="x-labels"><span>oldest</span><span>2 min rolling window</span><span>now</span></div>
+      <div className="x-labels pleth-time"><span>oldest</span><span>10 s rolling window</span><span>now</span></div>
     </section>
   );
 }

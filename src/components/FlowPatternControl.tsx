@@ -12,13 +12,11 @@ const previewPaths = Object.fromEntries(FLOW_PATTERNS.map((pattern) => {
 interface Props {
   selected: FlowPattern;
   active: FlowPattern;
-  riseTimeMs: number;
   onChange: (pattern: FlowPattern) => void;
-  onRiseTimeChange: (milliseconds: number) => void;
 }
 
 export function FlowPatternControl({
-  selected, active, riseTimeMs, onChange, onRiseTimeChange,
+  selected, active, onChange,
 }: Props) {
   return (
     <fieldset className="flow-pattern-control">
@@ -38,15 +36,7 @@ export function FlowPatternControl({
           </label>
         ))}
       </div>
-      {selected === 'sine' ? <p className="flow-pattern-summary">The sine profile rises to peak over the first half of inspiration.</p> : (
-        <label className="flow-rise-control">
-          <span>Inspiratory rise time</span>
-          <select value={riseTimeMs} onChange={(event) => onRiseTimeChange(Number(event.currentTarget.value))}>
-            <option value={0}>0 ms (immediate)</option>
-            {[25, 50, 75, 100, 150, 200].map((time) => <option key={time} value={time}>{time} ms</option>)}
-          </select>
-        </label>
-      )}
+      {selected === 'sine' ? <p className="flow-pattern-summary">The sine profile rises to peak over the first half of inspiration.</p> : null}
       {selected !== active ? <p className="flow-pattern-summary"><span className="pending-indicator">Active pattern: {FLOW_PATTERN_LABELS[active]}</span></p> : null}
     </fieldset>
   );
