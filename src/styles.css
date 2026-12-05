@@ -108,7 +108,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 }
 @media (max-width: 580px) {
   .catalogue-navigation { gap: .35rem; }
-  .catalogue-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; margin-bottom: 0; }
+  .catalogue-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; margin-bottom: 0; }
   .catalogue-tabs button { font-size: .85rem; padding-inline: .25rem; }
   .catalogue-grid { grid-template-columns: minmax(0, 1fr); }
   .scenario-card { min-height: 0; }

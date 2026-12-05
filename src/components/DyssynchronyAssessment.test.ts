@@ -56,7 +56,7 @@ it('addresses the nurse directly in Bed 2 and offers no skip in the Bed 4 briefi
   const [, second, , fourth] = dyssynchronyEncounters;
   const briefing = (encounter: typeof fourth) =>
     renderToStaticMarkup(createElement(DyssynchronyBriefing, { encounter, onBegin() {}, onBack() {} }));
-  expect(briefing(second)).toContain('You have noticed closely spaced inflations.');
+  expect(briefing(second)).toContain('You have noticed closely spaced inspirations.');
   expect(briefing(fourth)).toContain('Bed 4');
   expect(briefing(fourth)).not.toMatch(/Skip|See assessment results/);
 });

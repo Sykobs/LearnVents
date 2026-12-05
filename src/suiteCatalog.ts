@@ -13,7 +13,7 @@ export interface CatalogueCard {
 
 export const demonstratorCard = {
   id: 'demonstrator',
-  title: 'Sandbox',
+  title: 'Demonstrator Model',
   graphic: 'demonstrator',
   description: 'Build a patient model and demonstrate how ventilator changes affect physiology.',
 } satisfies CatalogueCard;
@@ -70,5 +70,5 @@ export const sandboxCards = [
 export const catalogueSections: readonly { suite: ScenarioSuite; title: string; subtitle: string; cards: readonly CatalogueCard[] }[] = [
   { suite: 'tutorial', title: 'Quizzes', subtitle: 'Practise with guided waveform exercises.', cards: tutorialCards },
   { suite: 'assessed', title: 'Assessed Simulations', subtitle: 'Manage a case and review your decisions.', cards: assessedCards },
-  { suite: 'sandbox', title: 'Focused Simulations', subtitle: 'Explore individual ventilation concepts.', cards: sandboxCards },
+  { suite: 'sandbox', title: 'Sandbox', subtitle: 'Explore focused simulations or build your own patient model.', cards: sandboxCards },
 ];

@@ -4,11 +4,6 @@ import { demonstratorPath, scenarioPath } from '../siteRoutes';
 import { catalogueSections, demonstratorCard, difficulties, type CatalogueCard, type Difficulty } from '../suiteCatalog';
 import { ScenarioCardIcon } from './ScenarioCardIcon';
 
-const tabsData = [...catalogueSections, {
-  suite: 'demonstrator' as const, title: 'Sandbox', subtitle: 'Build and explore your own patient model.',
-  cards: [demonstratorCard] as readonly CatalogueCard[],
-}];
-
 function ScenarioCard({ card, href }: { card: CatalogueCard; href: string }) {
   return <a className="scenario-card" href={href}>
     <ScenarioCardIcon scenarioId={card.graphic} />
@@ -22,18 +17,19 @@ function ScenarioCard({ card, href }: { card: CatalogueCard; href: string }) {
 }
 
 export function ScenarioSelection() {
-  const [activeSuite, setActiveSuite] = useState<(typeof tabsData)[number]['suite']>('tutorial');
+  const [activeSuite, setActiveSuite] = useState<(typeof catalogueSections)[number]['suite']>('tutorial');
   const [difficulty, setDifficulty] = useState<Difficulty | ''>('');
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const difficultyControl = useRef<HTMLSelectElement>(null);
-  const activeSection = tabsData.find(({ suite }) => suite === activeSuite)!;
+  const activeSection = catalogueSections.find(({ suite }) => suite === activeSuite)!;
+  const cards: readonly CatalogueCard[] = activeSuite === 'sandbox' ? [demonstratorCard, ...activeSection.cards] : activeSection.cards;
   const canFilter = activeSection.cards.some((card) => card.difficulty);
   const visibleCards = canFilter && difficulty
-    ? activeSection.cards.filter((card) => card.difficulty === difficulty)
-    : activeSection.cards;
+    ? cards.filter((card) => card.difficulty === difficulty)
+    : cards;
 
   function moveTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const count = tabsData.length;
+    const count = catalogueSections.length;
     let next: number;
     switch (event.key) {
       case 'ArrowRight': next = (index + 1) % count; break;
@@ -43,7 +39,7 @@ export function ScenarioSelection() {
       default: return;
     }
     event.preventDefault();
-    setActiveSuite(tabsData[next].suite);
+    setActiveSuite(catalogueSections[next].suite);
     tabs.current[next]?.focus();
   }
 
@@ -58,11 +54,11 @@ export function ScenarioSelection() {
       <h1>LearnVents</h1>
       <nav className="catalogue-navigation" aria-label="Simulation catalogue">
         <div className="catalogue-tabs" role="tablist" aria-label="Categories">
-          {tabsData.map(({ suite, title, cards }, index) =>
+          {catalogueSections.map(({ suite, title, cards }, index) =>
             <button ref={(tab) => { tabs.current[index] = tab; }} key={suite} type="button" role="tab" id={suite + '-tab'}
               aria-controls={suite + '-catalogue'} aria-selected={activeSuite === suite} tabIndex={activeSuite === suite ? 0 : -1}
               onClick={() => setActiveSuite(suite)} onKeyDown={(event) => moveTab(event, index)}>
-              {title} <span className="catalogue-count">({cards.length})</span>
+              {title} <span className="catalogue-count">({cards.length + (suite === 'sandbox' ? 1 : 0)})</span>
             </button>)}
         </div>
         {canFilter ? <label className="catalogue-filter">
@@ -73,7 +69,7 @@ export function ScenarioSelection() {
           </select>
         </label> : null}
       </nav>
-      {tabsData.map(({ suite, subtitle }) =>
+      {catalogueSections.map(({ suite, subtitle }) =>
         <section className="catalogue-panel" key={suite} role="tabpanel" id={suite + '-catalogue'}
           aria-labelledby={suite + '-tab'} hidden={activeSuite !== suite} tabIndex={0}>
           {activeSuite === suite ? <>
@@ -83,7 +79,7 @@ export function ScenarioSelection() {
             </span>
             {visibleCards.length ? <ul className="catalogue-grid">
               {visibleCards.map((card) => <li key={card.id}>
-                <ScenarioCard card={card} href={suite === 'demonstrator' ? demonstratorPath : scenarioPath(suite, card.id)} />
+                <ScenarioCard card={card} href={card === demonstratorCard ? demonstratorPath : scenarioPath(suite, card.id)} />
               </li>)}
             </ul> : <div className="catalogue-empty">
               <p>No results at {difficulty.toLowerCase()} difficulty.</p>

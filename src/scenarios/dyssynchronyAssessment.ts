@@ -14,7 +14,7 @@ export const patternLabels: Record<DyssynchronyPattern, string> = {
 
 export const waveformClues: Record<WaveformClue, string> = {
   'inspiratory-dip': 'Airway pressure dips during inspiration while set flow continues.',
-  'paired-inflations': 'Two inflations follow close together with little exhalation between them.',
+  'paired-inflations': 'Two inspirations follow close together with little exhalation between them.',
   'missed-deflection': 'A pressure or flow deflection during expiration does not trigger an inspiratory cycle.',
   'pulse-linked': 'Small, regularly spaced deflections precede extra breaths and match the pulse interval.',
 };
@@ -75,11 +75,11 @@ export const dyssynchronyEncounters: readonly DyssynchronyEncounter[] = [
   },
   {
     label: 'Bed 2',
-    handover: 'An intubated patient was switched to pressure support. You have noticed closely spaced inflations.',
+    handover: 'An intubated patient was switched to pressure support. You have noticed closely spaced inspirations.',
     scenario: forAssessment(double, 'dyssynchrony-assessment-bed-2'),
     patterns: ['double-trigger'],
     clues: ['paired-inflations'],
-    explanation: 'Pressure support cycled to expiration while the same inspiratory effort was still active. The continuing effort triggered another inflation. The first breath had only partly emptied.',
+    explanation: 'Pressure support cycled to expiration while the same inspiratory effort was still active. The continuing effort triggered another inspiration. The first breath had only partly emptied.',
   },
   {
     label: 'Bed 3',
