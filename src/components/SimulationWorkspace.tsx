@@ -1,3 +1,5 @@
+import { useTourActivity } from './useTourActivity';
+import { useTour } from './tourContext';
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import brandIcon from '../assets/learnvents.svg';
@@ -111,6 +113,8 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   const windowManager = demonstrator?.windows ?? standaloneWindows;
   const popupWindows = windowManager.windows;
   const alarmWindow = popupWindows.alarms;
+  const { report, settingsChanged, referencePeep, activePeep, initialOxygen, activeOxygen, oxygenChanged, repaired } =
+    useTourActivity(session, windowManager, Boolean(panelDetails.ventilatorLoops?.reference), alarmSettingsInline, showBreathingMarkers, overlays);
   const visible = useRef({ loops: true, regions: true });
 
   const refreshMonitor = useCallback(() => {
@@ -241,12 +245,13 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
     refreshMonitor();
   }, [refreshMonitor]);
 
-  const freezeLoop = useCallback(() => { engine.freezeLoopReference(); refreshSession(true); }, [engine, refreshSession]);
-  const clearLoop = useCallback(() => { engine.clearLoopReference(); refreshSession(true); }, [engine, refreshSession]);
+  const freezeLoop = useCallback(() => { referencePeep.current = activePeep; engine.freezeLoopReference(); refreshSession(true); }, [engine, activePeep, refreshSession]);
+  const clearLoop = useCallback(() => { engine.clearLoopReference(); report?.('clear'); refreshSession(true); }, [engine, refreshSession, report]);
 
   const updateSetting = (changes: Partial<VentilatorSettings>, setError = setSettingsError) => {
     try {
       engine.updateSettings(changes);
+      settingsChanged(changes, setError === setAlarmSettingsError);
       refreshSession();
       setError(null);
     } catch (error) {
@@ -258,6 +263,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
     const setError = demonstrator ? setEffortError : setSettingsError;
     try {
       engine.updateSpontaneousBreathing(changes);
+      if ((changes.inspiratoryEffortCmH2O ?? 0) > 0) report?.('effort');
       refreshSession();
       setError(null);
     } catch (error) {
@@ -269,19 +275,25 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
     if (briefingOpen) return;
     setReducedPace(false);
     engine.start();
+    if (engine.status === 'running') report?.(session.status === 'paused' ? 'resume' : 'start');
     refreshSession();
   };
   const beginSimulation = () => {
+    report?.('brief-start');
+    if (session.status === 'paused') report?.('brief-resume');
     focusPauseAfterBriefing.current = true;
     setBriefingOpen(false);
     setReducedPace(false);
     engine.start();
     refreshSession();
   };
-  const pause = () => { engine.pause(); refreshSession(); };
+  const pause = () => { engine.pause(); if (engine.status === 'paused') report?.('pause'); refreshSession(); };
   const drawBloodGas = () => {
     const result = engine.drawArterialBloodGas();
     if (!result) return;
+    report?.('abg');
+    if (!bloodGases.length) initialOxygen.current = activeOxygen;
+    if (oxygenChanged && bloodGases.length && result.timeSeconds > bloodGases[0].timeSeconds) report?.('abg-two');
     const sample = { id: bloodGases.length + 1, ...result };
     setBloodGases((previous) => [...previous, sample]);
     setOpenBloodGas(sample);
@@ -289,6 +301,10 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
   };
   const reset = () => {
     engine.reset();
+    repaired.current = false;
+    initialOxygen.current = null;
+    referencePeep.current = null;
+    if (session.status !== 'ready') report?.('reset');
     setAssessment(null);
     openingObservation.current = null;
     setEffortError(null);
@@ -333,7 +349,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
       <button type="button" className="button button-secondary" disabled={!session.oxygenation.arterial} onClick={drawBloodGas}>Draw ABG</button>
       <ul className="abg-history" aria-label="Past ABGs">
         {bloodGases.slice().reverse().map((sample) => <li key={sample.id}>
-          <button type="button" className="button button-secondary" onClick={() => setOpenBloodGas(sample)}>
+          <button type="button" className="button button-secondary" onClick={() => { setOpenBloodGas(sample); if (sample.timeSeconds < bloodGases[bloodGases.length - 1].timeSeconds) report?.('history'); }}>
             <span>ABG {sample.id}</span><span>{formatSampleTime(sample.timeSeconds)}</span>
           </button>
         </li>)}
@@ -407,10 +423,10 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
       <EquipmentAlarmPanel key={session.status === 'ready' ? 'alarms-ready' : 'alarms-started'} session={session}
         gasSafety={scenario.gasExchange?.safety} settingsAction={
           <button type="button" className="button button-secondary"
-            aria-label={alarmWindow ? 'Focus alarm settings' : alarmSettingsInline ? 'Hide alarm settings' : 'Pop out alarm settings'}
+            aria-label={alarmWindow ? 'Focus alarm settings' : alarmSettingsInline ? 'Hide alarm settings' : report ? 'Open alarm settings' : 'Pop out alarm settings'}
             onClick={(event) => {
               if (alarmSettingsInline) setAlarmSettingsInline(false);
-              else if (!windowManager.open('alarms', event.currentTarget.ownerDocument.defaultView ?? window)) {
+              else if (report || !windowManager.open('alarms', event.currentTarget.ownerDocument.defaultView ?? window)) {
                 setAlarmSettingsInline(true);
               }
             }}>
@@ -419,13 +435,17 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
         onAcknowledge={() => { engine.acknowledgeEquipmentAlarms(); refreshSession(); }} />
       {alarmSettingsInline && !alarmWindow ? <section className="equipment-alarm-panel" aria-labelledby="inline-alarm-settings">
         <h2 id="inline-alarm-settings">Alarm settings</h2>
-        <p role="status">The pop-out was blocked. Adjust alarm limits here.</p>
+        <p role="status">{report ? "The tour keeps alarm limits here so you can follow the instructions." : "The pop-out was blocked. Adjust alarm limits here."}</p>
         {alarmSettings}
       </section> : null}
       {scenario.equipmentFaults ? (
         <EquipmentAssessment key={session.status === 'ready' ? 'equipment-ready' : 'equipment-active'}
-          assess={(kind) => engine.assessEquipment(kind)}
-          intervene={(action) => { engine.interveneOnEquipment(action); refreshSession(); }}
+          assess={(kind) => {
+            const finding = engine.assessEquipment(kind);
+            if (finding && kind === 'circuit') report?.(repaired.current ? 'recheck' : 'inspect');
+            return finding;
+          }}
+          intervene={(action) => { engine.interveneOnEquipment(action); if (action === 'reconnect') { repaired.current = true; report?.('repair'); } refreshSession(); }}
           disabled={session.status === 'failed' || session.status === 'completed'} />
       ) : null}
       {session.preloadAssessment && (session.status === 'running' || session.status === 'paused') ? <PreloadBedsidePanel
@@ -446,6 +466,8 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
     onInspiratoryHold: requestInspiratoryHold, onExpiratoryHold: requestExpiratoryHold,
     hideHolds: Boolean(assessedDyssynchrony),
     onViewBriefing: assessed || assessedDyssynchrony ? () => {
+      report?.('brief-open');
+      if (session.status === 'running') report?.('brief-paused');
       pause();
       setBriefingOpen(true);
     } : undefined,
@@ -502,7 +524,7 @@ export function SimulationWorkspace({ scenario, onBack, hasNextScenario, onNextS
           {ventilatorView}
         </div>}
 
-        <Diagnostics>
+        <Diagnostics {...(report ? { onToggle: (event: React.SyntheticEvent<HTMLDetailsElement>) => { if (event.currentTarget.open && event.target === event.currentTarget) report('diagnostics'); } } : {})}>
           {demonstrator ? <summary className="sandbox-diagnostics-summary">Measurements, loops and model details</summary> : null}
           <MemoMeasurements
             measurements={session.measurements}
@@ -585,6 +607,7 @@ const LiveMonitor = memo(function LiveMonitor({ store, overlays, onOverlay, gasE
   onShowBreathingMarkers: (show: boolean) => void;
 }) {
   const monitor = useSyncExternalStore(store.subscribe, store.read, store.read);
+  const report = useTour()?.report;
   const [compareExpiration, setCompareExpiration] = useState(false);
   const pressureControl = monitor.activeSettings.ventilation && monitor.activeSettings.ventilation.mode !== 'VCV';
   const arterial = monitor.cardiovascular && !hidePatientMonitor ? <CirculationPanel circulation={monitor.cardiovascular}
@@ -624,7 +647,7 @@ const LiveMonitor = memo(function LiveMonitor({ store, overlays, onOverlay, gasE
         physicsOverlay={overlays.physics ? { circuit: monitor.circuitTraces, regions: monitor.regions ?? [] } : undefined}
         physicsToggle={hasPhysics && !assessed ? { checked: overlays.physics, onChange: (checked) => onOverlay('physics', checked) } : undefined}
         regionalToggle={hasRegions && !assessed ? { checked: overlays.regions, onChange: (checked) => onOverlay('regions', checked) } : undefined}
-        compareExpiration={overlays.regions ? { checked: compareExpiration, onChange: setCompareExpiration } : undefined}
+        compareExpiration={overlays.regions ? { checked: compareExpiration, onChange: (checked) => { setCompareExpiration(checked); if (checked) report?.('compare'); } } : undefined}
       />
       {compareArterialPressure ? null : arterial}
       {monitor.oxygenation && !hidePatientMonitor ? <OxygenationPanel oxygenation={monitor.oxygenation} pleth={monitor.cardiovascular?.pleth ?? []} /> : null}

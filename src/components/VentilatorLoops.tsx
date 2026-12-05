@@ -168,9 +168,12 @@ function LoopChart({ metric, axes, current, layers, traceColor, title, chartId =
   );
 }
 
+import { useTour } from './tourContext';
+
 export function VentilatorLoops({ history, compartments, onFreeze, onClear }: {
   history: VentilatorLoopHistory; compartments: readonly LungCompartment[]; onFreeze: () => void; onClear: () => void;
 }) {
+  const tour = useTour();
   const [absolute, setAbsolute] = useState(false);
   const [showPrevious, setShowPrevious] = useState(false);
   const [showRegions, setShowRegions] = useState(false);
@@ -213,7 +216,7 @@ export function VentilatorLoops({ history, compartments, onFreeze, onClear }: {
           </select>
         </label>
         <label className="regional-toggle"><input type="checkbox" checked={showPrevious} onChange={(event) => setShowPrevious(event.currentTarget.checked)} /> Show previous breath</label>
-        {absolute ? <label className="regional-toggle"><input type="checkbox" checked={showRegions} onChange={(event) => setShowRegions(event.currentTarget.checked)} /> Show regional loop overlays</label> : null}
+        {absolute ? <label className="regional-toggle"><input type="checkbox" checked={showRegions} onChange={(event) => { setShowRegions(event.currentTarget.checked); if (event.currentTarget.checked) tour?.report('loop-regions'); }} /> Show regional loop overlays</label> : null}
         <button className="button button-secondary" type="button" disabled={!previous} onClick={onFreeze}>Freeze reference loop</button>
         <button className="button button-secondary" type="button" disabled={!reference} onClick={onClear}>Clear reference loop</button>
       </div>

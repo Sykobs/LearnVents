@@ -10,7 +10,7 @@ const server = await createServer({ configFile: false, appType: 'custom',
   server: { middlewareMode: true, ws: false }, optimizeDeps: { noDiscovery: true, include: [] } });
 
 try {
-  const { demonstratorPath, libraryPath, scenarioPath } = await server.ssrLoadModule('/src/siteRoutes.ts');
+  const { tourPath, demonstratorPath, libraryPath, scenarioPath } = await server.ssrLoadModule('/src/siteRoutes.ts');
   const { catalogueSections, assessedCards, sandboxCards, tutorialCards, demonstratorCard } = await server.ssrLoadModule('/src/suiteCatalog.ts');
   const { assessedCases } = await server.ssrLoadModule('/src/scenarios/assessedCases.ts');
   const { sandboxModels } = await server.ssrLoadModule('/src/scenarios/sandboxes.ts');
@@ -46,6 +46,7 @@ try {
   }
   for (const { id } of demonstratorPresets) createDemonstrator(demonstratorPreset(id));
   const routes = [
+    [tourPath, 'Simulator tour - LearnVents'],
     [libraryPath, 'LearnVents — ICU ventilator simulation'],
     [demonstratorPath, demonstratorCard.title + ' - LearnVents'],
     ...catalogueSections.flatMap(({ suite, cards }) => cards.map(({ id, title }) => [scenarioPath(suite, id), title + ' - LearnVents'])),

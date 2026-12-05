@@ -120,7 +120,7 @@ export function SandboxPanels({ manager, content, transport }: {
       {panelIds.map((id) => {
         const detached = windows[id];
         const inlineSettings = id === 'patient' || id === 'controls';
-        return <div className="sandbox-launch-card" key={id}>
+        return <div className="sandbox-launch-card" data-panel={id} key={id}>
           <h2>{panels[id].title}</h2>
           <p>{panels[id].description}</p>
           <div className="sandbox-launch-actions">

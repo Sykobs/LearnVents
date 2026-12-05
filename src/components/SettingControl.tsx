@@ -104,7 +104,7 @@ export function SettingControl({ label, value, unit, min, max, step, accent = 't
     event.preventDefault();
     apply(next);
   };
-  return <div className={`setting-control accent-${accent}`}>
+  return <div data-setting={label} className={`setting-control accent-${accent}`}>
     <span className="setting-topline">{label} <small>{unit}</small></span>
     <input className="setting-slider" aria-label={label + ' slider'} aria-orientation="vertical"
       aria-valuetext={value + ' ' + unit} type="range" min={rangeMin} max={rangeMax} step="any" value={value}

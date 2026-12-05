@@ -1,3 +1,4 @@
+import { checkTour } from './tour-browser-checks.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -288,6 +289,7 @@ try {
   await waitFor('document.querySelector("#tutorial-tab[aria-selected=true]")');
   const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
   assert.equal(targets.some(target => target.title.endsWith('LearnVents Sandbox')), false);
+  await checkTour({ command, origin, evaluate, until, click, waitFor });
   await command('Browser.close');
   console.log('Catalogue, tutorial, assessed briefing and Sandbox pop-out checks passed.');
 } finally {

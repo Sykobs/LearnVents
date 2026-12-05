@@ -1,11 +1,12 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
+import './tour.css';
 import brandIcon from '../assets/learnccrn.svg';
-import { demonstratorPath, scenarioPath } from '../siteRoutes';
+import { tourPath, demonstratorPath, scenarioPath } from '../siteRoutes';
 import { catalogueSections, demonstratorCard, difficulties, type CatalogueCard, type Difficulty } from '../suiteCatalog';
 import { ScenarioCardIcon } from './ScenarioCardIcon';
 
-function ScenarioCard({ card, href }: { card: CatalogueCard; href: string }) {
-  return <a className="scenario-card" href={href}>
+function ScenarioCard({ card, href, preview }: { card: CatalogueCard; href: string; preview?: () => void }) {
+  const copy = <>
     <ScenarioCardIcon scenarioId={card.graphic} />
     <span className="scenario-card-arrow" aria-hidden="true">→</span>
     <div className="scenario-card-copy">
@@ -13,10 +14,11 @@ function ScenarioCard({ card, href }: { card: CatalogueCard; href: string }) {
       <h2>{card.title}</h2>
       <p>{card.description}</p>
     </div>
-  </a>;
+  </>;
+  return preview ? <button className="scenario-card" type="button" onClick={preview}>{copy}</button> : <a className="scenario-card" href={href}>{copy}</a>;
 }
 
-export function ScenarioSelection() {
+export function ScenarioSelection({ preview, filtered }: { preview?: (suite: 'tutorial' | 'assessed' | 'sandbox', card: CatalogueCard) => void; filtered?: () => void }) {
   const [activeSuite, setActiveSuite] = useState<(typeof catalogueSections)[number]['suite']>('tutorial');
   const [difficulty, setDifficulty] = useState<Difficulty | ''>('');
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -51,7 +53,9 @@ export function ScenarioSelection() {
       </a>
     </header>
     <div className="selection-content">
-      <h1>LearnVents</h1>
+      <div className="tour-entry"><h1>LearnVents</h1>
+        {!preview && <a className="button button-secondary" href={tourPath}>Take the simulator tour →</a>}
+      </div>
       <nav className="catalogue-navigation" aria-label="Simulation catalogue">
         <div className="catalogue-tabs" role="tablist" aria-label="Categories">
           {catalogueSections.map(({ suite, title, cards }, index) =>
@@ -63,7 +67,7 @@ export function ScenarioSelection() {
         </div>
         {canFilter ? <label className="catalogue-filter">
           <span>Difficulty</span>
-          <select ref={difficultyControl} value={difficulty} onChange={(event) => setDifficulty(event.currentTarget.value as Difficulty | '')}>
+          <select ref={difficultyControl} value={difficulty} onChange={(event) => { setDifficulty(event.currentTarget.value as Difficulty | ''); if (event.currentTarget.value) filtered?.(); }}>
             <option value="">All levels</option>
             {difficulties.map((level) => <option key={level} value={level}>{level}</option>)}
           </select>
@@ -79,7 +83,7 @@ export function ScenarioSelection() {
             </span>
             {visibleCards.length ? <ul className="catalogue-grid">
               {visibleCards.map((card) => <li key={card.id}>
-                <ScenarioCard card={card} href={card === demonstratorCard ? demonstratorPath : scenarioPath(suite, card.id)} />
+                <ScenarioCard preview={preview && (() => preview(suite, card))} card={card} href={card === demonstratorCard ? demonstratorPath : scenarioPath(suite, card.id)} />
               </li>)}
             </ul> : <div className="catalogue-empty">
               <p>No results at {difficulty.toLowerCase()} difficulty.</p>

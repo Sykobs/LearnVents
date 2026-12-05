@@ -1,0 +1,48 @@
+.tour-entry,.tour-progress,.tour-meta,.tour-actions,.tour-answers {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+.tour-entry,.tour-progress {justify-content:space-between}
+.tour-entry {margin-bottom:1.3rem}
+.tour-entry h1 {margin:0}
+.tour-entry a,.tour-home a,.tour-guide a {color:#a2ebdc;text-decoration:none}
+.tour-entry a:hover,.tour-home a:hover,.tour-guide a:hover {text-decoration:underline}
+.tour-home,.tour-guide-inner {max-width:1120px;margin:auto;padding:1rem clamp(1rem,3vw,2.3rem);color:#ebf3fb}
+.tour-home {padding-block:2rem 4rem}
+.tour-home header {margin:1.6rem 0;padding:clamp(1.4rem,4vw,2.6rem);background:linear-gradient(110deg,#17353d,#172839);border:1px solid #375761;border-radius:14px}
+.tour-home h1 {font-size:clamp(1.9rem,4vw,3rem);margin:.6rem 0;letter-spacing:-.035em}
+.tour-home p,.tour-instruction p,.tour-home li span {color:#c2d2df;line-height:1.5}
+.tour-home header p {max-width:62ch}
+.tour-home small,.tour-guide small,.tour-preview small {color:#86dfcc;font-weight:650}
+.tour-home small,.tour-meta small,.tour-preview small {letter-spacing:.08em;text-transform:uppercase;font-size:.75rem}
+.tour-home button,.tour-guide button,.tour-primary {display:inline-block;font:inherit;border:1px solid #425865;background:#182c39;color:inherit;padding:.52em .85em;border-radius:6px;cursor:pointer}
+.tour-home header button + button,.tour-home header a + button {margin-left:.5rem}
+.tour-home button:hover,.tour-guide button:hover {border-color:#76d8c6}
+.tour-home .tour-primary,.tour-guide .tour-primary {background:#8ae6d1;color:#09282a;font-weight:650}
+.tour-progress h2 {margin:0}
+.tour-home progress {width:100%;height:6px;accent-color:#84ddcd}
+.tour-home ol {list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));padding:0;gap:1rem}
+.tour-home li button {text-align:left;display:flex;flex-direction:column;gap:.55rem;width:100%;height:100%;padding:1.2rem;background:#14232f}
+.tour-home li strong {font-size:1.16rem}
+html:has(.tour-run) {scroll-padding-top:var(--tour-offset,180px)}
+.tour-guide {position:sticky;top:0;z-index:30;background:#102932;border-bottom:2px solid #63ccb6;box-shadow:0 5px 18px #0004}
+.tour-guide-inner {padding-block:.65rem;max-height:46dvh;overflow:auto}
+.tour-meta {font-size:.8rem}
+.tour-meta h2 {font-size:.95rem;margin:0 auto 0 0}
+.tour-meta small {margin-right:.45rem}
+.tour-instruction {margin:.55rem 0}
+.tour-instruction strong {font-size:1.13rem}
+.tour-instruction p {margin:.25rem 0;font-size:.9rem}
+.tour-actions,.tour-answers {font-size:.85rem}
+.tour-checklist {margin-top:.6rem;color:#c5dbdf;font-size:.85rem;line-height:1.45}
+.tour-checklist summary {cursor:pointer}
+.tour-answers {margin:.5rem 0}
+.tour-practice button.scenario-card {font:inherit;text-align:left;width:100%;cursor:pointer}
+.tour-preview {padding:2rem;max-width:min(90vw,32rem);line-height:1.6}
+.tour-practice .simulation-toolbar,.tour-practice .topbar {position:relative;top:auto}
+.tour-run :focus-visible,.tour-home :focus-visible {outline:3px solid #ffd682;outline-offset:3px}
+.tour-home h1:focus,.tour-meta h2:focus {outline:none}
+@media(max-width:600px) {
+  .tour-actions {gap:.35rem}
+  .tour-actions button {padding:.5em .55em}
+  .tour-meta h2 {flex-basis:100%}
+  .tour-instruction strong {font-size:1rem}
+  .tour-guide-inner {padding:.6rem .85rem}
+}
